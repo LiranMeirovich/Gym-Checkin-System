@@ -12,6 +12,7 @@ Every command below runs in the checkout's folder, next to `compose.yaml`.
 | --- | --- | --- |
 | Code and both React builds | the image (`gym:latest`) | `/app` |
 | Secrets and the hostname | `.env` next to `compose.yaml` | environment variables |
+| The tunnel's token | `cloudflared/token` | `/etc/cloudflared/token`, `cloudflared` only |
 | Database, `reports/`, `backups/` | `./data` (or `DATA_DIR`) | `/data` |
 | The logo | `./branding` (or `BRANDING_DIR`) | `/app/branding`, read-only |
 
@@ -45,6 +46,22 @@ The app runs as uid **10001**, not root, and can write only to `/data`.
 6. Check both are healthy (`docker compose ps` shows `healthy` within about a minute), then do the first-run setup in the admin app at once (README, "Getting started").
 
 With the Docker service enabled (step 1), `restart: unless-stopped` brings both apps back after a reboot, so nothing else is needed. `docker compose stop` gives a running backup or report up to 60 seconds to finish before the app is killed.
+
+## The tunnel
+
+A third service, `cloudflared`, runs the named Cloudflare Tunnel ([decision 0053](decisions/0053-server-setup-os-domain-tunnel-and-off-site-backups.md)). It connects out to Cloudflare, so the server opens no ports. Its routes live in the Cloudflare dashboard, not here.
+
+1. In the Cloudflare dashboard: **Networking → Tunnels → Create a tunnel**, type *cloudflared*. Don't run the install command it shows; copy only the token in it (after `--token`), and keep a copy off the machine with the other keys. Never paste it into a chat or a ticket: anyone holding it can run the tunnel and receive its traffic.
+2. Add the route: `checkin.<domain>` → service **HTTP**, `127.0.0.1:8001`. Don't add the admin app here: it goes behind Cloudflare Access first.
+3. Put the token in its own file, readable only by the image's user (uid 65532):
+   ```bash
+   mkdir -p cloudflared && install -m 600 /dev/null cloudflared/token && nano cloudflared/token
+   sudo chown 65532:65532 cloudflared/token
+   ```
+   It's kept out of `.env` so the apps never see it, and `cloudflared` sees nothing else. To keep it elsewhere, set `CLOUDFLARED_TOKEN_FILE` in `.env`.
+4. `docker compose up -d`, then `docker compose logs cloudflared` shows "Registered tunnel connection" (usually four), and the dashboard shows the tunnel *Healthy*.
+
+If the token leaks, refresh it in the dashboard (or delete the tunnel and make a new one) and replace the file. `cloudflared`'s metrics listen on `127.0.0.1:20241` only.
 
 ## Updating
 

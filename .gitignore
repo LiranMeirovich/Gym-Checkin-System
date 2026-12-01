@@ -44,6 +44,7 @@ logs/
 *.pfx
 cert.pem
 .cloudflared/
+/cloudflared/
 cloudflared-credentials*.json
 
 # ─── Claude Code: personal settings stay local ──────────────────

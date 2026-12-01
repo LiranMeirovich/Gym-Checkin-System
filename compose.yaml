@@ -57,3 +57,20 @@ services:
       timeout: 10s
       start_period: 30s
       retries: 3
+
+  # The named Cloudflare Tunnel (decision 0053): outbound only, no open
+  # ports. Its routes (checkin.<domain> -> http://127.0.0.1:8001) live in
+  # the Cloudflare dashboard. It gets only its token, never .env, and no
+  # access to the data folder.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    network_mode: host
+    restart: unless-stopped
+    stop_grace_period: 60s
+    # Metrics on loopback only: inside a container cloudflared would
+    # otherwise listen on 0.0.0.0, which on the host network is every
+    # interface of the server.
+    command: [tunnel, --no-autoupdate, --metrics, 127.0.0.1:20241, run, --token-file, /etc/cloudflared/token]
+    volumes:
+      # Readable by uid 65532, the image's user (docs/docker.md).
+      - ${CLOUDFLARED_TOKEN_FILE:-./cloudflared/token}:/etc/cloudflared/token:ro
