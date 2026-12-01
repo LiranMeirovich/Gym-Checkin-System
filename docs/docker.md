@@ -80,9 +80,11 @@ The apps refuse to start on a database that isn't at the newest migration, so mi
 | To | Run |
 | --- | --- |
 | See whether both are up | `docker compose ps` |
-| Read the logs | `docker compose logs -f admin` (or `public`) |
+| Read the logs | `docker compose logs -f admin` (or `public`, `cloudflared`; `-t` adds Docker's timestamps) |
 | Stop / start both | `docker compose stop` / `docker compose up -d` |
 | Restart one | `docker compose restart admin` |
+
+Each service keeps at most 50 MB of logs (5 files of 10 MB, set in `compose.yaml`); the oldest lines are deleted as new ones come. The apps' own lines (backups made, reports emailed, failures) carry a UTC time and their source, e.g. `2026-12-01T13:02:43Z INFO app.core.backups: backup made: …`. The caps apply when a container is recreated, which `docker compose up -d` does after a change to `compose.yaml`.
 
 ## Maintenance commands
 

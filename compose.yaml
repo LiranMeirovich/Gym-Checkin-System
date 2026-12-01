@@ -16,6 +16,15 @@
 
 name: gym
 
+# Docker keeps every log line by default; cap each service at 5 files of
+# 10 MB, oldest deleted first. The access log holds client IP addresses,
+# so the cap also limits how long they're kept.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 x-app: &app
   image: gym:latest
   network_mode: host
@@ -23,6 +32,7 @@ x-app: &app
   # Time to finish a running backup or report before Docker kills the app
   # (the default is 10 seconds).
   stop_grace_period: 60s
+  logging: *logging
   env_file:
     - path: .env
       required: true
@@ -67,6 +77,7 @@ services:
     network_mode: host
     restart: unless-stopped
     stop_grace_period: 60s
+    logging: *logging
     # Metrics on loopback only: inside a container cloudflared would
     # otherwise listen on 0.0.0.0, which on the host network is every
     # interface of the server.
