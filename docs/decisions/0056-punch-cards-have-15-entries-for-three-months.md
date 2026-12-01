@@ -1,4 +1,4 @@
-# 0055. A punch card has 15 entries and lasts the month it was bought plus two more
+# 0056. A punch card has 15 entries and lasts the month it was bought plus two more
 
 - Status: Accepted (to build later: not part of milestone 6)
 - Date: 2026-11-25

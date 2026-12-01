@@ -1,4 +1,4 @@
-# 0054. Tri-monthly plans are removed
+# 0055. Tri-monthly plans are removed
 
 - Status: Accepted (to build later: not part of milestone 6)
 - Date: 2026-11-25

@@ -36,9 +36,9 @@ Work found during earlier features that wasn't done there. Grouped by when it's 
 
 ## Plans and punch cards: after the server
 Decided, to build after milestone 6's server work and before launch (protected areas: plan, price and report logic, schema; each needs `/migration`). Ask the developer whether they're one feature or two.
-- Remove tri-monthly plans completely (decision 0054): the `Plan` value, its price row, its coverage and report rules, the phone's and desk's option, the CHECKs; the migration refuses if a tri-monthly row exists; demo data and tests updated.
-- Punch cards: 15 entries, valid through the end of month X+2 (decision 0055): `CARD_ENTRIES`, the `checkins_card_entries` trigger and the `expires_on` CHECK in one migration.
-- Shared punch cards (decision 0053): the manager or owner links one partner on the buyer's customer page, removable only before the partner's first check-in, logged; the partner's check-ins use the card's entries and the plan page doesn't appear for them; the report's 0 "shared card" row for the partner.
+- Remove tri-monthly plans completely (decision 0055): the `Plan` value, its price row, its coverage and report rules, the phone's and desk's option, the CHECKs; the migration refuses if a tri-monthly row exists; demo data and tests updated.
+- Punch cards: 15 entries, valid through the end of month X+2 (decision 0056): `CARD_ENTRIES`, the `checkins_card_entries` trigger and the `expires_on` CHECK in one migration.
+- Shared punch cards (decision 0054): the manager or owner links one partner on the buyer's customer page, removable only before the partner's first check-in, logged; the partner's check-ins use the card's entries and the plan page doesn't appear for them; the report's 0 "shared card" row for the partner.
 
 ## Punch cards: later
 - Cancelling or refunding a card bought by mistake (decision 0043: not built; the phone has a confirm step instead). Design it with the manager: who may cancel, whether used entries stay charged, and how the report shows it. A cancellation is a new row, never an update (the table is append-only).
