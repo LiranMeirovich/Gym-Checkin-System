@@ -14,7 +14,8 @@ Server setup (milestone 6, feature 6; decisions 0046, 0047, 0052) starts on the 
 - **Deploy routine**: a script, or the commands listed in the guide.
 
 ## Decision
-- **Reinstall Ubuntu 24.04 LTS with LUKS** ("Use LVM and encryption" in the installer) before anything else goes on the machine. It fixes the unsupported OS and the missing disk encryption in one step, while there's nothing to lose.
+- **Reinstall Ubuntu 24.04 LTS with LUKS** ("Use LVM and encryption" in the installer) before anything else goes on the machine. It fixes the unsupported OS and the missing disk encryption in one step, while there's nothing to lose. *Update (2026-11-30):* the reinstall put on Ubuntu 26.04 LTS instead, which is kept: a newer LTS with a longer support window, and nothing in the stack depends on 24.04.
+- **Docker comes from Ubuntu's own packages** (`docker.io`, `docker-compose-v2`), not Docker's apt repository, so the automatic security updates cover it and no extra apt source is added. The admin user joins the `docker` group, which is root-equivalent on the machine.
 - **A domain on Cloudflare is required**; the public app is not served by IP. Customers never type the address (they scan the QR), but https for the `Secure` cookie, the outbound-only tunnel (no open ports, which also matters in the server room), a QR that survives moving the machine, and Cloudflare Access for the admin app all need one. One domain covers both apps (e.g. `checkin.` and `admin.` subdomains). Buying it is the developer's next step; the tunnel waits for it.
 - **`cloudflared` is a third Compose service** on the host network, so everything runs and restarts the same way and one `docker compose` manages it.
 - **Off-site: `rclone` copies `GYM_BACKUPS_DIR` nightly to a Google Drive owned by the gym's Google account** (the account that also sends the report). The zips are already AES-encrypted (0049), so Google holds only ciphertext.
