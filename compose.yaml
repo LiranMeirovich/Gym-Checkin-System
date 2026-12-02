@@ -93,3 +93,35 @@ services:
         read_only: true
         bind:
           create_host_path: false
+
+  # The off-site copy (decision 0053): copies finished backups to the
+  # gym's Google Drive. Not started by `up -d` (its profile); the host's
+  # gym-offsite.timer runs it nightly with
+  #   docker compose run --rm offsite
+  # `copy`, never `sync`: it only adds files, so a wiped or tampered
+  # backups folder never reaches the Drive. --immutable fails the run if a
+  # backup already on the Drive differs from the server's. The zips are
+  # AES-encrypted (decision 0049), so Google holds only ciphertext.
+  offsite:
+    image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+    profiles: [offsite]
+    network_mode: host
+    # The backups' owner, so it can read them; the config folder is its too.
+    user: "10001:10001"
+    logging: *logging
+    command: [copy, /backups, "gdrive:gym-backups", --include, "gym-backup-*.zip", --immutable, --verbose]
+    volumes:
+      - type: bind
+        source: ${DATA_DIR:-./data}/backups
+        target: /backups
+        read_only: true
+        bind:
+          create_host_path: false
+      # rclone.conf holds the Drive token (scope drive.file: only files
+      # rclone made). Writable: rclone saves the refreshed token there.
+      # Owned by uid 10001, mode 700 (docs/server-setup.md).
+      - type: bind
+        source: ${RCLONE_CONFIG_DIR:-./rclone}
+        target: /config/rclone
+        bind:
+          create_host_path: false
