@@ -1,8 +1,9 @@
-# Runs both apps from the one image (decision 0052).
+# Runs both apps from the one image (decision 0052), and the Cloudflare
+# Tunnel (decision 0053).
 #
 #   docker compose build                                  # build the image
 #   docker compose run --rm admin alembic upgrade head    # migrate (apps stopped)
-#   docker compose up -d                                  # start both apps
+#   docker compose up -d                                  # start everything
 #
 # Host networking: the apps bind 127.0.0.1 on the host itself, exactly as
 # without Docker, so the local-only guard (decision 0050) and cloudflared
@@ -83,5 +84,12 @@ services:
     # interface of the server.
     command: [tunnel, --no-autoupdate, --metrics, 127.0.0.1:20241, run, --token-file, /etc/cloudflared/token]
     volumes:
-      # Readable by uid 65532, the image's user (docs/docker.md).
-      - ${CLOUDFLARED_TOKEN_FILE:-./cloudflared/token}:/etc/cloudflared/token:ro
+      # Readable by uid 65532, the image's user (docs/docker.md). A missing
+      # file is an error at start: Docker would otherwise create a
+      # root-owned folder in its place.
+      - type: bind
+        source: ${CLOUDFLARED_TOKEN_FILE:-./cloudflared/token}
+        target: /etc/cloudflared/token
+        read_only: true
+        bind:
+          create_host_path: false
