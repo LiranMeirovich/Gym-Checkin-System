@@ -12,6 +12,7 @@ Every command below runs in the checkout's folder, next to `compose.yaml`.
 | --- | --- | --- |
 | Code and both React builds | the image (`gym:latest`) | `/app` |
 | Secrets and the hostname | `.env` next to `compose.yaml` | environment variables |
+| The tunnel's token | `cloudflared/token` | `/etc/cloudflared/token`, `cloudflared` only |
 | Database, `reports/`, `backups/` | `./data` (or `DATA_DIR`) | `/data` |
 | The logo | `./branding` (or `BRANDING_DIR`) | `/app/branding`, read-only |
 
@@ -36,22 +37,56 @@ The app runs as uid **10001**, not root, and can write only to `/data`.
    ```bash
    chmod 600 .env
    ```
-5. Build the image, create the database, start both apps:
+5. Set up the tunnel and its token file: "The tunnel" below, steps 1–3. `docker compose up -d` starts `cloudflared` too and refuses to start it without the token file.
+6. Build the image, create the database, start both apps and the tunnel:
    ```bash
    docker compose build
    docker compose run --rm admin alembic upgrade head
    docker compose up -d
    ```
-6. Check both are healthy (`docker compose ps` shows `healthy` within about a minute), then do the first-run setup in the admin app at once (README, "Getting started").
+7. Check both apps are healthy (`docker compose ps` shows `healthy` within about a minute) and the tunnel connected ("The tunnel", step 4), then do the first-run setup in the admin app at once (README, "Getting started").
 
-With the Docker service enabled (step 1), `restart: unless-stopped` brings both apps back after a reboot, so nothing else is needed. `docker compose stop` gives a running backup or report up to 60 seconds to finish before the app is killed.
+With the Docker service enabled (step 1), `restart: unless-stopped` brings all three back after a reboot, so nothing else is needed. `docker compose stop` gives a running backup or report up to 60 seconds to finish before the app is killed.
+
+## The tunnel
+
+A third service, `cloudflared`, runs the named Cloudflare Tunnel ([decision 0053](decisions/0053-server-setup-os-domain-tunnel-and-off-site-backups.md)). It connects out to Cloudflare, so the server opens no ports. Its routes live in the Cloudflare dashboard, not here.
+
+1. In the Cloudflare dashboard: **Networking → Tunnels → Create a tunnel**, type *cloudflared*. Don't run the install command it shows; copy only the token in it (after `--token`), and keep a copy off the machine with the other keys. Never paste it into a chat or a ticket: anyone holding it can run the tunnel and receive its traffic.
+2. Add the route: `checkin.<domain>` → service **HTTP**, `127.0.0.1:8001`. Don't add the admin app here: it goes behind Cloudflare Access first.
+3. Put the token in its own file, readable only by the image's user (uid 65532):
+   ```bash
+   mkdir -p cloudflared && install -m 600 /dev/null cloudflared/token && nano cloudflared/token
+   sudo chown 65532:65532 cloudflared/token
+   ```
+   It's kept out of `.env` so the apps never see it, and `cloudflared` sees nothing else. To keep it elsewhere, set `CLOUDFLARED_TOKEN_FILE` in `.env`.
+4. `docker compose up -d`, then `docker compose logs cloudflared` shows "Registered tunnel connection" (usually four), and the dashboard shows the tunnel *Healthy*.
+
+If the token leaks, refresh it in the dashboard (or delete the tunnel and make a new one), replace the file's contents with `sudo nano cloudflared/token` (it belongs to uid 65532 now), then `docker compose restart cloudflared`. `cloudflared`'s metrics listen on `127.0.0.1:20241` only.
+
+## Email
+
+The apps send the monthly report through Gmail's SMTP with the gym's Google account ([decision 0045](decisions/0045-report-delivery-steps-email-and-the-scheduled-job.md)). Prod refuses to start without `GYM_SMTP_HOST`, `GYM_SMTP_USER` and `GYM_SMTP_PASSWORD` (`GYM_SMTP_PORT` defaults to 587).
+
+1. In the gym's Google account, turn on 2-Step Verification, then create an app password at myaccount.google.com/apppasswords (e.g. "gym server"). Google shows 16 letters once.
+2. In `.env`:
+   ```
+   GYM_SMTP_HOST=smtp.gmail.com
+   GYM_SMTP_PORT=587
+   GYM_SMTP_USER=<the gym's Gmail address>
+   GYM_SMTP_PASSWORD=<the 16 letters, no spaces>
+   ```
+3. `docker compose up -d --force-recreate admin public` so the apps read it.
+4. In the admin app's Settings, set the manager's email and the report recipients.
+
+The app password can send and read that account's mail, so `.env` guards it like the database key. Revoking it in the Google account cuts the server off at once; make a new one and replace it in `.env`. Only failed sends are logged (`docker compose logs admin`); a sent report shows on the dashboard's report card.
 
 ## Updating
 
 ```bash
 git pull
 docker compose build
-docker compose stop
+docker compose stop admin public
 docker compose run --rm admin alembic upgrade head
 docker compose up -d
 ```
@@ -62,10 +97,13 @@ The apps refuse to start on a database that isn't at the newest migration, so mi
 
 | To | Run |
 | --- | --- |
-| See whether both are up | `docker compose ps` |
-| Read the logs | `docker compose logs -f admin` (or `public`) |
-| Stop / start both | `docker compose stop` / `docker compose up -d` |
+| See whether all three are up | `docker compose ps` |
+| Read the logs | `docker compose logs -f admin` (or `public`, `cloudflared`; `-t` adds Docker's timestamps) |
+| Stop / start everything (the tunnel too) | `docker compose stop` / `docker compose up -d` |
+| Stop only the apps (a restore, a migration) | `docker compose stop admin public` |
 | Restart one | `docker compose restart admin` |
+
+Each service keeps at most 50 MB of logs (5 files of 10 MB, set in `compose.yaml`); the oldest lines are deleted as new ones come. The apps' own lines (backups made and deleted, failures such as an email not sent) carry a UTC time and their source, e.g. `2026-12-01T13:02:43Z INFO app.core.backups: backup made: …`. The caps apply when a container is recreated, which `docker compose up -d` does after a change to `compose.yaml`.
 
 ## Maintenance commands
 
@@ -77,13 +115,13 @@ These are the same commands as without Docker (CLAUDE.md, "Commands"), run insid
   ```
 - **Restore a backup** (both apps stopped; it keeps the replaced files in `data/` as `….before-restore-<time>`):
   ```bash
-  docker compose stop
+  docker compose stop admin public
   docker compose run --rm admin python -m app.restore_backup /data/backups/gym-backup-<time>.zip
   docker compose up -d
   ```
 - **Encrypt a plain database once** (both apps stopped, after a backup; then delete the `gym.db.plain-<date>` it reports from `data/`):
   ```bash
-  docker compose stop
+  docker compose stop admin public
   docker compose run --rm admin python -m app.encrypt_database
   docker compose up -d
   ```

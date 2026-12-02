@@ -15,6 +15,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 
+from app.core import logs
 from app.core.config import get_settings
 from app.core.db import apply_key, get_engine
 from app.core.http import drop_query_strings_from_access_log
@@ -40,6 +41,7 @@ class DatabaseNotReadyError(RuntimeError):
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """The ``lifespan`` both apps pass to ``FastAPI``."""
+    logs.configure()
     get_settings()
     check_database_is_current()
     drop_query_strings_from_access_log()
