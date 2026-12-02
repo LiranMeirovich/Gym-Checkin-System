@@ -63,6 +63,23 @@ A third service, `cloudflared`, runs the named Cloudflare Tunnel ([decision 0053
 
 If the token leaks, refresh it in the dashboard (or delete the tunnel and make a new one) and replace the file. `cloudflared`'s metrics listen on `127.0.0.1:20241` only.
 
+## Email
+
+The apps send the monthly report through Gmail's SMTP with the gym's Google account ([decision 0045](decisions/0045-report-delivery-steps-email-and-the-scheduled-job.md)). Prod refuses to start without the four `GYM_SMTP_*` values.
+
+1. In the gym's Google account, turn on 2-Step Verification, then create an app password at myaccount.google.com/apppasswords (e.g. "gym server"). Google shows 16 letters once.
+2. In `.env`:
+   ```
+   GYM_SMTP_HOST=smtp.gmail.com
+   GYM_SMTP_PORT=587
+   GYM_SMTP_USER=<the gym's Gmail address>
+   GYM_SMTP_PASSWORD=<the 16 letters, no spaces>
+   ```
+3. `docker compose up -d --force-recreate admin public` so the apps read it.
+4. In the admin app's Settings, set the manager's email and the report recipients.
+
+The app password can send and read that account's mail, so `.env` guards it like the database key. Revoking it in the Google account cuts the server off at once; make a new one and replace it in `.env`. Only failed sends are logged (`docker compose logs admin`); a sent report shows on the dashboard's report card.
+
 ## Updating
 
 ```bash
