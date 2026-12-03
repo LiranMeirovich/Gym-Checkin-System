@@ -53,11 +53,11 @@ Install **Ubuntu 26.04 LTS** (Server or Desktop) and wipe the disk. When the ins
 
 ## 4. The domain
 
-The public app is reached only through a domain on Cloudflare, never by the server's IP: the wall QR, https and the tunnel all need one (decision 0053). Buy one (for example with Cloudflare Registrar), or add a domain you already own to Cloudflare and change its nameservers as Cloudflare shows. Phones will use `checkin.<domain>`; the admin app gets its own subdomain later, behind Cloudflare Access.
+The public app is reached only through a domain on Cloudflare, never by the server's IP: the wall QR, https and the tunnel all need one (decision 0053). Buy one (for example with Cloudflare Registrar), or add a domain you already own to Cloudflare and change its nameservers as Cloudflare shows. Phones use `checkin.<domain>`; staff use `admin.<domain>`, behind Cloudflare Access.
 
 ## 5. The apps, the tunnel and email
 
-Follow [Running with Docker](docker.md), "First install", from step 1: it covers the data folder, `.env` with its keys, the tunnel, email and the first start. Come back here when `docker compose ps` shows the apps healthy and you've done the first-run setup in the admin app.
+Follow [Running with Docker](docker.md), "First install", from step 1: it covers the data folder, `.env` with its keys, the tunnel, the admin app behind Cloudflare Access, email and the first start. Come back here when `docker compose ps` shows the apps healthy and you've done the first-run setup in the admin app.
 
 ## 6. Off-site backups
 
@@ -154,7 +154,7 @@ In a password manager or printed in the manager's office, never only on the serv
 | The Gmail app password | `.env` (`GYM_SMTP_PASSWORD`) | (replaceable: make a new one in the Google account) |
 | The Google client ID and secret | `rclone/rclone.conf` | a new client can't see the existing off-site copies (step 6a) |
 | The owner's PIN | the admin app | reset on the server: `docker compose exec admin python -m app.reset_owner_pin` |
-| The Cloudflare account login | the domain and tunnel | the domain, the tunnel and (later) the admin app's gate can't be managed |
+| The Cloudflare account login | the domain, the tunnel and Access | the domain, the tunnel and the admin app's gate (who may sign in) can't be managed |
 | The gym's Google account login | email, the Drive, the Google client | the reports and the off-site backups can't be reached |
 
 The first three can't be replaced: lose one and the data behind it is gone. rclone's Drive token, also in `rclone/rclone.conf`, isn't on the list: reconnecting (6b) makes a new one.

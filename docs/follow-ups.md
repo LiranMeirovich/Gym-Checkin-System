@@ -70,7 +70,7 @@ Work found during earlier features that wasn't done there. Grouped by when it's 
 - Restore refuses while an app has the database open, but an app started between that check and the swap could still open the old file: both apps stay stopped for the whole restore.
 - The database key can't be changed yet (`PRAGMA rekey`), and there's no decrypt command. Add one if the key ever leaks.
 - Owner account (decision 0039): no ownership transfer (the gym changing hands); add one if it's ever needed. A forgotten owner PIN is reset with `python -m app.reset_owner_pin` (decision 0050); the log shows it as the owner's own reset. Try the hidden prompts once from a real terminal (the tests replace them).
-- Staff sessions (decision 0019): if the admin app moves behind HTTPS on a real hostname, change `ALLOWED_HOSTS` in `app/admin/main.py` and add `Secure` to the `gym_staff` cookie. Prod needs `GYM_SECRET_KEY` (both apps and `alembic`).
+- Cloudflare Access (admin app): sign-in is Cloudflare's one-time PIN by email for now. Add "Sign in with Google" later (an OAuth client in a Google Cloud project, like rclone's; every listed address must then be a Google account). The policy's email list is kept in the Cloudflare dashboard only; when staff change, update it there and revoke the leaver's sign-in.
 
 - Backdated check-in (decision 0054): a check-in with an earlier date and time, for visits during an internet outage (today they land on the day they're entered, and across a month's end in the next month's plan, punch card and report). Its own feature, protected area (check-in and report rules): who may use it (likely managers only), how far back, logging, the 10-minute repeat guard, plans, punch cards and already generated reports.
 

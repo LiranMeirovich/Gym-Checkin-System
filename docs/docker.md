@@ -36,7 +36,7 @@ The app runs as uid **10001**, not root, and can write only to `/data`.
    ```
    To keep the data elsewhere (another disk), put `DATA_DIR=/srv/gym/data` in `.env` (and `BRANDING_DIR` for the logo); the apps ignore those two names.
 3. Put the logo in `branding/` if the gym has one (decision 0034).
-4. Create `.env` from `.env.example` with prod values: `GYM_ENVIRONMENT=prod`, `GYM_DATABASE_KEY`, `GYM_BACKUP_PASSWORD`, `GYM_SECRET_KEY`, `GYM_PUBLIC_HOSTNAME` and `GYM_SMTP_*`. Leave out the three data paths. Keep a copy of the database key and the backup password off the machine: a restore needs both.
+4. Create `.env` from `.env.example` with prod values: `GYM_ENVIRONMENT=prod`, `GYM_DATABASE_KEY`, `GYM_BACKUP_PASSWORD`, `GYM_SECRET_KEY`, `GYM_PUBLIC_HOSTNAME`, `GYM_ADMIN_HOSTNAME`, `GYM_ACCESS_TEAM_DOMAIN`, `GYM_ACCESS_AUD` and `GYM_SMTP_*`. The two Access values come from the admin app's Access application: make it first ("The admin app" below, step 1). Leave out the three data paths. Keep a copy of the database key and the backup password off the machine: a restore needs both.
    ```bash
    chmod 600 .env
    ```
@@ -47,7 +47,7 @@ The app runs as uid **10001**, not root, and can write only to `/data`.
    docker compose run --rm admin alembic upgrade head
    docker compose up -d
    ```
-7. Check both apps are healthy (`docker compose ps` shows `healthy` within about a minute) and the tunnel connected ("The tunnel", step 4), then do the first-run setup in the admin app at once (README, "Getting started").
+7. Check both apps are healthy (`docker compose ps` shows `healthy` within about a minute) and the tunnel connected ("The tunnel", step 4). Then add the admin app's route ("The admin app", steps 3–4) and do the first-run setup through it at once (README, "Getting started"): until then, anyone the Access policy lets in could create the owner account.
 
 With the Docker service enabled (step 1), `restart: unless-stopped` brings all three back after a reboot, so nothing else is needed. `docker compose stop` gives a running backup or report up to 60 seconds to finish before the app is killed.
 
@@ -56,7 +56,7 @@ With the Docker service enabled (step 1), `restart: unless-stopped` brings all t
 A third service, `cloudflared`, runs the named Cloudflare Tunnel ([decision 0053](decisions/0053-server-setup-os-domain-tunnel-and-off-site-backups.md)). It connects out to Cloudflare, so the server opens no ports. Its routes live in the Cloudflare dashboard, not here.
 
 1. In the Cloudflare dashboard: **Networking → Tunnels → Create a tunnel**, type *cloudflared*. Don't run the install command it shows; copy only the token in it (after `--token`), and keep a copy off the machine with the other keys. Never paste it into a chat or a ticket: anyone holding it can run the tunnel and receive its traffic.
-2. Add the route: `checkin.<domain>` → service **HTTP**, `127.0.0.1:8001`. Don't add the admin app here: it goes behind Cloudflare Access first.
+2. Add the route: `checkin.<domain>` → service **HTTP**, `127.0.0.1:8001`. The admin app's route comes later, after its Access application ("The admin app" below).
 3. Put the token in its own file, readable only by the image's user (uid 65532):
    ```bash
    mkdir -p cloudflared && install -m 600 /dev/null cloudflared/token && nano cloudflared/token
@@ -66,6 +66,32 @@ A third service, `cloudflared`, runs the named Cloudflare Tunnel ([decision 0053
 4. `docker compose up -d`, then `docker compose logs cloudflared` shows "Registered tunnel connection" (usually four), and the dashboard shows the tunnel *Healthy*.
 
 If the token leaks, refresh it in the dashboard (or delete the tunnel and make a new one), replace the file's contents with `sudo nano cloudflared/token` (it belongs to uid 65532 now), then `docker compose restart cloudflared`. `cloudflared`'s metrics listen on `127.0.0.1:20241` only.
+
+## The admin app
+
+Staff reach the admin app at `admin.<domain>` from any computer, through the same tunnel, behind Cloudflare Access ([decision 0046](decisions/0046-host-on-a-dedicated-linux-server.md)). Access asks for an email sign-in first; only then does the staff PIN login show. The app also checks the token Access signs on every request and refuses (403) any request without a valid one, so a mistake in the dashboard leaves it closed, not open. `/health` is the one exception, for Docker's health check on the server.
+
+1. **The Access application**, in the Cloudflare dashboard under **Zero Trust**:
+   - **Settings → Authentication → Login methods**: add **One-time PIN** (Cloudflare emails a code; nothing else to set up).
+   - **Access → Applications → Add an application → Self-hosted**: name it (e.g. "Gym admin"), domain `admin.<domain>`, **session duration 1 month** (the desk PC rarely sees the sign-in; the staff PIN and auto-lock still guard each session), login method One-time PIN.
+   - Its policy: action **Allow**, include **Emails**: the owner's, each manager's who uses their own computer, and the gym's Google account (used at the desk PC). Nobody else gets in, whatever they type.
+   - Copy the application's **Audience (AUD) tag** (64 hex digits, on its overview) and the **team domain** (`<team>.cloudflareaccess.com`, under Zero Trust's settings).
+2. **`.env`**: put in both values and the hostname, then `docker compose up -d --force-recreate admin public` so the apps read them:
+   ```
+   GYM_ADMIN_HOSTNAME=admin.<domain>
+   GYM_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com
+   GYM_ACCESS_AUD=<the AUD tag>
+   ```
+   None is a secret: they only tell the app whose signature to accept.
+3. **The route**, only after step 1: in the tunnel's routes add `admin.<domain>` → service **HTTP**, `127.0.0.1:8000`.
+4. **Check it**:
+   - In a private browser window, `https://admin.<domain>` shows Cloudflare's sign-in page, not the app. After the emailed code, it shows the lock screen (or first-run setup).
+   - On the server, the app itself refuses a request without Access's token: `curl -s -H 'Host: admin.<domain>' http://127.0.0.1:8000/` prints `Cloudflare Access required`.
+   - `https://checkin.<domain>/api/session` is not the admin app (the public app has no such route).
+
+**Adding or removing someone**: edit the application's policy. When someone leaves, also revoke their sign-in (Zero Trust → **My Team → Users**, or the application's **Revoke existing tokens**) and deactivate their staff account; either one keeps them out.
+
+**Everyone gets "Cloudflare Access required"**: the AUD tag or team domain in `.env` doesn't match the application; copy them again. **"Cloudflare Access unavailable"** (503): the app couldn't fetch Cloudflare's signing keys; `docker compose logs admin` shows it, and it recovers on its own once Cloudflare is reachable.
 
 ## Email
 

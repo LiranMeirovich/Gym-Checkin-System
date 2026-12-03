@@ -84,7 +84,7 @@ One codebase runs as two web apps on a dedicated Linux server (decision 0046), f
 
 &#91;embedded content: system architecture · one server, two apps, one tunnel\]
 
-The tunnel is an outbound connection from the server, so no ports are opened, at the gym or in the server room. Phones only ever reach the public app, at `checkin.<gym-domain>`; admin routes do not exist on that app. Staff reach the admin app from any computer at its own hostname behind Cloudflare Access (milestone 6, feature 7, still to build); phones aren't supported for it for now.
+The tunnel is an outbound connection from the server, so no ports are opened, at the gym or in the server room. Phones only ever reach the public app, at `checkin.<gym-domain>`; admin routes do not exist on that app. Staff reach the admin app from any computer at its own hostname, `admin.<gym-domain>`, behind Cloudflare Access: an email sign-in (a one-time code) for a list of addresses, lasting a month, before the staff PIN login; phones aren't supported for it for now.
 
 | Part | Choice | Why |
 | --- | --- | --- |
@@ -310,7 +310,7 @@ Payment uses the price saved on each customer's choice or card, never the price 
 
 ## Security and backups
 
-The public app's check-in pages are open to phones; the admin app will be reachable only behind Cloudflare Access (milestone 6, feature 7). Everything else stays on the server, protected by disk encryption and passwords, with encrypted backups off-site.
+The public app's check-in pages are open to phones; the admin app is reachable only behind Cloudflare Access. Everything else stays on the server, protected by disk encryption and passwords, with encrypted backups off-site.
 
 **Public app (reachable through the tunnel)**
 
@@ -327,7 +327,7 @@ The public app's check-in pages are open to phones; the admin app will be reacha
 - **SSH by key only**, no passwords; it's reachable only on the local network. Only the person running the server is in the `docker` group, which is as powerful as root.
 - **The apps run in containers** as their own non-root user, writing only to the mounted `data/` folder; `cloudflared` and `rclone` each see only their own token or config, never `.env` (decisions 0052, 0053).
 - **Staff logins with roles**: every action is checked against the logged-in staff member's role, and the app locks after a few idle minutes, longer for instructors (see Users and roles).
-- **Admin app** listens on `127.0.0.1:8000` only, so nothing on the local network can reach it; from outside, only through the tunnel and Cloudflare Access (feature 7).
+- **Admin app** listens on `127.0.0.1:8000` only, so nothing on the local network can reach it; from outside, only through the tunnel at its own hostname (`GYM_ADMIN_HOSTNAME`) and Cloudflare Access. Access lets in only the listed email addresses, after a one-time code by email. The app itself also checks the token Access signs on every request (team, application, expiry) and refuses any request without one, so a mistake in the Cloudflare dashboard can't leave it behind the staff PIN alone. In prod it answers no other hostname, and the staff cookie is `Secure`.
 - **No field-level encryption** of names or phones: it would break name search and the key would sit on the same machine anyway.
 - **Whole-database encryption (SQLCipher)**: because the system now stores health forms, the whole database file is encrypted at rest, whichever hosting is chosen. Search keeps working. It protects against the file or a disk snapshot leaking; it does not protect against someone with full access to the running machine, so who has access to the host matters as much as the encryption.
 
