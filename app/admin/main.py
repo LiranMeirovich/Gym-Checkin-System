@@ -25,6 +25,7 @@ from app.admin.api import settings as api_settings
 from app.admin.api import setup as api_setup
 from app.admin.api import staff as api_staff
 from app.admin.api import wall_qr as api_wall_qr
+from app.admin.cloudflare_access import CloudflareAccessMiddleware
 from app.core import report_schedule
 from app.core.branding import BRANDING_DIR, serve_logo
 from app.core.http import (
@@ -53,12 +54,14 @@ async def admin_lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Gym admin", lifespan=admin_lifespan)
-# The last one added runs first: the Host is checked before the Origin is
-# compared with it.
+# The last one added runs first: the arriving address, then the Host, then
+# Access's token, then the Origin (compared with the Host).
 app.add_middleware(NoStoreMiddleware)
 # /docs, /redoc and /openapi.json in dev only.
 app.add_middleware(DocsOnlyInDevMiddleware)
 app.add_middleware(SameOriginMiddleware)
+# In prod, Cloudflare Access's signed token on every request but /health.
+app.add_middleware(CloudflareAccessMiddleware)
 # 127.0.0.1 and localhost, plus GYM_ADMIN_HOSTNAME in prod (decision 0046).
 app.add_middleware(AdminHostMiddleware)
 app.add_middleware(LocalOnlyMiddleware)

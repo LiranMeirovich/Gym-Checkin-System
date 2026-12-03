@@ -8,10 +8,11 @@ import pytest
 from fastapi.responses import Response
 from fastapi.testclient import TestClient
 
+from app.admin.cloudflare_access import JWT_HEADER
 from app.admin.main import app as admin_app
 from app.admin.security import clear_session_cookie, set_session_cookie
 from app.public.main import app as public_app
-from tests.conftest import ADMIN_HOST, THROUGH_THE_TUNNEL, use_prod
+from tests.conftest import ADMIN_HOST, THROUGH_THE_TUNNEL, SignAccessToken, use_prod
 
 ADMIN = "http://127.0.0.1:8000"
 DOCS = ["/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"]
@@ -80,10 +81,13 @@ def test_dev_public_app_answers_any_hostname() -> None:
 
 @pytest.mark.usefixtures("prod")
 @pytest.mark.parametrize("path", DOCS)
-def test_prod_admin_app_hides_the_api_docs(path: str) -> None:
+def test_prod_admin_app_hides_the_api_docs(
+    path: str, access_tokens: SignAccessToken
+) -> None:
+    # Even to someone through Cloudflare Access.
     client = TestClient(admin_app, base_url=ADMIN)
 
-    assert client.get(path).status_code == 404
+    assert client.get(path, headers={JWT_HEADER: access_tokens()}).status_code == 404
 
 
 @pytest.mark.usefixtures("dev")
@@ -132,7 +136,9 @@ def test_prod_admin_app_refuses_other_hostnames(host: str) -> None:
 
 
 @pytest.mark.usefixtures("prod")
-def test_prod_admin_app_takes_a_post_through_the_tunnel() -> None:
+def test_prod_admin_app_takes_a_post_through_the_tunnel(
+    access_tokens: SignAccessToken,
+) -> None:
     # The Host passes, then the browser's https Origin matches the request's
     # own scheme (uvicorn takes it from cloudflared's X-Forwarded-Proto).
     client = TestClient(
@@ -141,7 +147,11 @@ def test_prod_admin_app_takes_a_post_through_the_tunnel() -> None:
 
     response = client.post(
         "/health",
-        headers={"Origin": f"https://{ADMIN_HOST}", "Sec-Fetch-Site": "same-origin"},
+        headers={
+            "Origin": f"https://{ADMIN_HOST}",
+            "Sec-Fetch-Site": "same-origin",
+            JWT_HEADER: access_tokens(),
+        },
     )
 
     assert response.status_code == 405

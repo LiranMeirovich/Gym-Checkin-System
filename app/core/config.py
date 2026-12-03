@@ -105,6 +105,16 @@ class Settings(BaseSettings):
     # required in prod.
     admin_hostname: str | None = None
 
+    # Cloudflare Access, the gate in front of the admin app: the team's
+    # domain ("<team>.cloudflareaccess.com", Zero Trust → Settings) and the
+    # Access application's audience tag ("Application Audience (AUD) Tag",
+    # 64 hex digits, on the application's page). In prod the admin app
+    # refuses any request without Access's signed token for this team and
+    # application (app.admin.cloudflare_access). Neither is a secret: they
+    # only say whose signature to accept. Required in prod; unused in dev.
+    access_team_domain: str | None = None
+    access_aud: str | None = None
+
     # Signs the admin app's CSRF tokens. Random, at least 32 characters;
     # generate one with
     #   uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
@@ -149,7 +159,7 @@ class Settings(BaseSettings):
             raise ValueError(f"unknown timezone {value!r}") from error
         return value
 
-    @field_validator("public_hostname", "admin_hostname")
+    @field_validator("public_hostname", "admin_hostname", "access_team_domain")
     @classmethod
     def _hostname_is_bare(cls, value: str | None) -> str | None:
         if value is None:
@@ -166,6 +176,28 @@ class Settings(BaseSettings):
         # bare IP.
         if value.rsplit(".", 1)[-1].isdigit():
             raise ValueError(f"{value!r} is an IP address, not a hostname")
+        return value
+
+    @field_validator("access_team_domain")
+    @classmethod
+    def _team_domain_is_cloudflares(cls, value: str | None) -> str | None:
+        # Access tokens are only ever signed on this domain; anything else
+        # would make the app fetch keys from (and trust) another site.
+        if value is not None and not value.endswith(".cloudflareaccess.com"):
+            raise ValueError(
+                f"{value!r} is not an Access team domain "
+                f"(expected '<team>.cloudflareaccess.com')"
+            )
+        return value
+
+    @field_validator("access_aud")
+    @classmethod
+    def _aud_is_64_hex(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", value):
+            raise ValueError("must be the Access application's 64-hex AUD tag")
         return value
 
     @field_validator("database_key")
@@ -218,6 +250,8 @@ class Settings(BaseSettings):
             for name in (
                 "public_hostname",
                 "admin_hostname",
+                "access_team_domain",
+                "access_aud",
                 "secret_key",
                 "database_key",
                 "backup_password",
