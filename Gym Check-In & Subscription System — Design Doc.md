@@ -80,29 +80,34 @@ Permissions are defined in code as named permissions (e.g. `prices.edit`, `plans
 
 ## Architecture
 
-One codebase runs as two local web apps on the gym PC: an admin app reachable only on the PC, and a public app with just the customer pages, exposed to phones through Cloudflare Tunnel.
+One codebase runs as two web apps on a dedicated Linux server (decision 0046), first on its own and later in the town's shared server room: an admin app for staff and a public app with just the customer pages. Both listen only on the server's own `127.0.0.1`; a Cloudflare Tunnel is the one way in. The gym's front-desk PC is just a browser.
 
-&#91;embedded content: system architecture · one PC, two apps, one tunnel\]
+&#91;embedded content: system architecture · one server, two apps, one tunnel\]
 
-The tunnel is an outbound connection from the PC, so no router ports are opened. Phones only ever reach the public app; admin routes do not exist on that port.
+The tunnel is an outbound connection from the server, so no ports are opened, at the gym or in the server room. Phones only ever reach the public app, at `checkin.<gym-domain>`; admin routes do not exist on that app. Staff reach the admin app from any computer at its own hostname behind Cloudflare Access (milestone 6, feature 7, still to build); phones aren't supported for it for now.
 
 | Part | Choice | Why |
 | --- | --- | --- |
 | Backend | Python 3.12 + FastAPI | Simple, well supported, easy for Claude Code to build and test |
-| Database | SQLite (single file, WAL mode) | No database server; two local apps can share it safely |
+| Database | SQLite (single file, WAL mode), encrypted with SQLCipher (decision 0048) | No database server; two local apps can share it safely |
 | Apps | Same codebase, two instances: admin on `127.0.0.1:8000`, public on `127.0.0.1:8001` | Admin routes are never mounted on the public instance |
 | Frontend | React + TypeScript (Vite), two builds (admin and public) served by each FastAPI app from the same domain, talking to a JSON API under `/api`; customer pages mobile-first | Typed end to end (types generated from the OpenAPI spec); no Node needed at runtime; works in any phone browser (decision 0020) |
-| Tunnel | Cloudflare Tunnel (`cloudflared` as a Windows service), free plan | HTTPS handled by Cloudflare; no open ports; no static IP needed |
-| Domain | A gym domain on Cloudflare, e.g. `checkin.<gym-domain>` | Needed for a named tunnel and a stable QR URL; about $10–15/year |
-| Scheduled jobs | A thread inside the admin app runs at startup and every hour; each job checks what's due (decision 0045) | Monthly report on or after the 1st, daily backup; catches up if the PC was off |
+| Server | Ubuntu 26.04 LTS with LUKS disk encryption and automatic security updates (decision 0053) | Long support; the disk is unreadable if the machine is stolen |
+| Running | One Docker image, run by Docker Compose as `admin`, `public` and `cloudflared` on the host network, restarted automatically; data in a mounted `data/` folder (decisions 0052, 0053) | One command starts, stops or updates everything; the image never holds secrets or data |
+| Tunnel | Cloudflare Tunnel (`cloudflared` as the third compose service), free plan | HTTPS handled by Cloudflare; no open ports; no static IP needed |
+| Domain | A gym domain on Cloudflare, e.g. `checkin.<gym-domain>` | Needed for the named tunnel, https, Cloudflare Access and a stable QR URL; about $10–15/year |
+| Scheduled jobs | A thread inside the admin app runs at startup and every hour; each job checks what's due (decision 0045) | Monthly report on or after the 1st, daily backup; catches up if the server was off |
+| Off-site backups | `rclone` (a compose service) copies each night's encrypted backup to the gym's Google Drive, run by a systemd timer at midnight (decision 0053) | A copy survives a dead disk or a stolen machine; Google holds only encrypted zips |
 | Email | SMTP through the gym's Google account with an app password | Sends the report to the manager and, after approval, to the recipients |
-| Admin window | Edge or Chrome in app mode (`--app=http://127.0.0.1:8000`) | Looks like a desktop app, no address bar |
-| Startup | Both apps and `cloudflared` as Windows services (e.g. via NSSM), admin window at log-on | Everything is up as soon as the PC starts |
-| Reports | openpyxl (Excel) + a PDF library | Standard, offline |
+| Admin window | Any browser on the desk PC (or another computer), at the admin app's hostname | No software to install at the desk |
+| Updates | `scripts/deploy.sh` on the server: pull, build, stop, migrate, start (decision 0053) | No step skipped or reordered |
+| Reports | openpyxl (Excel) + fpdf2 (PDF) | Standard, offline |
 
-**Availability**: phone check-ins work only while the PC is on and the gym has internet. If either is down, the instructor checks people in manually on the PC.
+The setup itself is in `docs/server-setup.md` and `docs/docker.md`.
 
-**Webcam (optional, not planned for now: photos are left out, decision 0022)**: browsers allow camera access on `127.0.0.1`, so the admin can take a customer photo from the registration screen without extra software.
+**Availability**: check-ins, on the phone or at the desk, work only while the server is up and both the gym and the server have internet, since the desk PC reaches the admin app through the tunnel too. If the internet is down, staff note who came in and enter them in the admin app once it's back, the same day if possible; a check-in with an earlier date and time is planned (decision 0054). After a reboot or power cut, the server waits for its LUKS passphrase before anything starts.
+
+**Webcam (optional, not planned for now: photos are left out, decision 0022)**: browsers allow camera access on https pages, so the admin could take a customer photo from the registration screen without extra software.
 
 ## Check-in flow
 
@@ -305,7 +310,7 @@ Payment uses the price saved on each customer's choice or card, never the price 
 
 ## Security and backups
 
-The only thing reachable from outside is the public app's check-in pages; everything else stays on the PC, protected by disk encryption and passwords, with encrypted backups off-site.
+The public app's check-in pages are open to phones; the admin app will be reachable only behind Cloudflare Access (milestone 6, feature 7). Everything else stays on the server, protected by disk encryption and passwords, with encrypted backups off-site.
 
 **Public app (reachable through the tunnel)**
 
@@ -314,14 +319,15 @@ The only thing reachable from outside is the public app's check-in pages; everyt
 - Shows a customer only their own name, plan and visit count, never other customers' data.
 - Is rate-limited by IP at the edge (a Cloudflare rule in front of the tunnel), not in the app (decision 0029).
 - Sends security headers (HTTPS-only in prod, no framing, a content security policy allowing only its own origin; the admin app sends them too) and, in prod, rejects requests that don't name the tunnel's hostname (`GYM_PUBLIC_HOSTNAME`) (decision 0050).
-- Dependencies (Python packages, `cloudflared`) are kept up to date; Windows Update stays on.
+- Dependencies (Python packages, the Docker base images, `cloudflared`, `rclone`) are kept up to date; Ubuntu's automatic security updates stay on (they cover Docker too, installed from Ubuntu's packages).
 
-**On the PC**
+**On the server**
 
-- **BitLocker** (or Device encryption on Windows Home) encrypts the whole disk, protecting the data if the PC or its drive is stolen.
-- **Windows password** with auto-lock after 10 minutes idle.
+- **LUKS** encrypts the whole disk (set up when Ubuntu is installed), protecting the data if the machine or its drive is stolen. Its passphrase is typed at the server on every boot.
+- **SSH by key only**, no passwords; it's reachable only on the local network. Only the person running the server is in the `docker` group, which is as powerful as root.
+- **The apps run in containers** as their own non-root user, writing only to the mounted `data/` folder; `cloudflared` and `rclone` each see only their own token or config, never `.env` (decisions 0052, 0053).
 - **Staff logins with roles**: every action is checked against the logged-in staff member's role, and the app locks after a few idle minutes, longer for instructors (see Users and roles).
-- **Admin app** listens on `127.0.0.1:8000` only, so nothing on the gym WiFi or the internet can reach it.
+- **Admin app** listens on `127.0.0.1:8000` only, so nothing on the local network can reach it; from outside, only through the tunnel and Cloudflare Access (feature 7).
 - **No field-level encryption** of names or phones: it would break name search and the key would sit on the same machine anyway.
 - **Whole-database encryption (SQLCipher)**: because the system now stores health forms, the whole database file is encrypted at rest, whichever hosting is chosen. Search keeps working. It protects against the file or a disk snapshot leaking; it does not protect against someone with full access to the running machine, so who has access to the host matters as much as the encryption.
 
@@ -331,19 +337,19 @@ Decision 0049 has the details.
 
 1. On every admin app startup, and in the scheduled job's first hourly run at or after 22:00, the app makes a consistent copy of `gym.db` using SQLite's backup API (not a plain file copy while in use). The copy stays encrypted with the database key.
 2. The copy, the `reports/` folder and a small manifest go into a zip encrypted with the backup password (`GYM_BACKUP_PASSWORD`, AES-256), named `gym-backup-2026-10-07-220714.zip` (local date and time). It's checked before it gets that name.
-3. It's written to the backups folder (`GYM_BACKUPS_DIR`); an off-site copy (e.g. `rclone` to a cloud drive) is set up on the server (decision 0046).
+3. It's written to the backups folder (`GYM_BACKUPS_DIR`). Every night at midnight, `rclone` copies the new backups to a folder on the gym's Google Drive (decision 0053). It only adds files, never deletes or overwrites, so a wiped or tampered backups folder never reaches the off-site copy; its Google access is limited to the files it uploads.
 4. The app keeps the newest backup of each of the last 30 days that have one, plus the newest of each month, and deletes the rest.
 5. The dashboard shows "Last backup: 16.11.2026 09:02" to the owner and managers, and turns red if no backup succeeded in 2 days.
 
-**Keys to keep off the PC** (printed in the manager's office or in a password manager)
+**Keys to keep off the server** (printed in the manager's office or in a password manager; the full table is in `docs/server-setup.md`)
 
-- The BitLocker recovery key.
+- The LUKS passphrase.
 - The database key (`GYM_DATABASE_KEY`, decision 0048). Without it, the database and every backup of it can't be read.
 - The backup encryption password. Without it, backups can't be restored.
-- The owner's PIN. Nobody else can reset it in the app; if it's forgotten, `uv run python -m app.reset_owner_pin` on the server sets a new one (decision 0050).
-- The Cloudflare account login (domain and tunnel).
+- The owner's PIN. Nobody else can reset it in the app; if it's forgotten, `python -m app.reset_owner_pin` on the server sets a new one (decision 0050).
+- The Cloudflare account login (domain and tunnel), the tunnel token, and the gym's Google account login (email, the Drive and rclone's client).
 
-**Restore** is a command run on the server with both apps stopped (`uv run python -m app.restore_backup <backup file>`, decision 0049), not a menu action: swapping the database while both apps have it open isn't safe. It asks for the backup password, checks the whole backup first (password, checksums, the database key, integrity, the migration), keeps the current database and reports under a `.before-restore-` name, and swaps the backup in. Test a full restore once before going live.
+**Restore** is a command run on the server with both apps stopped (`python -m app.restore_backup <backup file>` in the admin container, decision 0049; `docs/docker.md`), not a menu action: swapping the database while both apps have it open isn't safe. It asks for the backup password, checks the whole backup first (password, checksums, the database key, integrity, the migration), keeps the current database and reports under a `.before-restore-` name, and swaps the backup in. Test a full restore once before going live. If the server's own backups are lost, the newest zip is downloaded from the Drive and restored the same way.
 
 **Privacy**: store only name, phone, notes, an optional photo and the health form. Health information belongs only in the health form, never in the free-text notes; the notes field says so in the interface. Customers are archived, never deleted: their data, visits and activity-log history are kept, since the gym may need them later (for example for its insurer). This was decided on the advice that Israeli law allows keeping such records; confirm it with the manager before launch (decision 0021).
 
@@ -426,7 +432,7 @@ Build in six milestones, each usable and testable on its own; hand them to Claud
 3. **Phone linking and check-in**: link codes, device sessions and the login cookie, the public check-in, link, health form and plan-choice pages, status pages, the health-form block, double-check-in guard, and manual check-in with plan selection and the health form on the desk PC. Split into four features, phone path first (decision 0028): Phone linking, Health forms on the phone (the official form's questions, decision 0031), Phone check-in and plan page, Manual check-in, doctor's notes and the form on the desk PC (decision 0033); then self sign-up on the phone (decision 0035).
 4. **Admin screens**: dashboard with live check-ins and the manager's forms to review (decision 0041), customer list with search, customer page with linked phones, health-form status and plan history, prices screen, settings, staff accounts, lock screen, menus filtered by role, building on the pages from milestones 2 and 3. The styling pass comes first, before milestone 3's last feature (decision 0034): the look is designed once with the `frontend-design` skill and applied to every existing screen, admin and customer (including the milestone 3 phone pages); the new screens here use it. Test every manager-only action as an instructor and confirm it's refused. Split into five features (decision 0037): Activity log screen and role-filtered menus, Staff accounts, Settings, Customer list search and filters, Dashboard; no "customer mode" for the form on the desk PC (staff stay with the customer).
 5. **Punch cards and report** (decision 0042): punch cards first (the card, buying it on the phone or at the desk, check-ins using its entries), then the report: payment calculation from plan choices and check-ins, Excel and PDF export, automatic generation on or after the 1st, email to the manager, Approve and send to recipients, regenerate. Unit tests with fixed sample data for each plan and edge case. Split into three features (decision 0043): punch cards; the report (calculation, the manager's Reports screen with a preview and Regenerate, Excel and PDF); report delivery (generation on or after the 1st, email, Approve and send, the dashboard's report card).
-6. **Operations**: encrypted backups and restore, Windows services for both apps and `cloudflared`, the named Cloudflare tunnel on the gym domain, SMTP setup, a printable wall-QR page, and a setup guide for the gym PC. All deployment testing happens here, through the chosen host: proxy headers, https and the login cookie on real phones, and edge rate limiting (decisions 0029, 0030).
+6. **Operations**: database encryption (SQLCipher), encrypted backups and restore, hardening, a printable wall-QR page, Docker packaging, then on the server: its setup (Ubuntu with LUKS, the named Cloudflare tunnel on the gym domain, email, off-site backups to the gym's Google Drive, a deploy script and the setup guide), remote access to the admin app behind Cloudflare Access, and the launch checks (decisions 0046, 0047, 0052, 0053). All deployment testing happens here, through the chosen host: proxy headers, https and the login cookie on real phones, and edge rate limiting (decisions 0029, 0030).
 
 **Notes for Claude Code**
 

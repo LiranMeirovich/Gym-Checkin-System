@@ -1,0 +1,13 @@
+# Runs gym-offsite.service every night at 00:00 server time, after the
+# app's 22:00 backup (decision 0049). The server's timezone must be the
+# gym's (timedatectl). Persistent: a run missed while the server was off
+# happens at the next boot.
+[Unit]
+Description=Gym: nightly off-site copy of the backups
+
+[Timer]
+OnCalendar=*-*-* 00:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
