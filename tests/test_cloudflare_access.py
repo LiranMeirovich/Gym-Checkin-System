@@ -1,6 +1,8 @@
 """Cloudflare Access's signed token on the admin app (decision 0046): in
 prod every request but /health needs a valid one; dev doesn't check."""
 
+import json
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -9,6 +11,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
+from app.admin import cloudflare_access
 from app.admin.cloudflare_access import JWT_HEADER, token_is_valid
 from app.admin.main import app as admin_app
 from app.core.clock import utc_now
@@ -148,6 +151,47 @@ def test_unreachable_keys_answer_503(
     response = client.get("/", headers={JWT_HEADER: token})
 
     assert response.status_code == 503
+
+
+@pytest.mark.usefixtures("prod")
+def test_keys_that_arent_json_answer_503(
+    client: TestClient,
+    access_tokens: SignAccessToken,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An error page instead of the keys: PyJWT's json.load raises ValueError.
+    token = access_tokens()
+
+    def error_page(self: jwt.PyJWKClient) -> object:
+        raise json.JSONDecodeError("Expecting value", "<html>", 0)
+
+    monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", error_page)
+
+    response = client.get("/", headers={JWT_HEADER: token})
+
+    assert response.status_code == 503
+
+
+@pytest.mark.usefixtures("prod")
+def test_a_key_cloudflare_retires_stops_being_accepted(
+    access_tokens: SignAccessToken,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The same key client throughout, with its key list kept 50 ms instead
+    # of an hour.
+    monkeypatch.setattr(cloudflare_access, "KEYS_LIFESPAN_SECONDS", 0.05)
+    cloudflare_access._keys.cache_clear()
+    token = access_tokens()
+    assert token_is_valid(token)
+
+    # Cloudflare now publishes only another key, and the key list expires.
+    other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwk = jwt.algorithms.RSAAlgorithm.to_jwk(other.public_key(), as_dict=True)
+    jwk |= {"kid": "new-key", "alg": "RS256", "use": "sig"}
+    monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", lambda self: {"keys": [jwk]})
+    time.sleep(0.1)
+
+    assert not token_is_valid(token)
 
 
 def test_dev_checks_no_token(monkeypatch: pytest.MonkeyPatch) -> None:

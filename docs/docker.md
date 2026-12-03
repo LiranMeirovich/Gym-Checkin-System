@@ -69,7 +69,7 @@ If the token leaks, refresh it in the dashboard (or delete the tunnel and make a
 
 ## The admin app
 
-Staff reach the admin app at `admin.<domain>` from any computer, through the same tunnel, behind Cloudflare Access ([decision 0046](decisions/0046-host-on-a-dedicated-linux-server.md)). Access asks for an email sign-in first; only then does the staff PIN login show. The app also checks the token Access signs on every request and refuses (403) any request without a valid one, so a mistake in the dashboard leaves it closed, not open. `/health` is the one exception, for Docker's health check on the server.
+Staff reach the admin app at `admin.<domain>` from any computer, through the same tunnel, behind Cloudflare Access ([decision 0055](decisions/0055-the-admin-app-behind-cloudflare-access-checks-its-token.md)). Access asks for an email sign-in first; only then does the staff PIN login show. The app also checks the token Access signs on every request and refuses (403) any request without a valid one, so a mistake in the dashboard leaves it closed, not open. `/health` is the one exception, for Docker's health check on the server.
 
 1. **The Access application**, in the Cloudflare dashboard under **Zero Trust**:
    - **Settings → Authentication → Login methods**: add **One-time PIN** (Cloudflare emails a code; nothing else to set up).

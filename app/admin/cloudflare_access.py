@@ -1,5 +1,5 @@
 """Cloudflare Access's signed token, checked on every request to the admin
-app in prod.
+app in prod (decision 0055).
 
 Staff reach the admin app through the tunnel at ``GYM_ADMIN_HOSTNAME``,
 behind a Cloudflare Access application: Access asks for the staff
@@ -44,9 +44,12 @@ ALGORITHMS = ["RS256"]
 # Clock difference allowed between Cloudflare and the server, in seconds.
 LEEWAY_SECONDS = 60
 
-# How long the fetched keys are reused before fetching them again. A token
-# signed with a key not in the cache fetches them at once (Cloudflare
-# rotates its keys every few weeks).
+# How long the fetched keys are reused before fetching them again, so a key
+# Cloudflare stops publishing (rotated every few weeks, or revoked) stops
+# being accepted within the hour. A token naming a key the app hasn't
+# fetched yet fetches them again at once, unless they were fetched in the
+# last 30 seconds (PyJWT's cooldown, against a flood of refetches): right
+# after a rotation, staff may be refused for up to 30 seconds.
 KEYS_LIFESPAN_SECONDS = 3600
 KEYS_TIMEOUT_SECONDS = 10
 
@@ -58,9 +61,11 @@ class AccessKeysUnavailable(Exception):
 
 @lru_cache(maxsize=1)
 def _keys(certs_url: str) -> jwt.PyJWKClient:
+    # Only the whole key set is cached, for KEYS_LIFESPAN_SECONDS. No
+    # per-key cache (cache_keys): it has no time limit, so a key Cloudflare
+    # retired would stay trusted until the app restarts.
     return jwt.PyJWKClient(
         certs_url,
-        cache_keys=True,
         lifespan=KEYS_LIFESPAN_SECONDS,
         timeout=KEYS_TIMEOUT_SECONDS,
     )
@@ -75,7 +80,9 @@ def token_is_valid(token: str) -> bool:
     issuer = f"https://{settings.access_team_domain}"
     try:
         key = _keys(f"{issuer}/cdn-cgi/access/certs").get_signing_key_from_jwt(token)
-    except jwt.PyJWKClientConnectionError as error:
+    except (jwt.PyJWKClientConnectionError, ValueError) as error:
+        # Unreachable, or it answered with something that isn't JSON (an
+        # error page): PyJWT passes json.load's ValueError on unwrapped.
         raise AccessKeysUnavailable from error
     except jwt.PyJWTError:
         # Not a token at all, or signed with a key the team doesn't have.
