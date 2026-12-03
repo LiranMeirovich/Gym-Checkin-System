@@ -19,6 +19,8 @@ from app.core.startup import ALEMBIC_INI
 # refuse a connection arriving on any other address (LocalOnlyMiddleware).
 # Use as ``TestClient(public_app, **THROUGH_THE_TUNNEL)``.
 TUNNEL_HOST = "checkin.example.com"
+# The admin app's name through the tunnel, behind Cloudflare Access.
+ADMIN_HOST = "admin.example.com"
 THROUGH_THE_TUNNEL = {
     "base_url": "https://127.0.0.1:8001",
     "headers": {"Host": TUNNEL_HOST},
@@ -67,6 +69,7 @@ def use_prod(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
     freshly started process would load it. Nothing here is a real secret."""
     monkeypatch.setenv("GYM_ENVIRONMENT", "prod")
     monkeypatch.setenv("GYM_PUBLIC_HOSTNAME", TUNNEL_HOST)
+    monkeypatch.setenv("GYM_ADMIN_HOSTNAME", ADMIN_HOST)
     monkeypatch.setenv("GYM_SECRET_KEY", "x" * 40)
     monkeypatch.setenv("GYM_BACKUP_PASSWORD", "not-a-real-backup-password-" + "x" * 8)
     monkeypatch.setenv("GYM_SMTP_HOST", "smtp.example.com")

@@ -1,7 +1,7 @@
 """HTTP plumbing both apps share: the ``/api`` prefix, the base of every API
 answer, ``no-store`` on every API answer, the security headers on every
-answer, refusing requests that arrive off 127.0.0.1, the public hostname
-and docs checks in prod, the same-origin check on every unsafe request,
+answer, refusing requests that arrive off 127.0.0.1, the hostname checks
+(the admin app's always, the public app's in prod), the docs check in prod, the same-origin check on every unsafe request,
 reading an image sent as a data URL, the date-of-birth field type, and
 keeping query strings out of the access log.
 
@@ -234,14 +234,55 @@ class PublicHostMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         settings = get_settings()
         if scope["type"] in ("http", "websocket") and settings.environment == "prod":
-            # The Host without its port; names are compared in lower case
-            # (GYM_PUBLIC_HOSTNAME is stored lower case).
-            host = Headers(scope=scope).get("host", "").split(":")[0].lower()
-            if host not in {settings.public_hostname, "127.0.0.1", "localhost"}:
-                response = PlainTextResponse("Invalid host header", status_code=400)
-                await response(scope, receive, send)
+            allowed = {settings.public_hostname, *LOCAL_HOSTS}
+            if _host_name(scope) not in allowed:
+                await _refuse_host(scope, receive, send)
                 return
         await self.app(scope, receive, send)
+
+
+class AdminHostMiddleware:
+    """Refuses (400) a request to the admin app whose ``Host`` isn't one of
+    its own names: ``127.0.0.1`` / ``localhost`` always, and in prod also
+    the hostname staff reach it on through the tunnel
+    (``GYM_ADMIN_HOSTNAME``, decision 0046).
+
+    Binding to 127.0.0.1 keeps other machines out, but not DNS rebinding: a
+    page on evil.example can point its name at 127.0.0.1 and send requests
+    here as its "own" site. Those carry ``Host: evil.example``, so this
+    refuses them. In prod it also refuses the public app's hostname: the
+    admin app is reached only on its own name, behind Cloudflare Access.
+    Read from the settings on each request, like ``PublicHostMiddleware``.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            settings = get_settings()
+            allowed = set(LOCAL_HOSTS)
+            if settings.environment == "prod":
+                allowed.add(settings.admin_hostname)
+            if _host_name(scope) not in allowed:
+                await _refuse_host(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+# The names a check on the server itself uses (the Docker health check).
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
+
+
+def _host_name(scope: Scope) -> str:
+    # The Host without its port, in lower case (the configured hostnames
+    # are stored lower case).
+    return Headers(scope=scope).get("host", "").split(":")[0].lower()
+
+
+async def _refuse_host(scope: Scope, receive: Receive, send: Send) -> None:
+    response = PlainTextResponse("Invalid host header", status_code=400)
+    await response(scope, receive, send)
 
 
 # FastAPI's generated API docs and the spec they read.

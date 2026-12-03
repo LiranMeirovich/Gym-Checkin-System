@@ -33,6 +33,7 @@ def test_dev_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.timezone == "Asia/Jerusalem"
     assert settings.tz == ZoneInfo("Asia/Jerusalem")
     assert settings.public_hostname is None
+    assert settings.admin_hostname is None
 
 
 def test_environment_defaults_to_prod_and_then_needs_a_hostname_and_key(
@@ -45,6 +46,7 @@ def test_environment_defaults_to_prod_and_then_needs_a_hostname_and_key(
         Settings()
 
     assert "GYM_PUBLIC_HOSTNAME is required in prod" in str(error.value)
+    assert "GYM_ADMIN_HOSTNAME is required in prod" in str(error.value)
     assert "GYM_SECRET_KEY is required in prod" in str(error.value)
     assert "GYM_DATABASE_KEY is required in prod" in str(error.value)
     assert "GYM_BACKUP_PASSWORD is required in prod" in str(error.value)
@@ -219,6 +221,25 @@ def test_hostname_is_normalised_to_lowercase(
     monkeypatch.setenv("GYM_PUBLIC_HOSTNAME", "  CheckIn.Example.COM ")
 
     assert Settings().public_hostname == "checkin.example.com"
+
+
+def test_admin_hostname_is_normalised_to_lowercase(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    use_prod(monkeypatch, tmp_path)
+    monkeypatch.setenv("GYM_ADMIN_HOSTNAME", "  Admin.Example.COM ")
+
+    assert Settings().admin_hostname == "admin.example.com"
+
+
+@pytest.mark.parametrize("hostname", ["https://admin.example.com", "10.0.0.1"])
+def test_bad_admin_hostname_is_rejected(
+    hostname: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GYM_ADMIN_HOSTNAME", hostname)
+
+    with pytest.raises(ValidationError, match="GYM_ADMIN_HOSTNAME|admin_hostname"):
+        Settings()
 
 
 @pytest.mark.parametrize(

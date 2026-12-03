@@ -99,6 +99,12 @@ class Settings(BaseSettings):
     # Optional in dev; required in prod.
     public_hostname: str | None = None
 
+    # The hostname staff reach the admin app on through the tunnel, behind
+    # Cloudflare Access, e.g. "admin.example.com" (decision 0046). Optional
+    # in dev, where the admin app answers only to 127.0.0.1 and localhost;
+    # required in prod.
+    admin_hostname: str | None = None
+
     # Signs the admin app's CSRF tokens. Random, at least 32 characters;
     # generate one with
     #   uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
@@ -143,7 +149,7 @@ class Settings(BaseSettings):
             raise ValueError(f"unknown timezone {value!r}") from error
         return value
 
-    @field_validator("public_hostname")
+    @field_validator("public_hostname", "admin_hostname")
     @classmethod
     def _hostname_is_bare(cls, value: str | None) -> str | None:
         if value is None:
@@ -156,7 +162,8 @@ class Settings(BaseSettings):
             )
         # The regex also matches IPv4 addresses ("10.0.0.1"). No real
         # top-level domain is all digits, so that tells them apart. Phones
-        # must come in through the tunnel's DNS name, never a bare IP.
+        # and staff must come in through the tunnel's DNS name, never a
+        # bare IP.
         if value.rsplit(".", 1)[-1].isdigit():
             raise ValueError(f"{value!r} is an IP address, not a hostname")
         return value
@@ -210,6 +217,7 @@ class Settings(BaseSettings):
             f"GYM_{name.upper()} is required in prod"
             for name in (
                 "public_hostname",
+                "admin_hostname",
                 "secret_key",
                 "database_key",
                 "backup_password",
