@@ -12,7 +12,7 @@ The phone opens the gym's check-in page, which is served from the gym PC through
 
 - Check-in: customers scan a fixed wall QR with their own phone (no personal QR codes, no desk scanner).
 - Hosting: the system runs on the gym PC; Cloudflare Tunnel makes the customer check-in page reachable from phones. No cloud server. **Under review:** the manager wants the system always on, so it will probably move to a server (the village's server or a paid VPS). See Open questions.
-- Plans: customers choose their own plan (monthly or single entry; tri-monthly was removed, decision 0055) on their phone at their first check-in of each month, which also confirms they're continuing. Punch cards are a fourth option (see Punch cards; decision 0042).
+- Plans: customers choose their own plan (monthly or single entry; tri-monthly was removed, decision 0058) on their phone at their first check-in of each month, which also confirms they're continuing. Punch cards are a fourth option (see Punch cards; decision 0042).
 - Health form: every customer must have a valid signed health form before any check-in. It's filled in on the phone, or on a gym device at the desk (see Health form).
 - Prices: the manager keeps an editable price table with one price for every plan, the same for every customer (decision 0036).
 - Report: generated automatically on the 1st, emailed to the manager, and sent on to the other recipients once the manager approves it.
@@ -156,7 +156,7 @@ From the customer list or the customer's page, a staff member clicks "Check in".
 
 Customers choose their own plan on their phone at their first check-in of each month; the system works out what each customer owes from those choices and the manager's price table. Rules marked *assumption* need the manager's confirmation (see Open questions).
 
-*Decided in November 2026, built after the server work:* tri-monthly plans are removed (decision 0055), a punch card has 15 entries and lasts the month it was bought plus two more (decision 0056), and a card can be shared with one partner (decision 0054). This section describes those decided rules; until they're built, the code still has tri-monthly and the 20-entry card.
+*Decided in November 2026, built after the server work:* tri-monthly plans are removed (decision 0058), a punch card has 15 entries and lasts the month it was bought plus two more (decision 0059), and a card can be shared with one partner (decision 0057). This section describes those decided rules; until they're built, the code still has tri-monthly and the 20-entry card.
 
 | Plan | Covers | Payment in the report | Subscription end in the report |
 | --- | --- | --- | --- |
@@ -197,7 +197,7 @@ Choices are never overwritten. Each one is a row with plan, months covered, pric
 - Clearing is a "no plan" row: it replaces the choice, has no plan or price, and covers nothing, so the months can be chosen again.
 - The customer page's history shows every row and which ones were replaced.
 
-**Punch cards** (decisions 0042, 0043; size, expiry and sharing changed by 0054 and 0056)
+**Punch cards** (decisions 0042, 0043; size, expiry and sharing changed by 0057 and 0059)
 
 A punch card is 15 entries bought for one price; each check-in uses one entry, and the customer pays again only when they buy a new card.
 
@@ -207,7 +207,7 @@ A punch card is 15 entries bought for one price; each check-in uses one entry, a
 - **Across months**: an active card covers the following months too; the check-in uses an entry with no plan page. When it runs out or expires mid-month, the next check-in shows the plan page, as at the start of a month.
 - **Storage**: its own table (`punch_cards`), not `plan_choices`, because a card isn't tied to calendar months. The remaining balance is never stored: it's 15 minus the check-ins charged to the card (`checkins.punch_card_id`), so history stays intact and reports stay reproducible.
 - **Report**: the card's price in the month it was bought, with its last valid day as the end date; 0 in each following month it still had entries on the 1st (decision 0044).
-- **Sharing** (decision 0054): the manager or owner can link one partner to a card at the desk, from the buyer's customer page. Both people's check-ins use its entries, the same day included; each needs their own valid health form; the partner has no plan or card of their own while it's active. The partner can be removed only before their first check-in on the card, then the link is fixed; both are logged. "Family only" is a gym policy the manager applies, not a system rule. On the report the partner gets a 0 row marked as a shared card of the buyer.
+- **Sharing** (decision 0057): the manager or owner can link one partner to a card at the desk, from the buyer's customer page. Both people's check-ins use its entries, the same day included; each needs their own valid health form; the partner has no plan or card of their own while it's active. The partner can be removed only before their first check-in on the card, then the link is fixed; both are logged. "Family only" is a gym policy the manager applies, not a system rule. On the report the partner gets a 0 row marked as a shared card of the buyer.
 - Single entry stays as it is.
 
 ## Health form
@@ -398,14 +398,14 @@ Each answer replaces an *assumption* above; none of them changes the architectur
 
 - [ ] Prices: the price of each plan (entered on the Prices screen before launch; none are set until then).
 - [ ] A customer who doesn't come in at all during a month: really not charged?
-- [x] Tri-monthly: removed (decision 0055).
+- [x] Tri-monthly: removed (decision 0058).
 - [x] Freezes: the manager probably doesn't want them; dropped for now (decision 0022).
 - [ ] Report: the manager's email, and the recipients who get it after approval.
 - [x] Should the report show the plan type as an extra column? Yes; two plans in one month are joined, "Punch card + Monthly" (decision 0044).
 - [ ] Photos: do we want them at all? (Left out for now, decision 0022; a nullable column can be added later.)
 - [ ] Health form: which official form to copy, how long it stays valid, and whether minors need a parent's signature.
 - [ ] Health form: confirm that instructors see only valid / expired, and only the manager opens the contents.
-- [x] Punch cards: 15 entries, one price, valid through the end of the month bought plus two (decision 0056), shareable with one partner (decision 0054), bought like a plan, unused entries lost, single entry stays (decision 0042).
+- [x] Punch cards: 15 entries, one price, valid through the end of the month bought plus two (decision 0059), shareable with one partner (decision 0057), bought like a plan, unused entries lost, single entry stays (decision 0042).
 
 **Setup**
 

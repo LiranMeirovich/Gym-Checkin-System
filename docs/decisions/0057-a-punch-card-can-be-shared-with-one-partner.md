@@ -1,4 +1,4 @@
-# 0054. A punch card can be shared with one partner, linked by the manager at the desk
+# 0057. A punch card can be shared with one partner, linked by the manager at the desk
 
 - Status: Accepted (to build later: not part of milestone 6)
 - Date: 2026-11-25
