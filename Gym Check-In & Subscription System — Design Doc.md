@@ -105,7 +105,7 @@ The tunnel is an outbound connection from the server, so no ports are opened, at
 
 The setup itself is in `docs/server-setup.md` and `docs/docker.md`.
 
-**Availability**: check-ins, on the phone or at the desk, work only while the server is up and both the gym and the server have internet, since the desk PC reaches the admin app through the tunnel too. After a reboot or power cut, the server waits for its LUKS passphrase before anything starts.
+**Availability**: check-ins, on the phone or at the desk, work only while the server is up and both the gym and the server have internet, since the desk PC reaches the admin app through the tunnel too. If the internet is down, staff note who came in and enter them in the admin app once it's back, the same day if possible; a check-in with an earlier date and time is planned (decision 0054). After a reboot or power cut, the server waits for its LUKS passphrase before anything starts.
 
 **Webcam (optional, not planned for now: photos are left out, decision 0022)**: browsers allow camera access on https pages, so the admin could take a customer photo from the registration screen without extra software.
 

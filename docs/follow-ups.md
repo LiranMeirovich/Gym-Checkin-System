@@ -72,7 +72,10 @@ Work found during earlier features that wasn't done there. Grouped by when it's 
 - Owner account (decision 0039): no ownership transfer (the gym changing hands); add one if it's ever needed. A forgotten owner PIN is reset with `python -m app.reset_owner_pin` (decision 0050); the log shows it as the owner's own reset. Try the hidden prompts once from a real terminal (the tests replace them).
 - Staff sessions (decision 0019): if the admin app moves behind HTTPS on a real hostname, change `ALLOWED_HOSTS` in `app/admin/main.py` and add `Secure` to the `gym_staff` cookie. Prod needs `GYM_SECRET_KEY` (both apps and `alembic`).
 
+- Backdated check-in (decision 0054): a check-in with an earlier date and time, for visits during an internet outage (today they land on the day they're entered, and across a month's end in the next month's plan, punch card and report). Its own feature, protected area (check-in and report rules): who may use it (likely managers only), how far back, logging, the 10-minute repeat guard, plans, punch cards and already generated reports.
+
 ## Before launch: confirm with the manager
+- During an internet outage nobody can check in (decision 0054): a paper list at the desk for the visits, entered in the admin app once it's back, the same day if possible.
 - Staff stay with a customer filling in the health form on the desk PC: the form runs in a logged-in staff session, so a customer left alone could leave it for the admin app, and a manager's 5-minute lock can wipe a slow customer's form (no customer mode, decision 0037). A customer tablet with its own screen may come later.
 - Keeping customer data (no deletion on request) is fine (decision 0021).
 - The lock times (managers 5 min, instructors 60).
