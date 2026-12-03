@@ -1,6 +1,6 @@
 # 0043. Split milestone 5 into three features, and how punch cards are stored and sold
 
-- Status: Accepted
+- Status: Accepted; card size and expiry superseded by [0059](0059-punch-cards-have-15-entries-for-three-months.md); tri-monthly removed by [0058](0058-tri-monthly-plans-are-removed.md); sharing added by [0057](0057-a-punch-card-can-be-shared-with-one-partner.md)
 - Date: 2026-11-11
 
 ## Context
