@@ -59,7 +59,7 @@ Never bind either app to `0.0.0.0`.
 
 On the Linux server the apps run in Docker instead: see [Running with Docker](docs/docker.md).
 
-On a fresh database, open the admin app at `http://127.0.0.1:8000`: it asks for the gym's name and the first manager account (first-run setup). After that it opens on the lock screen: tap your name and enter your PIN. Do this right after installing, since until then anyone at the PC can become the manager.
+On a fresh database, open the admin app: `http://127.0.0.1:8000` in dev, or `https://admin.<domain>` (`GYM_ADMIN_HOSTNAME`) through Cloudflare Access in prod, where 127.0.0.1 answers only `/health` ([Running with Docker](docs/docker.md), "The admin app"). It asks for the gym's name and the first manager account (first-run setup). After that it opens on the lock screen: tap your name and enter your PIN. Do this right after installing, since until then anyone who can reach the admin app can become the manager.
 
 ## Configuration
 
@@ -71,6 +71,9 @@ Deployment config comes from `GYM_`-prefixed environment variables or a `.env` f
 | `GYM_DATABASE_PATH` | `gym.db` | SQLite file |
 | `GYM_TIMEZONE` | `Asia/Jerusalem` | Timezone used to show times; timestamps are stored in UTC |
 | `GYM_PUBLIC_HOSTNAME` | none | Bare hostname phones reach the public app on; the wall QR opens `https://<it>/c`; required in `prod` |
+| `GYM_ADMIN_HOSTNAME` | none | Bare hostname staff reach the admin app on, behind Cloudflare Access; in `prod` the admin app answers only to it (and `127.0.0.1` / `localhost` for checks on the server); required in `prod` |
+| `GYM_ACCESS_TEAM_DOMAIN` | none | The Cloudflare Access team domain, `<team>.cloudflareaccess.com`; required in `prod` |
+| `GYM_ACCESS_AUD` | none | The admin app's Access application's Audience (AUD) tag, 64 hex digits; in `prod` every admin request but `/health` needs Access's signed token for it; required in `prod` |
 | `GYM_SECRET_KEY` | random per run in `dev` | Signs the admin app's CSRF tokens; at least 32 characters; required in `prod` (both apps and `alembic` read it). Generate with `uv run python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 
 ### Gym settings

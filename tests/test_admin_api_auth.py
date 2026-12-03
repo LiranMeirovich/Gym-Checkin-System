@@ -154,6 +154,8 @@ def test_the_right_pin_logs_in_and_returns_the_session(
     cookie = response.headers["set-cookie"].lower()
     assert "httponly" in cookie
     assert "samesite=strict" in cookie
+    # Dev is plain http on 127.0.0.1; prod adds Secure (test_prod_only_checks).
+    assert "secure" not in cookie
     # The session token itself is only ever in the HttpOnly cookie.
     assert token not in response.text
 

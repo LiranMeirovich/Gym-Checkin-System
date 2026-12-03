@@ -2,6 +2,8 @@
 
 How the two apps run on the server: one image, started twice by Docker Compose ([decision 0052](decisions/0052-package-the-apps-as-one-docker-image.md)). Development stays on Windows without Docker (README, "Getting started").
 
+Setting up the machine itself (the OS, the domain, the off-site backups) is in [Setting up the server](server-setup.md), which sends you here for the Docker part.
+
 This is for a **Linux** host. The services use the host network, so the apps listen on the server's own `127.0.0.1:8000` (admin) and `127.0.0.1:8001` (public), exactly as without Docker, and `cloudflared` reaches them there. Docker Desktop on Windows or a Mac doesn't give containers the host's network by default, so the apps can't be reached from the PC there; turning on its "Enable host networking" setting (Settings → Resources → Network) makes them reachable at the same addresses, for a local test.
 
 Every command below runs in the checkout's folder, next to `compose.yaml`.
@@ -12,6 +14,8 @@ Every command below runs in the checkout's folder, next to `compose.yaml`.
 | --- | --- | --- |
 | Code and both React builds | the image (`gym:latest`) | `/app` |
 | Secrets and the hostname | `.env` next to `compose.yaml` | environment variables |
+| The tunnel's token | `cloudflared/token` | `/etc/cloudflared/token`, `cloudflared` only |
+| The off-site copy's config (Google Drive access) | `rclone/` (or `RCLONE_CONFIG_DIR`) | `/config/rclone`, `offsite` only |
 | Database, `reports/`, `backups/` | `./data` (or `DATA_DIR`) | `/data` |
 | The logo | `./branding` (or `BRANDING_DIR`) | `/app/branding`, read-only |
 
@@ -32,40 +36,112 @@ The app runs as uid **10001**, not root, and can write only to `/data`.
    ```
    To keep the data elsewhere (another disk), put `DATA_DIR=/srv/gym/data` in `.env` (and `BRANDING_DIR` for the logo); the apps ignore those two names.
 3. Put the logo in `branding/` if the gym has one (decision 0034).
-4. Create `.env` from `.env.example` with prod values: `GYM_ENVIRONMENT=prod`, `GYM_DATABASE_KEY`, `GYM_BACKUP_PASSWORD`, `GYM_SECRET_KEY`, `GYM_PUBLIC_HOSTNAME` and `GYM_SMTP_*`. Leave out the three data paths. Keep a copy of the database key and the backup password off the machine: a restore needs both.
+4. Create `.env` from `.env.example` with prod values: `GYM_ENVIRONMENT=prod`, `GYM_DATABASE_KEY`, `GYM_BACKUP_PASSWORD`, `GYM_SECRET_KEY`, `GYM_PUBLIC_HOSTNAME`, `GYM_ADMIN_HOSTNAME`, `GYM_ACCESS_TEAM_DOMAIN`, `GYM_ACCESS_AUD` and `GYM_SMTP_*`. The two Access values come from the admin app's Access application: make it first ("The admin app" below, step 1). Leave out the three data paths. Keep a copy of the database key and the backup password off the machine: a restore needs both.
    ```bash
    chmod 600 .env
    ```
-5. Build the image, create the database, start both apps:
+5. Set up the tunnel and its token file: "The tunnel" below, steps 1–3. `docker compose up -d` starts `cloudflared` too and refuses to start it without the token file.
+6. Build the image, create the database, start both apps and the tunnel:
    ```bash
    docker compose build
    docker compose run --rm admin alembic upgrade head
    docker compose up -d
    ```
-6. Check both are healthy (`docker compose ps` shows `healthy` within about a minute), then do the first-run setup in the admin app at once (README, "Getting started").
+7. Check both apps are healthy (`docker compose ps` shows `healthy` within about a minute) and the tunnel connected ("The tunnel", step 4). Then add the admin app's route ("The admin app", steps 3–4) and do the first-run setup through it at once (README, "Getting started"): until then, anyone the Access policy lets in could create the owner account.
 
-With the Docker service enabled (step 1), `restart: unless-stopped` brings both apps back after a reboot, so nothing else is needed. `docker compose stop` gives a running backup or report up to 60 seconds to finish before the app is killed.
+With the Docker service enabled (step 1), `restart: unless-stopped` brings all three back after a reboot, so nothing else is needed. `docker compose stop` gives a running backup or report up to 60 seconds to finish before the app is killed.
+
+## The tunnel
+
+A third service, `cloudflared`, runs the named Cloudflare Tunnel ([decision 0053](decisions/0053-server-setup-os-domain-tunnel-and-off-site-backups.md)). It connects out to Cloudflare, so the server opens no ports. Its routes live in the Cloudflare dashboard, not here.
+
+1. In the Cloudflare dashboard: **Networking → Tunnels → Create a tunnel**, type *cloudflared*. Don't run the install command it shows; copy only the token in it (after `--token`), and keep a copy off the machine with the other keys. Never paste it into a chat or a ticket: anyone holding it can run the tunnel and receive its traffic.
+2. Add the route: `checkin.<domain>` → service **HTTP**, `127.0.0.1:8001`. The admin app's route comes later, after its Access application ("The admin app" below).
+3. Put the token in its own file, readable only by the image's user (uid 65532):
+   ```bash
+   mkdir -p cloudflared && install -m 600 /dev/null cloudflared/token && nano cloudflared/token
+   sudo chown 65532:65532 cloudflared/token
+   ```
+   It's kept out of `.env` so the apps never see it, and `cloudflared` sees nothing else. To keep it elsewhere, set `CLOUDFLARED_TOKEN_FILE` in `.env`.
+4. `docker compose up -d`, then `docker compose logs cloudflared` shows "Registered tunnel connection" (usually four), and the dashboard shows the tunnel *Healthy*.
+
+If the token leaks, refresh it in the dashboard (or delete the tunnel and make a new one), replace the file's contents with `sudo nano cloudflared/token` (it belongs to uid 65532 now), then `docker compose restart cloudflared`. `cloudflared`'s metrics listen on `127.0.0.1:20241` only.
+
+## The admin app
+
+Staff reach the admin app at `admin.<domain>` from any computer, through the same tunnel, behind Cloudflare Access ([decision 0055](decisions/0055-the-admin-app-behind-cloudflare-access-checks-its-token.md)). Access asks for an email sign-in first; only then does the staff PIN login show. The app also checks the token Access signs on every request and refuses (403) any request without a valid one, so a mistake in the dashboard leaves it closed, not open. `/health` is the one exception, for Docker's health check on the server.
+
+1. **The Access application**, in the Cloudflare dashboard under **Zero Trust**:
+   - **Settings → Authentication → Login methods**: add **One-time PIN** (Cloudflare emails a code; nothing else to set up).
+   - **Access → Applications → Add an application → Self-hosted**: name it (e.g. "Gym admin"), domain `admin.<domain>`, **session duration 1 month** (the desk PC rarely sees the sign-in; the staff PIN and auto-lock still guard each session), login method One-time PIN.
+   - Its policy: action **Allow**, include **Emails**: the owner's, each manager's who uses their own computer, and the gym's Google account (used at the desk PC). Nobody else gets in, whatever they type.
+   - Copy the application's **Audience (AUD) tag** (64 hex digits, on its overview) and the **team domain** (`<team>.cloudflareaccess.com`, under Zero Trust's settings).
+2. **`.env`**: put in both values and the hostname, then `docker compose up -d --force-recreate admin public` so the apps read them:
+   ```
+   GYM_ADMIN_HOSTNAME=admin.<domain>
+   GYM_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com
+   GYM_ACCESS_AUD=<the AUD tag>
+   ```
+   None is a secret: they only tell the app whose signature to accept.
+3. **The route**, only after step 1: in the tunnel's routes add `admin.<domain>` → service **HTTP**, `127.0.0.1:8000`.
+4. **Check it**:
+   - In a private browser window, `https://admin.<domain>` shows Cloudflare's sign-in page, not the app. After the emailed code, it shows the lock screen (or first-run setup).
+   - On the server, the app itself refuses a request without Access's token: `curl -s -H 'Host: admin.<domain>' http://127.0.0.1:8000/` prints `Cloudflare Access required`.
+   - `https://checkin.<domain>/api/session` is not the admin app (the public app has no such route).
+
+**Adding or removing someone**: edit the application's policy. When someone leaves, also revoke their sign-in (Zero Trust → **My Team → Users**, or the application's **Revoke existing tokens**) and deactivate their staff account; either one keeps them out.
+
+**Everyone gets "Cloudflare Access required"**: the AUD tag or team domain in `.env` doesn't match the application; copy them again. **"Cloudflare Access unavailable"** (503): the app couldn't fetch Cloudflare's signing keys; `docker compose logs admin` shows it, and it recovers on its own once Cloudflare is reachable.
+
+## Email
+
+The apps send the monthly report through Gmail's SMTP with the gym's Google account ([decision 0045](decisions/0045-report-delivery-steps-email-and-the-scheduled-job.md)). Prod refuses to start without `GYM_SMTP_HOST`, `GYM_SMTP_USER` and `GYM_SMTP_PASSWORD` (`GYM_SMTP_PORT` defaults to 587).
+
+1. In the gym's Google account, turn on 2-Step Verification, then create an app password at myaccount.google.com/apppasswords (e.g. "gym server"). Google shows 16 letters once.
+2. In `.env`:
+   ```
+   GYM_SMTP_HOST=smtp.gmail.com
+   GYM_SMTP_PORT=587
+   GYM_SMTP_USER=<the gym's Gmail address>
+   GYM_SMTP_PASSWORD=<the 16 letters, no spaces>
+   ```
+3. `docker compose up -d --force-recreate admin public` so the apps read it.
+4. In the admin app's Settings, set the manager's email and the report recipients.
+
+The app password can send and read that account's mail, so `.env` guards it like the database key. Revoking it in the Google account cuts the server off at once; make a new one and replace it in `.env`. Only failed sends are logged (`docker compose logs admin`); a sent report shows on the dashboard's report card.
 
 ## Updating
 
 ```bash
-git pull
-docker compose build
-docker compose stop
-docker compose run --rm admin alembic upgrade head
-docker compose up -d
+scripts/deploy.sh
 ```
 
-The apps refuse to start on a database that isn't at the newest migration, so migrating is never skipped silently. A backup is made at every start of the admin app; for a large update, check `data/backups/` has a recent one before migrating. Old images pile up after updates: `docker image prune` removes them.
+It runs these, in this order, and stops at the first failure ([Setting up the server](server-setup.md), "Deploying updates", has what to do then):
+
+```bash
+git pull --ff-only origin main
+docker compose build
+docker compose stop admin public
+docker compose run --rm admin python -c "from app.core import backups; print(backups.make().name)"
+docker compose run --rm admin alembic upgrade head
+docker compose up -d --wait
+```
+
+It refuses to run off `main`, with local changes or untracked files, or with commits that aren't on GitHub. The apps refuse to start on a database that isn't at the newest migration, so migrating is never skipped silently. Old images pile up after updates: `docker image prune` removes them.
 
 ## Everyday commands
 
 | To | Run |
 | --- | --- |
-| See whether both are up | `docker compose ps` |
-| Read the logs | `docker compose logs -f admin` (or `public`) |
-| Stop / start both | `docker compose stop` / `docker compose up -d` |
+| See whether all three are up | `docker compose ps` |
+| Read the logs | `docker compose logs -f admin` (or `public`, `cloudflared`; `-t` adds Docker's timestamps) |
+| Stop / start everything (the tunnel too) | `docker compose stop` / `docker compose up -d` |
+| Stop only the apps (a restore, a migration) | `docker compose stop admin public` |
 | Restart one | `docker compose restart admin` |
+| Copy the backups off-site now | `docker compose run --rm offsite` (the timer does it nightly; [Setting up the server](server-setup.md), step 6) |
+| See the last off-site copy | `journalctl -u gym-offsite.service -n 20` |
+
+Each service keeps at most 50 MB of logs (5 files of 10 MB, set in `compose.yaml`); the oldest lines are deleted as new ones come. The apps' own lines (backups made and deleted, failures such as an email not sent) carry a UTC time and their source, e.g. `2026-12-01T13:02:43Z INFO app.core.backups: backup made: …`. The caps apply when a container is recreated, which `docker compose up -d` does after a change to `compose.yaml`.
 
 ## Maintenance commands
 
@@ -77,13 +153,13 @@ These are the same commands as without Docker (CLAUDE.md, "Commands"), run insid
   ```
 - **Restore a backup** (both apps stopped; it keeps the replaced files in `data/` as `….before-restore-<time>`):
   ```bash
-  docker compose stop
+  docker compose stop admin public
   docker compose run --rm admin python -m app.restore_backup /data/backups/gym-backup-<time>.zip
   docker compose up -d
   ```
 - **Encrypt a plain database once** (both apps stopped, after a backup; then delete the `gym.db.plain-<date>` it reports from `data/`):
   ```bash
-  docker compose stop
+  docker compose stop admin public
   docker compose run --rm admin python -m app.encrypt_database
   docker compose up -d
   ```

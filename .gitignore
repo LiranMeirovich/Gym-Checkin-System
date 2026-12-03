@@ -44,7 +44,10 @@ logs/
 *.pfx
 cert.pem
 .cloudflared/
+/cloudflared/
 cloudflared-credentials*.json
+# rclone's config: the Google Drive token for the off-site copy
+/rclone/
 
 # ─── Claude Code: personal settings stay local ──────────────────
 # CLAUDE.md, .claude/skills/ and .claude/settings.json ARE committed

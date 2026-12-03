@@ -1,4 +1,5 @@
-"""Admin app: the staff screens. Served only on 127.0.0.1:8000.
+"""Admin app: the staff screens. Served only on 127.0.0.1:8000; staff reach
+it through the tunnel at GYM_ADMIN_HOSTNAME, behind Cloudflare Access.
 
 Run with: uvicorn app.admin.main:app --host 127.0.0.1 --port 8000
 """
@@ -7,7 +8,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.admin import security
 from app.admin.api import activity_log as api_activity_log
@@ -25,10 +25,12 @@ from app.admin.api import settings as api_settings
 from app.admin.api import setup as api_setup
 from app.admin.api import staff as api_staff
 from app.admin.api import wall_qr as api_wall_qr
+from app.admin.cloudflare_access import CloudflareAccessMiddleware
 from app.core import report_schedule
 from app.core.branding import BRANDING_DIR, serve_logo
 from app.core.http import (
     API_PREFIX,
+    AdminHostMiddleware,
     DocsOnlyInDevMiddleware,
     LocalOnlyMiddleware,
     NoStoreMiddleware,
@@ -37,14 +39,6 @@ from app.core.http import (
 )
 from app.core.spa import FRONTEND_DIST, serve_frontend
 from app.core.startup import lifespan
-
-# The only names the admin app answers to. Binding to 127.0.0.1 keeps other
-# machines out, but not a website open in the gym PC's own browser: with DNS
-# rebinding, a page on evil.example can point its name at 127.0.0.1 and send
-# requests here as its "own" site. Those carry Host: evil.example, so this
-# refuses them (400). It matters most before first-run setup, when nobody
-# is logged in yet. Changes if hosting puts the admin app behind a domain.
-ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 
 
 @asynccontextmanager
@@ -60,13 +54,16 @@ async def admin_lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Gym admin", lifespan=admin_lifespan)
-# The last one added runs first: the Host is checked before the Origin is
-# compared with it.
+# The last one added runs first: the arriving address, then the Host, then
+# Access's token, then the Origin (compared with the Host).
 app.add_middleware(NoStoreMiddleware)
 # /docs, /redoc and /openapi.json in dev only.
 app.add_middleware(DocsOnlyInDevMiddleware)
 app.add_middleware(SameOriginMiddleware)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+# In prod, Cloudflare Access's signed token on every request but /health.
+app.add_middleware(CloudflareAccessMiddleware)
+# 127.0.0.1 and localhost, plus GYM_ADMIN_HOSTNAME in prod (decision 0046).
+app.add_middleware(AdminHostMiddleware)
 app.add_middleware(LocalOnlyMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 security.install(app)

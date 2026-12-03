@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 
 from app.admin.api.schemas import NotLoggedIn
 from app.admin.csrf import CSRF_HEADER, csrf_token_matches
+from app.core.config import get_settings
 from app.core.db import DbSession, get_engine
 from app.core.http import UNSAFE_METHODS
 from app.core.models import StaffSession, StaffUser
@@ -129,16 +130,32 @@ def set_session_cookie(response: Response, token: str) -> None:
     HttpOnly: page scripts can't read it. SameSite=Strict: the browser
     never sends it on a request started by another site. No expiry: it's
     gone when the browser closes, and the server's timeouts end it sooner.
-    Not Secure, because the admin app is plain http on 127.0.0.1; that
-    changes if hosting puts the admin app behind HTTPS.
+    Secure in prod, where staff reach the admin app over the tunnel's https
+    (decision 0046), so the browser never sends it over plain http. Not in
+    dev, which is plain http on 127.0.0.1.
     """
     response.set_cookie(
-        SESSION_COOKIE, token, httponly=True, samesite="strict", path="/"
+        SESSION_COOKIE,
+        token,
+        httponly=True,
+        samesite="strict",
+        secure=_secure_cookie(),
+        path="/",
     )
 
 
 def clear_session_cookie(response: Response) -> None:
-    response.delete_cookie(SESSION_COOKIE, httponly=True, samesite="strict", path="/")
+    response.delete_cookie(
+        SESSION_COOKIE,
+        httponly=True,
+        samesite="strict",
+        secure=_secure_cookie(),
+        path="/",
+    )
+
+
+def _secure_cookie() -> bool:
+    return get_settings().environment == "prod"
 
 
 def install(app: FastAPI) -> None:
