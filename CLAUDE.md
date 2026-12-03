@@ -118,6 +118,6 @@ Use `/explain-changes` any time for an architecture-level walkthrough of a chang
 - Lint / format: `uv run ruff check .` / `uv run ruff format .`
 - All hooks on every file: `pre-commit run --all-files`
 - Secret scan of the branch: `gitleaks git --log-opts="main..HEAD"`
-- On the server, in Docker (`docs/docker.md`): `docker compose build`, `docker compose run --rm admin alembic upgrade head`, `docker compose up -d`; the maintenance commands above run as `docker compose run --rm admin python -m app.<command>` (`exec` for the PIN reset)
+- On the server, in Docker (`docs/docker.md`): `docker compose build`, `docker compose run --rm admin alembic upgrade head`, `docker compose up -d`; the maintenance commands above run as `docker compose run --rm admin python -m app.<command>` (`exec` for the PIN reset); update with `scripts/deploy.sh`; copy the backups off-site now with `docker compose run --rm offsite` (a systemd timer does it nightly; setup in `docs/server-setup.md`)
 - Phone testing tunnel (milestone 6 only, decision 0030): `cloudflared tunnel --url http://127.0.0.1:8001`
 - Windows note: the Claude desktop app sandboxes `AppData`, so run `uv python install`, `uv tool install` and `pre-commit install` from your own terminal, not through Claude.
