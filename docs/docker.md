@@ -2,6 +2,8 @@
 
 How the two apps run on the server: one image, started twice by Docker Compose ([decision 0052](decisions/0052-package-the-apps-as-one-docker-image.md)). Development stays on Windows without Docker (README, "Getting started").
 
+Setting up the machine itself (the OS, the domain, the off-site backups) is in [Setting up the server](server-setup.md), which sends you here for the Docker part.
+
 This is for a **Linux** host. The services use the host network, so the apps listen on the server's own `127.0.0.1:8000` (admin) and `127.0.0.1:8001` (public), exactly as without Docker, and `cloudflared` reaches them there. Docker Desktop on Windows or a Mac doesn't give containers the host's network by default, so the apps can't be reached from the PC there; turning on its "Enable host networking" setting (Settings → Resources → Network) makes them reachable at the same addresses, for a local test.
 
 Every command below runs in the checkout's folder, next to `compose.yaml`.
@@ -13,6 +15,7 @@ Every command below runs in the checkout's folder, next to `compose.yaml`.
 | Code and both React builds | the image (`gym:latest`) | `/app` |
 | Secrets and the hostname | `.env` next to `compose.yaml` | environment variables |
 | The tunnel's token | `cloudflared/token` | `/etc/cloudflared/token`, `cloudflared` only |
+| The off-site copy's config (Google Drive access) | `rclone/` (or `RCLONE_CONFIG_DIR`) | `/config/rclone`, `offsite` only |
 | Database, `reports/`, `backups/` | `./data` (or `DATA_DIR`) | `/data` |
 | The logo | `./branding` (or `BRANDING_DIR`) | `/app/branding`, read-only |
 
@@ -84,14 +87,20 @@ The app password can send and read that account's mail, so `.env` guards it like
 ## Updating
 
 ```bash
-git pull
+scripts/deploy.sh
+```
+
+It runs these, in this order, and stops at the first failure ([Setting up the server](server-setup.md), "Deploying updates", has what to do then):
+
+```bash
+git pull --ff-only origin main
 docker compose build
 docker compose stop admin public
 docker compose run --rm admin alembic upgrade head
-docker compose up -d
+docker compose up -d --wait
 ```
 
-The apps refuse to start on a database that isn't at the newest migration, so migrating is never skipped silently. A backup is made at every start of the admin app; for a large update, check `data/backups/` has a recent one before migrating. Old images pile up after updates: `docker image prune` removes them.
+It refuses to run off `main` or with local changes. The apps refuse to start on a database that isn't at the newest migration, so migrating is never skipped silently. A backup is made at every start of the admin app; for a large update, check `data/backups/` has a recent one before deploying. Old images pile up after updates: `docker image prune` removes them.
 
 ## Everyday commands
 
@@ -102,6 +111,8 @@ The apps refuse to start on a database that isn't at the newest migration, so mi
 | Stop / start everything (the tunnel too) | `docker compose stop` / `docker compose up -d` |
 | Stop only the apps (a restore, a migration) | `docker compose stop admin public` |
 | Restart one | `docker compose restart admin` |
+| Copy the backups off-site now | `docker compose run --rm offsite` (the timer does it nightly; [Setting up the server](server-setup.md), step 6) |
+| See the last off-site copy | `journalctl -u gym-offsite.service -n 20` |
 
 Each service keeps at most 50 MB of logs (5 files of 10 MB, set in `compose.yaml`); the oldest lines are deleted as new ones come. The apps' own lines (backups made and deleted, failures such as an email not sent) carry a UTC time and their source, e.g. `2026-12-01T13:02:43Z INFO app.core.backups: backup made: …`. The caps apply when a container is recreated, which `docker compose up -d` does after a change to `compose.yaml`.
 
