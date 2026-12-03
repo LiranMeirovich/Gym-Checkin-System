@@ -96,11 +96,12 @@ It runs these, in this order, and stops at the first failure ([Setting up the se
 git pull --ff-only origin main
 docker compose build
 docker compose stop admin public
+docker compose run --rm admin python -c "from app.core import backups; print(backups.make().name)"
 docker compose run --rm admin alembic upgrade head
 docker compose up -d --wait
 ```
 
-It refuses to run off `main` or with local changes. The apps refuse to start on a database that isn't at the newest migration, so migrating is never skipped silently. A backup is made at every start of the admin app; for a large update, check `data/backups/` has a recent one before deploying. Old images pile up after updates: `docker image prune` removes them.
+It refuses to run off `main`, with local changes or untracked files, or with commits that aren't on GitHub. The apps refuse to start on a database that isn't at the newest migration, so migrating is never skipped silently. Old images pile up after updates: `docker image prune` removes them.
 
 ## Everyday commands
 

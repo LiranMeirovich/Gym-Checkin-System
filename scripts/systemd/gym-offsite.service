@@ -10,6 +10,10 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=@CHECKOUT@
-ExecStart=/usr/bin/docker compose run --rm --no-TTY offsite
-# A stuck upload doesn't hold the next night's run.
+# A fixed name: a second copy can't start while one runs.
+ExecStart=/usr/bin/docker compose run --rm --no-TTY --name gym-offsite offsite
+# A stuck upload doesn't hold the next night's run. Stopping the unit
+# stops only the compose client, so the container is removed here; after
+# a normal run --rm has already removed it (the "-" ignores that error).
 TimeoutStartSec=1h
+ExecStopPost=-/usr/bin/docker rm -f gym-offsite

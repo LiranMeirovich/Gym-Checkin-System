@@ -79,6 +79,8 @@ rclone signs in to Google through an "app" that the gym's Google account owns (r
 6. Publish: **console.cloud.google.com/auth/audience** → **Publish app** → **Confirm**, until it says *In production*. In *Testing*, Google ends the sign-in every 7 days and the copies stop.
 7. The client: **console.cloud.google.com/auth/clients** → **Create client**, type **Desktop app**, name `rclone` → **Create**. Keep the **client ID** and **client secret** with the keys.
 
+Keep this client for good. With `drive.file`, a client sees only the files it uploaded itself: a new client (or a new project) can't see the existing `gym-backups` folder, and would quietly start a second folder with the same name. If you ever have to make a new one, rename the old folder on the Drive first (e.g. `gym-backups-old`) and keep it until the new folder holds a month of backups.
+
 ### 6b. Connect rclone to the Drive
 
 1. rclone's config folder, owned by the app's user (the same user that owns the backups):
@@ -86,7 +88,7 @@ rclone signs in to Google through an "app" that the gym's Google account owns (r
    mkdir -p rclone && sudo chown 10001:10001 rclone && sudo chmod 700 rclone
    ```
    It's git-ignored. To keep it elsewhere, set `RCLONE_CONFIG_DIR` in `.env`.
-2. Connect. Start the line with a space so the secret stays out of the shell history:
+2. Connect. Start the line with a space so the secret stays out of the shell history (this works when `echo $HISTCONTROL` shows `ignorespace` or `ignoreboth`, Ubuntu's default; otherwise run `history -d -1` straight after):
    ```bash
     docker compose run --rm offsite config create gdrive drive scope=drive.file client_id=<client ID> client_secret=<client secret>
    ```
@@ -127,9 +129,10 @@ If the log shows an authorisation error (the sign-in revoked, the client deleted
 scripts/deploy.sh
 ```
 
-It runs the update in a fixed order and stops at the first failure: refuse unless on `main` with no local changes, pull, build the new image (the apps keep running meanwhile), stop the two apps, migrate the database, start everything and wait until healthy. Phone check-ins are down for that last part (seconds to a minute), so deploy outside opening hours. The tunnel stays up.
+It runs the update in a fixed order and stops at the first failure: refuse unless on `main` exactly as it is on GitHub (no local changes, untracked files or unpushed commits), pull (and restart itself if the pull changed `deploy.sh`), build the new image (the apps keep running meanwhile), stop the two apps, back up the database, migrate it, start everything and wait until healthy. Phone check-ins are down from the stop on (usually under a minute), so deploy outside opening hours. The tunnel stays up.
 
-- **The migration failed:** the apps stay stopped on purpose (the new image refuses an old database). Read the error. To go back, restore the backup the admin app made when it last started (see [Running with Docker](docker.md), "Maintenance commands"), then deploy the version that matches it.
+- **The backup failed:** nothing was migrated and the apps are stopped. Fix the cause shown and run `scripts/deploy.sh` again.
+- **The migration failed:** the apps stay stopped on purpose (the new image refuses an old database). Read the error. To go back, restore the backup the deploy just made (it prints its name, `data/backups/gym-backup-….zip`; see [Running with Docker](docker.md), "Maintenance commands"), then check out and deploy the version that matches it. That backup is kept only until a newer one is made the same day (the app keeps the newest of each day), so restore it before starting the apps.
 - **The apps didn't become healthy:** `docker compose ps` and `docker compose logs admin public` say why.
 - Old images pile up: `docker image prune` now and then.
 
@@ -149,7 +152,7 @@ In a password manager or printed in the manager's office, never only on the serv
 | `GYM_SECRET_KEY` | `.env` | (replaceable: open admin screens need a reload after a new one) |
 | The tunnel token | `cloudflared/token` | (replaceable from the Cloudflare dashboard) |
 | The Gmail app password | `.env` (`GYM_SMTP_PASSWORD`) | (replaceable: make a new one in the Google account) |
-| The Google client ID and secret | `rclone/rclone.conf` | (replaceable: create a new client, step 6a) |
+| The Google client ID and secret | `rclone/rclone.conf` | a new client can't see the existing off-site copies (step 6a) |
 | The owner's PIN | the admin app | reset on the server: `docker compose exec admin python -m app.reset_owner_pin` |
 | The Cloudflare account login | the domain and tunnel | the domain, the tunnel and (later) the admin app's gate can't be managed |
 | The gym's Google account login | email, the Drive, the Google client | the reports and the off-site backups can't be reached |
