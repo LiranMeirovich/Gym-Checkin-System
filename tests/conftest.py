@@ -2,14 +2,18 @@
 
 import os
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 
+import jwt
 import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
+from app.admin import cloudflare_access
 from app.core import report_schedule
+from app.core.clock import utc_now
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.startup import ALEMBIC_INI
@@ -19,6 +23,12 @@ from app.core.startup import ALEMBIC_INI
 # refuse a connection arriving on any other address (LocalOnlyMiddleware).
 # Use as ``TestClient(public_app, **THROUGH_THE_TUNNEL)``.
 TUNNEL_HOST = "checkin.example.com"
+# The admin app's name through the tunnel, behind Cloudflare Access.
+ADMIN_HOST = "admin.example.com"
+# A made-up Cloudflare Access team and application (tests/test_cloudflare_access.py
+# signs tokens for them with a throwaway key).
+ACCESS_TEAM_DOMAIN = "example-gym.cloudflareaccess.com"
+ACCESS_AUD = "cd" * 32
 THROUGH_THE_TUNNEL = {
     "base_url": "https://127.0.0.1:8001",
     "headers": {"Host": TUNNEL_HOST},
@@ -67,6 +77,9 @@ def use_prod(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
     freshly started process would load it. Nothing here is a real secret."""
     monkeypatch.setenv("GYM_ENVIRONMENT", "prod")
     monkeypatch.setenv("GYM_PUBLIC_HOSTNAME", TUNNEL_HOST)
+    monkeypatch.setenv("GYM_ADMIN_HOSTNAME", ADMIN_HOST)
+    monkeypatch.setenv("GYM_ACCESS_TEAM_DOMAIN", ACCESS_TEAM_DOMAIN)
+    monkeypatch.setenv("GYM_ACCESS_AUD", ACCESS_AUD)
     monkeypatch.setenv("GYM_SECRET_KEY", "x" * 40)
     monkeypatch.setenv("GYM_BACKUP_PASSWORD", "not-a-real-backup-password-" + "x" * 8)
     monkeypatch.setenv("GYM_SMTP_HOST", "smtp.example.com")
@@ -76,6 +89,42 @@ def use_prod(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
     monkeypatch.setenv("GYM_REPORTS_DIR", str(folder / "reports"))
     monkeypatch.setenv("GYM_BACKUPS_DIR", str(folder / "backups"))
     get_settings.cache_clear()
+
+
+# Signs a made-up Cloudflare Access token; keyword arguments replace or (as
+# None) remove its claims. See ``access_tokens``.
+type SignAccessToken = Callable[..., str]
+
+
+@pytest.fixture
+def access_tokens(monkeypatch: pytest.MonkeyPatch) -> Iterator[SignAccessToken]:
+    """Stand in for Cloudflare Access: a throwaway RSA key served as the
+    team's signing keys (no network), and a function signing tokens with
+    it, by default valid ones for ``ACCESS_TEAM_DOMAIN`` and ``ACCESS_AUD``.
+    The admin app needs one on every request in prod (decision 0046)."""
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwk = jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
+    jwk |= {"kid": "test-key", "alg": "RS256", "use": "sig"}
+    monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", lambda self: {"keys": [jwk]})
+    cloudflare_access._keys.cache_clear()
+
+    def sign(*, key: object = key, kid: str = "test-key", **claims: object) -> str:
+        now = utc_now()
+        payload: dict[str, object] = {
+            "aud": [ACCESS_AUD],
+            "iss": f"https://{ACCESS_TEAM_DOMAIN}",
+            "iat": now,
+            "exp": now + timedelta(hours=1),
+            "email": "staff@example.com",
+        }
+        payload |= claims
+        payload = {k: v for k, v in payload.items() if v is not None}
+        return jwt.encode(payload, key, algorithm="RS256", headers={"kid": kid})
+
+    yield sign
+    cloudflare_access._keys.cache_clear()
 
 
 @pytest.fixture(autouse=True)
