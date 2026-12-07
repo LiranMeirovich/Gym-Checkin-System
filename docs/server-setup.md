@@ -1,6 +1,6 @@
 # Setting up the server
 
-The whole path from a bare machine to a running system: the OS, the domain, the apps, the off-site backups and updates ([decisions 0046](decisions/0046-host-on-a-dedicated-linux-server.md), [0052](decisions/0052-package-the-apps-as-one-docker-image.md), [0053](decisions/0053-server-setup-os-domain-tunnel-and-off-site-backups.md)). The Docker part lives in [Running with Docker](docker.md); this guide sends you there at the right point.
+The whole path from a bare machine to a running system: the OS, the domain, the apps, the off-site backups and updates ([decisions 0046](decisions/0046-host-on-a-dedicated-linux-server.md), [0052](decisions/0052-package-the-apps-as-one-docker-image.md), [0053](decisions/0053-server-setup-os-domain-tunnel-and-off-site-backups.md), [0056](decisions/0056-reach-the-server-over-tailscale-and-run-claude-there-for-operations.md)). The Docker part lives in [Running with Docker](docker.md); this guide sends you there at the right point.
 
 Work through it in order. Every secret you create along the way goes on the list in [Keys to keep off the machine](#keys-to-keep-off-the-machine): write each one down there as you go, not at the end.
 
@@ -10,6 +10,7 @@ Work through it in order. Every secret you create along the way goes on the list
 - A domain on Cloudflare (step 4), and a Cloudflare account.
 - The gym's Google account: it sends the monthly report and holds the off-site backups.
 - A password manager or a printed sheet in the manager's office, for the keys.
+- A PC to run the server from, with Tailscale on it, and a Tailscale account (the developer's own for now): step 9.
 
 ## 1. Install Ubuntu with disk encryption
 
@@ -34,7 +35,28 @@ Install **Ubuntu 26.04 LTS** (Server or Desktop) and wipe the disk. When the ins
    ```bash
    sudo apt install openssh-server
    ```
-   From your own computer, copy your public key over (`ssh-copy-id <user>@<server>`) and check you can log in with it. Then turn passwords off: in `/etc/ssh/sshd_config` set `PasswordAuthentication no`, and run `sudo systemctl restart ssh`. SSH stays reachable only on the gym's network; the server opens no ports to the internet (the tunnel connects out).
+   Ubuntu starts SSH on demand (`ssh.socket`), so `systemctl is-active ssh` shows `inactive` until the first connection. That's normal.
+
+   **The key is made on your own PC, never on the server.** One ed25519 key per device, with a passphrase:
+   ```powershell
+   ssh-keygen -t ed25519
+   ```
+   Only the public half (`.pub`) goes to the server. Windows has no `ssh-copy-id`; from PowerShell, while the server still accepts passwords:
+   ```powershell
+   type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh <user>@<server> "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+   ```
+   Check that `ssh <user>@<server>` logs in with the key. Then turn passwords and root logins off with a drop-in file, not by editing `sshd_config`:
+   ```bash
+   printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/00-keys-only.conf
+   sudo sshd -t && sudo systemctl restart ssh
+   ```
+   The `00-` matters: sshd takes the first value it finds for each setting, so this file wins over any later one. Writing the file alone changes nothing until the restart. Check from your PC:
+   ```powershell
+   ssh -o PubkeyAuthentication=no <user>@<server>
+   ```
+   It must end in `Permission denied (publickey)`. The server's own keyboard still takes the password.
+
+   The server opens no ports to the internet: the Cloudflare tunnel and Tailscale both connect out. SSH from outside the local network goes over Tailscale (step 9).
 
 ## 3. Docker and the code
 
@@ -140,6 +162,71 @@ It runs the update in a fixed order and stops at the first failure: refuse unles
 
 If the server's own backups are gone (a dead disk, a new machine): set up the machine from step 1 up to step 5's first start, **without** doing the first-run setup. Then download the newest zip from the Drive's `gym-backups` folder, put it in `data/backups/` (owned by uid 10001: `sudo chown 10001:10001 data/backups/<file>`), and restore it as in [Running with Docker](docker.md), "Maintenance commands". `.env` needs the **same** `GYM_DATABASE_KEY`, and the restore asks for the backup password: both from the keys list.
 
+## 9. Remote access
+
+SSH from anywhere goes over Tailscale, a VPN agent on the server and on each PC that connects outward, so no port is opened ([decision 0056](decisions/0056-reach-the-server-over-tailscale-and-run-claude-there-for-operations.md)). It runs on the host as a system service, outside Docker, so it keeps working when the apps or the tunnel are broken. SSH itself stays OpenSSH with keys only (step 2.3).
+
+### 9a. Tailscale on the server
+
+Install it from Tailscale's apt repository, not the `curl | sh` script. `<codename>` is `VERSION_CODENAME` in `/etc/os-release`. Paste the `sudo` lines one at a time: a `sudo` password prompt swallows any pasted lines after it.
+```bash
+curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/<codename>.noarmor.gpg | sudo tee /usr/share/keyrings/tailscale-archive-keyring.gpg >/dev/null
+curl -fsSL https://pkgs.tailscale.com/stable/ubuntu/<codename>.tailscale-keyring.list | sudo tee /etc/apt/sources.list.d/tailscale.list
+sudo apt update && sudo apt install -y tailscale && sudo tailscale up
+```
+`tailscale up` prints a link: sign in with the Tailscale account. Then, in Tailscale's admin console: **Machines** → the server → **Disable key expiry**, so the tailnet never locks you out. Check on the server:
+```bash
+tailscale status --json | grep KeyExpiry
+```
+It should print nothing.
+
+Install Tailscale on each PC and sign in with the same account. Tailscale connects the two directly where it can, and through its relays (DERP) where it can't.
+
+### 9b. SSH from a PC
+
+The first connection by the server's Tailscale name asks you to trust the host key again. Compare the fingerprint it shows with the one on the server before answering yes:
+```bash
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+On Windows, give the server a short name in `~/.ssh/config`. The file must be named exactly `config`, with no extension (Notepad adds `.txt`):
+```
+Host gym-server
+    HostName <tailscale name>
+    User <user>
+    IdentityFile ~/.ssh/id_ed25519
+```
+So the key's passphrase is asked once per login, not on every connection, start the ssh-agent. In an **administrator** PowerShell:
+```powershell
+Get-Service ssh-agent | Set-Service -StartupType Automatic; Start-Service ssh-agent
+```
+Then, in your own PowerShell, `ssh-add`. `ssh gym-server` now logs in. **While Windows is unlocked, the agent lets anyone at that PC log in to the server:** lock the PC when you leave it.
+
+### 9c. Adding and removing a device
+
+- **A new device:** make its own key on it (step 2.3), and add its `.pub` line to `~/.ssh/authorized_keys` on the server, from a device that already has access or from the server's own keyboard. Passwords are off, so the PowerShell copy command in step 2.3 no longer works for it.
+- **A lost device:** delete its line from `~/.ssh/authorized_keys`.
+- Keep at least two devices' keys on the server, so losing one PC doesn't lock you out. The server's own keyboard still takes the password.
+
+### 9d. Claude on the server
+
+Claude runs on the server for operations only: deploys, logs, Docker, updates, diagnosis. Code is written on the dev PC and reaches the server only through `git pull` in `scripts/deploy.sh`.
+
+**The Claude desktop app's SSH connection.** It needs the app downloaded from claude.ai (not the Microsoft Store), version 2.2553.0 or newer, and OpenSSH 9.4 or newer on the PC. In the **Code** tab: the environment selector → **New environment** → **SSH** → **Add SSH connection…**: SSH host `gym-server`, port and key left empty, the folder is the server's checkout, and **no worktree**. A worktree would be a second checkout without `.env` and `data/`, and nothing is built on the server. The app installs its own Claude Code under `~/.claude/remote/` on the server.
+
+**Working from a PC session.** Hand server work to Claude running on the server, so the server's deny rules apply:
+- **(A)** Message a Remote Control session on the server. Both sessions need Remote Control on (`/remote-control`).
+- **(B)** `ssh gym-server "cd <checkout> && claude -p '<task>'"`. The server's rules apply, but it can't ask you for permission mid-run.
+- **Never** have a PC session run `ssh gym-server <command>` itself: the commands run without the server's deny rules.
+
+`/remote-control` started at the server's own terminal works too, but needs someone at the server to start it. SSH removes that.
+
+**The deny rules.** `.claude/settings.json` in the repository denies Claude's file tools reading or editing `.env`, `data/`, `backups/`, `cloudflared/` (the tunnel token) and `rclone/` (the Drive token), so customer data and keys stay out of its context. The rules cover Claude's file tools only, not its shell commands: they're a guardrail, not a wall, since your user is in the `docker` group, which is as powerful as root. Before the version with `.claude/settings.json` was deployed, the server kept the same rules in the git-ignored `.claude/settings.local.json` (`deploy.sh` ignores it); it can stay or be deleted.
+
+### 9e. After a reboot
+
+Remote access doesn't cover the boot: the disk stays locked, and Tailscale and SSH stay down, until someone types the LUKS passphrase at the server's own screen (step 1). Automatic reboots stay off.
+
 ## Keys to keep off the machine
 
 In a password manager or printed in the manager's office, never only on the server. Update the list when one changes.
@@ -156,5 +243,7 @@ In a password manager or printed in the manager's office, never only on the serv
 | The owner's PIN | the admin app | reset on the server: `docker compose exec admin python -m app.reset_owner_pin` |
 | The Cloudflare account login | the domain, the tunnel and Access | the domain, the tunnel and the admin app's gate (who may sign in) can't be managed |
 | The gym's Google account login | email, the Drive, the Google client | the reports and the off-site backups can't be reached |
+| The Tailscale account login | Tailscale on the server and the PCs (step 9) | no SSH from outside the local network (the server's own keyboard still works) |
+| Each device's SSH key | `~/.ssh` on that device | (replaceable: add a new device's key from the server's keyboard or another device, step 9c) |
 
 The first three can't be replaced: lose one and the data behind it is gone. rclone's Drive token, also in `rclone/rclone.conf`, isn't on the list: reconnecting (6b) makes a new one.
