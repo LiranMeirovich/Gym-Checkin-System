@@ -71,19 +71,20 @@ If the token leaks, refresh it in the dashboard (or delete the tunnel and make a
 
 Staff reach the admin app at `admin.<domain>` from any computer, through the same tunnel, behind Cloudflare Access ([decision 0055](decisions/0055-the-admin-app-behind-cloudflare-access-checks-its-token.md)). Access asks for an email sign-in first; only then does the staff PIN login show. The app also checks the token Access signs on every request and refuses (403) any request without a valid one, so a mistake in the dashboard leaves it closed, not open. `/health` is the one exception, for Docker's health check on the server.
 
-1. **The Access application**, in the Cloudflare dashboard under **Zero Trust**:
-   - **Settings → Authentication → Login methods**: add **One-time PIN** (Cloudflare emails a code; nothing else to set up).
-   - **Access → Applications → Add an application → Self-hosted**: name it (e.g. "Gym admin"), domain `admin.<domain>`, **session duration 1 month** (the desk PC rarely sees the sign-in; the staff PIN and auto-lock still guard each session), login method One-time PIN.
-   - Its policy: action **Allow**, include **Emails**: the owner's, each manager's who uses their own computer, and the gym's Google account (used at the desk PC). Nobody else gets in, whatever they type.
-   - Copy the application's **Audience (AUD) tag** (64 hex digits, on its overview) and the **team domain** (`<team>.cloudflareaccess.com`, under Zero Trust's settings).
-2. **`.env`**: put in both values and the hostname, then `docker compose up -d --force-recreate admin public` so the apps read them:
+1. **The Access application**, in the Cloudflare dashboard under **Zero Trust** (being renamed **Cloudflare One**). It belongs to the account, not to the domain: it's in the sidebar of the account's home, not inside the domain's pages. Cloudflare keeps moving its menus: if a name below is gone, look for the nearest one.
+   - The first time, **Get started** sets up Zero Trust: a **team name** (it becomes the team domain, `<team>.cloudflareaccess.com`, the address of the sign-in page staff see) and the **Free** plan (up to 50 users). Free still asks for a payment card, charged only above the free limits. Skip the device client (WARP / Cloudflare One Client): nothing is installed on the PCs.
+   - **Login methods** (**Integrations → Identity providers**, or **Settings → Authentication** in older layouts): add **One-time PIN** (Cloudflare emails a code; nothing else to set up).
+   - **Access controls → Applications → Add an application → Self-hosted**: name it (e.g. "Gym admin"), domain `admin.<domain>`, **session duration 1 month** (the desk PC rarely sees the sign-in; the staff PIN and auto-lock still guard each session), login method One-time PIN only.
+   - Its policy: action **Allow**, include **Emails**: the owner's, each manager's who uses their own computer, and the gym's Google account (used at the desk PC). Nobody else gets in, whatever they type: Cloudflare shows the code screen for any address but emails a code only to listed ones.
+   - Copy the application's **Audience (AUD) tag** (64 hex digits, in the application's own settings; not its Application ID) and the **team domain**: the **Full domain** on Zero Trust's **Team domain** settings, `<team>.cloudflareaccess.com`, not the gym's domain.
+2. **`.env`**: put in both values and the hostname (edit it yourself, not through Claude: `.env` holds the keys), then `docker compose up -d --force-recreate --wait admin public` so the apps read them:
    ```
    GYM_ADMIN_HOSTNAME=admin.<domain>
    GYM_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com
    GYM_ACCESS_AUD=<the AUD tag>
    ```
    None is a secret: they only tell the app whose signature to accept.
-3. **The route**, only after step 1: in the tunnel's routes add `admin.<domain>` → service **HTTP**, `127.0.0.1:8000`.
+3. **The route**, only after step 1: in the tunnel's routes (**Networks → Tunnels** → the tunnel), **Add a route → Published application**: `admin.<domain>` → service **HTTP** (not HTTPS: this leg stays on the server, and the app speaks plain HTTP; the browser's leg is https through Cloudflare), `127.0.0.1:8000`.
 4. **Check it**:
    - In a private browser window, `https://admin.<domain>` shows Cloudflare's sign-in page, not the app. After the emailed code, it shows the lock screen (or first-run setup).
    - On the server, the app itself refuses a request without Access's token: `curl -s -H 'Host: admin.<domain>' http://127.0.0.1:8000/` prints `Cloudflare Access required`.
@@ -91,7 +92,7 @@ Staff reach the admin app at `admin.<domain>` from any computer, through the sam
 
 **Adding or removing someone**: edit the application's policy. When someone leaves, also revoke their sign-in (Zero Trust → **My Team → Users**, or the application's **Revoke existing tokens**) and deactivate their staff account; either one keeps them out.
 
-**Everyone gets "Cloudflare Access required"**: the AUD tag or team domain in `.env` doesn't match the application; copy them again. **"Cloudflare Access unavailable"** (503): the app couldn't fetch Cloudflare's signing keys; `docker compose logs admin` shows it, and it recovers on its own once Cloudflare is reachable.
+**Everyone gets "Cloudflare Access required"** after Cloudflare's sign-in: the AUD tag or team domain in `.env` doesn't match the application. To see which, copy the `CF_Authorization` cookie's value in the browser's developer tools (Application → Cookies) and decode its middle part in that tab's Console: `JSON.parse(atob("<value>".split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))`. `aud` must equal `GYM_ACCESS_AUD`, and `iss` must be `https://` followed by `GYM_ACCESS_TEAM_DOMAIN`. The cookie is a month's sign-in: don't paste it anywhere else. Fix `.env`, then recreate the apps as in step 2. **"Cloudflare Access unavailable"** (503): the app couldn't fetch Cloudflare's signing keys; `docker compose logs admin` shows it, and it recovers on its own once Cloudflare is reachable.
 
 ## Email
 
