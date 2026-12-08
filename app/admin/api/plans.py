@@ -138,7 +138,9 @@ def status_of(db: DbSession, customer: Customer) -> PlanStatus:
             if overview.covering is None
             else _row(overview.covering, overview.replaced_by)
         ),
-        correctable=overview.correctable,
+        # Nothing is corrected while a card counts (a partner's single
+        # entry included, decision 0057).
+        correctable=overview.correctable and active is None,
         options=plan_offers(overview.options, overview.current_month),
         check_in_options=plan_offers(
             core.check_in_options(db, overview.current_month), overview.current_month

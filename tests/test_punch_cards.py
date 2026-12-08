@@ -494,8 +494,9 @@ def test_no_correction_or_clearing_while_a_card_is_active(
     prices: None,
     correction: Plan | None,
 ) -> None:
-    # A choice this month that a card came after cannot happen through the
-    # app (a covered month never buys a card); written directly here.
+    # A choice this month that a card came after: the customer's own only
+    # when written directly (a covered month never buys a card), but a
+    # partner linked during a single-entry month has one (decision 0057).
     choice = PlanChoice(
         customer_id=customer.id,
         plan=Plan.SINGLE_ENTRY,

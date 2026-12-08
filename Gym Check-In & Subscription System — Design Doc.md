@@ -115,7 +115,7 @@ A linked phone checks in with one scan of the wall QR; a new phone is linked onc
 
 &#91;embedded content: check-in flow · link once, choose a plan once a month\]
 
-Every check-in runs the same checks in order: **linked phone → valid health form → plan for this month → checked in**. If the customer has no valid health form (never filled in, or expired), the phone shows the health form before anything else (see Health form).
+Every check-in runs the same checks in order: **linked phone → valid health form → an active punch card, or else a plan for this month → checked in** (the card comes first, decision 0057). If the customer has no valid health form (never filled in, or expired), the phone shows the health form before anything else (see Health form).
 
 The plan page lists the three plans with their prices; see Plans, prices and billing. A missing plan never blocks entry: a customer who backs out of the plan page can still talk to the instructor, who can check them in manually. **A missing health form always blocks entry**, by phone and manually.
 

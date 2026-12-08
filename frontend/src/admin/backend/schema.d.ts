@@ -1808,7 +1808,8 @@ export interface components {
          * PlanStatus
          * @description ``covering`` is the choice covering ``current_month``, or ``None``;
          *     ``correctable`` says whether it may be changed or cleared (it started
-         *     this month). ``options`` are the plans the customer page offers;
+         *     this month) and no punch card counts. ``options`` are the plans the
+         *     customer page offers;
          *     ``check_in_options`` what a check-in with no plan offers (the plans and
          *     the punch card). ``history`` is every choice, latest month first.
          *

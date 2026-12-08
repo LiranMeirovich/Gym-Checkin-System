@@ -48,7 +48,7 @@ export function CardPartner({
     send: () => Promise<{ data?: Schemas["PlanStatus"]; error?: object }>,
     // The other customer whose page shows the card too.
     partnerId: number,
-  ) {
+  ): Promise<boolean> {
     setSending(true);
     onMessage(null);
     try {
@@ -58,7 +58,7 @@ export function CardPartner({
         queryClient.setQueryData(planKey(customerId), data);
         setPicking(false);
         setConfirmingRemoval(false);
-        return;
+        return true;
       }
       const code =
         error && "error" in error && typeof error.error === "string"
@@ -73,6 +73,7 @@ export function CardPartner({
     } finally {
       setSending(false);
     }
+    return false;
   }
 
   function link(partner: Person) {
@@ -146,7 +147,7 @@ export function CardPartner({
     <PartnerPicker
       buyerId={customerId}
       sending={sending}
-      onPick={(chosen) => void link(chosen)}
+      onPick={link}
       onCancel={() => setPicking(false)}
     />
   );
@@ -162,7 +163,8 @@ function PartnerPicker({
 }: {
   buyerId: number;
   sending: boolean;
-  onPick: (partner: Person) => void;
+  // Whether it was linked; a refusal goes back to the results.
+  onPick: (partner: Person) => Promise<boolean>;
   onCancel: () => void;
 }) {
   const [text, setText] = useState("");
@@ -197,7 +199,11 @@ function PartnerPicker({
           type="button"
           className={ui.primary}
           disabled={sending}
-          onClick={() => onPick(chosen)}
+          onClick={() =>
+            void onPick(chosen).then((linked) => {
+              if (!linked) setChosen(null);
+            })
+          }
         >
           כן, לשתף
         </button>

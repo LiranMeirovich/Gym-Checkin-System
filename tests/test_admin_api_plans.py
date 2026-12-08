@@ -900,3 +900,20 @@ def test_sharing_needs_a_login(
         headers=SAME_ORIGIN,
     )
     assert answer.status_code == 401
+
+
+def test_a_partners_single_entry_is_not_correctable_while_the_card_counts(
+    as_manager: Staff,
+    db: Session,
+    customer: Customer,
+    partner: Customer,
+    prices: None,
+) -> None:
+    as_manager.choose(partner.id, "single_entry")
+    share(as_manager, add_card(db, customer), partner.id)
+
+    body = as_manager.get(partner.id).json()
+
+    assert body["covering"]["plan"] == "single_entry"
+    assert body["punch_card"] is not None
+    assert body["correctable"] is False
