@@ -307,6 +307,15 @@ def test_the_snapshot_reads_back_the_same() -> None:
             ReportRow(
                 2, "Noa", "Katz", (Plan.PUNCH_CARD, Plan.SINGLE_ENTRY), 54000, None
             ),
+            ReportRow(
+                3,
+                "Tal",
+                "Levi",
+                (Plan.SINGLE_ENTRY, Plan.PUNCH_CARD),
+                8000,
+                date(2027, 1, 31),
+                shared_card_of=(None, "Noa Katz"),
+            ),
         ),
     )
 
@@ -314,6 +323,18 @@ def test_the_snapshot_reads_back_the_same() -> None:
 
     assert from_json(NOV, text) == report
     assert "דנה" in text  # kept as Hebrew, not \u escapes
+
+
+def test_a_snapshot_from_before_shared_cards_reads_with_none() -> None:
+    text = (
+        '[{"customer_id": 1, "first_name": "Noa", "last_name": "Katz",'
+        ' "plans": ["punch_card"], "payment_agorot": 50000,'
+        ' "ends_on": "2027-01-31"}]'
+    )
+
+    [row] = from_json(NOV, text).rows
+
+    assert row.shared_card_of == ()
 
 
 def test_an_abandoned_claim_stops_blocking_the_month(

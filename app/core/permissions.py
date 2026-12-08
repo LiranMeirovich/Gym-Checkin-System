@@ -54,6 +54,10 @@ class Permission(StrEnum):
     # Change or clear a plan already chosen.
     PLANS_CORRECT = "plans.correct"
     PLANS_FREEZE = "plans.freeze"
+    # Link a partner to a customer's punch card, or remove one who hasn't
+    # used it yet: gives someone entries another person paid for (decision
+    # 0057).
+    PUNCH_CARDS_SHARE = "punch_cards.share"
 
     # Valid or not, and when it expires.
     HEALTH_FORMS_VIEW_STATUS = "health_forms.view_status"

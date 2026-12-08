@@ -1,7 +1,8 @@
 """Punch cards (decision 0042): buying one at a check-in, its expiry by the
 Israel date, using an entry per visit across months, running out, one card
 at a time, no plan choice or correction while one is active, what is
-logged, and the customer's card history. Names and amounts are made up."""
+logged, the customer's card history, and sharing a card with a partner
+(decision 0057). Names and amounts are made up."""
 
 import json
 from collections.abc import Iterator
@@ -12,8 +13,15 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import checkins, months, punch_cards
+from app.core import card_partners, checkins, months, punch_cards
 from app.core.activity_log import Action, Target
+from app.core.card_partners import (
+    PartnerRefusedError,
+    Refusal,
+    current_partner,
+    link_partner,
+    remove_partner,
+)
 from app.core.checkins import (
     REPEAT_WINDOW,
     Outcome,
@@ -77,7 +85,7 @@ class Clock:
 @pytest.fixture(autouse=True)
 def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
     clock = Clock()
-    for module in (checkins, months, punch_cards):
+    for module in (card_partners, checkins, months, punch_cards):
         monkeypatch.setattr(module, "utc_now", clock)
     return clock
 
@@ -88,12 +96,12 @@ def db(migrated_db: Path) -> Iterator[Session]:
         yield session
 
 
-@pytest.fixture
-def customer(db: Session) -> Customer:
+def add_customer(db: Session, first_name: str, phone: str) -> Customer:
+    """An active customer with a signed health form valid all test long."""
     customer = Customer(
-        first_name="Noa",
+        first_name=first_name,
         last_name="Levi",
-        phone="+972501234567",
+        phone=phone,
         date_of_birth=date(1990, 5, 1),
     )
     db.add(customer)
@@ -104,7 +112,7 @@ def customer(db: Session) -> Customer:
             form_version="test",
             answers_json="{}",
             needs_doctor_note=False,
-            signer_name="Noa Levi",
+            signer_name=f"{first_name} Levi",
             signed_by_guardian=False,
             signed_on=date(2026, 3, 1),
             expires_on=date(2027, 12, 31),
@@ -115,17 +123,37 @@ def customer(db: Session) -> Customer:
     return customer
 
 
-@pytest.fixture
-def phone(db: Session, customer: Customer) -> DeviceSession:
+def add_phone(db: Session, customer: Customer, token: str) -> DeviceSession:
     device = DeviceSession(
         customer_id=customer.id,
-        token_hash="a" * 64,
+        token_hash=token * 64,
         created_at=START - timedelta(days=30),
         last_seen_at=START - timedelta(days=30),
     )
     db.add(device)
     db.flush()
     return device
+
+
+@pytest.fixture
+def customer(db: Session) -> Customer:
+    return add_customer(db, "Noa", "+972501234567")
+
+
+@pytest.fixture
+def phone(db: Session, customer: Customer) -> DeviceSession:
+    return add_phone(db, customer, "a")
+
+
+@pytest.fixture
+def partner(db: Session) -> Customer:
+    """Another customer, to share the card with."""
+    return add_customer(db, "Maya", "+972507654321")
+
+
+@pytest.fixture
+def partner_phone(db: Session, partner: Customer) -> DeviceSession:
+    return add_phone(db, partner, "b")
 
 
 @pytest.fixture
@@ -466,8 +494,9 @@ def test_no_correction_or_clearing_while_a_card_is_active(
     prices: None,
     correction: Plan | None,
 ) -> None:
-    # A choice this month that a card came after cannot happen through the
-    # app (a covered month never buys a card); written directly here.
+    # A choice this month that a card came after: the customer's own only
+    # when written directly (a covered month never buys a card), but a
+    # partner linked during a single-entry month has one (decision 0057).
     choice = PlanChoice(
         customer_id=customer.id,
         plan=Plan.SINGLE_ENTRY,
@@ -544,3 +573,328 @@ def test_the_history_lists_every_card_newest_first_with_its_entries(
     assert history[0].card.staff == manager
     current = active_card(db, customer, date(2027, 2, 10))
     assert current is not None and current.card == second
+
+
+# Sharing a card with a partner (decision 0057)
+
+
+def test_the_manager_links_a_partner_and_it_is_logged(
+    db: Session,
+    phone: DeviceSession,
+    partner: Customer,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    card = buy_on_phone(db, phone)
+
+    link = link_partner(db, card, partner, by=manager)
+
+    assert current_partner(db, card) == link
+    assert link.customer_id == partner.id
+    assert link.staff_user_id == manager.id
+    [entry] = logged(db)
+    assert entry.action == Action.PUNCH_CARD_LINK_PARTNER
+    assert entry.target_type == Target.PUNCH_CARD
+    assert entry.target_id == card.id
+    assert json.loads(entry.after_json or "null") == {"partner_customer_id": partner.id}
+
+
+def test_the_partner_checks_in_on_the_card_by_phone_and_at_the_desk(
+    db: Session,
+    clock: Clock,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    instructor: StaffUser,
+    prices: None,
+) -> None:
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+
+    # The same minute as the buyer: each has their own repeat window.
+    by_phone = check_in_by_phone(db, partner_phone)
+    later(clock)
+    at_desk = check_in_manually(db, partner, by=instructor)
+
+    for result in (by_phone, at_desk):
+        assert result.outcome is Outcome.CHECKED_IN
+        assert result.plan is None
+        assert result.card is not None and result.card.card == card
+    assert at_desk.card is not None
+    # One shared balance: the buyer's entry and the partner's two.
+    assert at_desk.card.entries_left == CARD_ENTRIES - 3
+    assert choices(db) == []
+    assert active_card(db, partner) == active_card(db, phone.customer)
+
+
+def test_a_partner_repeat_uses_no_entry(
+    db: Session,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+    check_in_by_phone(db, partner_phone)
+
+    repeat = check_in_by_phone(db, partner_phone)
+
+    assert repeat.outcome is Outcome.ALREADY_CHECKED_IN
+    assert repeat.card is not None
+    assert repeat.card.entries_left == CARD_ENTRIES - 2
+
+
+def test_a_partner_with_single_entry_uses_the_card_from_the_link_on(
+    db: Session,
+    clock: Clock,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    check_in_by_phone(db, partner_phone, Plan.SINGLE_ENTRY)
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+    later(clock)
+
+    result = check_in_by_phone(db, partner_phone)
+
+    assert result.plan is None
+    assert result.card is not None and result.card.card == card
+    # The visit before the link stays single entry.
+    first, _buyer, second = recorded(db)
+    assert (first.punch_card_id, second.punch_card_id) == (None, card.id)
+    [single] = choices(db)
+    assert single.plan is Plan.SINGLE_ENTRY
+
+
+def test_a_repeat_after_the_link_shows_the_card_not_single_entry(
+    db: Session,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    check_in_by_phone(db, partner_phone, Plan.SINGLE_ENTRY)
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+
+    # Within the window of the single-entry visit: that visit's plan.
+    repeat = check_in_by_phone(db, partner_phone)
+    assert repeat.outcome is Outcome.ALREADY_CHECKED_IN
+    assert repeat.card is None
+    assert repeat.plan is not None and repeat.plan.plan is Plan.SINGLE_ENTRY
+
+
+@pytest.mark.parametrize("plan", [Plan.MONTHLY, Plan.SINGLE_ENTRY])
+def test_a_linked_partner_chooses_no_plan_and_buys_no_card(
+    db: Session,
+    phone: DeviceSession,
+    partner: Customer,
+    manager: StaffUser,
+    prices: None,
+    plan: Plan,
+) -> None:
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+
+    with pytest.raises(PunchCardActiveError) as refused:
+        choose_plan(db, partner, plan, THIS_MONTH, by=manager)
+    assert refused.value.card == card
+    with pytest.raises(PunchCardActiveError):
+        buy_card(db, partner, THIS_MONTH, date(2026, 11, 15), by=None)
+
+
+def test_a_linked_partner_corrects_no_single_entry(
+    db: Session,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    check_in_by_phone(db, partner_phone, Plan.SINGLE_ENTRY)
+    [single] = choices(db)
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+
+    with pytest.raises(PunchCardActiveError):
+        correct_plan(db, partner, single, Plan.MONTHLY, by=manager)
+
+
+def test_the_link_ends_with_the_card(
+    db: Session,
+    clock: Clock,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+    for _ in range(CARD_ENTRIES - 1):
+        later(clock)
+        check_in_by_phone(db, partner_phone)
+    later(clock)
+
+    for device in (phone, partner_phone):
+        with pytest.raises(PlanRequiredError):
+            check_in_by_phone(db, device)
+    assert active_card(db, partner) is None
+    # The partner may choose a plan, or buy a card of their own, again.
+    check_in_by_phone(db, partner_phone, Plan.PUNCH_CARD)
+    own = active_card(db, partner)
+    assert own is not None and own.card.customer_id == partner.id
+
+
+def test_the_link_ends_when_the_card_expires(
+    db: Session,
+    clock: Clock,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+    clock.now = israel(2027, 2, 1, 0, 1)
+
+    with pytest.raises(PlanRequiredError):
+        check_in_by_phone(db, partner_phone)
+
+
+@pytest.mark.parametrize(
+    "what",
+    [
+        "card_used_up",
+        "card_has_partner",
+        "partner_is_buyer",
+        "partner_inactive",
+        "partner_has_own_card",
+        "partner_shares_another_card",
+        "partner_has_monthly",
+    ],
+)
+def test_a_link_is_refused(
+    db: Session,
+    clock: Clock,
+    customer: Customer,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    prices: None,
+    what: str,
+) -> None:
+    other = add_customer(db, "Tal", "+972521112233")
+    other_phone = add_phone(db, other, "c")
+    card = buy_on_phone(db, phone)
+    target = partner
+    expected = Refusal(what) if what in Refusal._value2member_map_ else None
+    if what == "card_used_up":
+        for _ in range(CARD_ENTRIES - 1):
+            later(clock)
+            check_in_by_phone(db, phone)
+        expected = Refusal.CARD_NOT_ACTIVE
+    elif what == "card_has_partner":
+        link_partner(db, card, other, by=manager)
+    elif what == "partner_is_buyer":
+        target = customer
+    elif what == "partner_inactive":
+        partner.active = False
+    elif what == "partner_has_own_card":
+        check_in_by_phone(db, partner_phone, Plan.PUNCH_CARD)
+        expected = Refusal.PARTNER_HAS_CARD
+    elif what == "partner_shares_another_card":
+        check_in_by_phone(db, other_phone, Plan.PUNCH_CARD)
+        [_mine, theirs] = cards(db)
+        link_partner(db, theirs, partner, by=manager)
+        expected = Refusal.PARTNER_HAS_CARD
+    elif what == "partner_has_monthly":
+        choose_plan(db, partner, Plan.MONTHLY, THIS_MONTH, by=manager)
+    links_before = current_partner(db, card)
+
+    with pytest.raises(PartnerRefusedError) as refused:
+        link_partner(db, card, target, by=manager)
+
+    assert refused.value.refusal is expected
+    assert current_partner(db, card) == links_before
+
+
+def test_a_partner_with_single_entry_may_be_linked(
+    db: Session,
+    phone: DeviceSession,
+    partner: Customer,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    choose_plan(db, partner, Plan.SINGLE_ENTRY, THIS_MONTH, by=manager)
+    card = buy_on_phone(db, phone)
+
+    link_partner(db, card, partner, by=manager)
+
+    assert current_partner(db, card) is not None
+
+
+def test_a_partner_is_removed_before_their_first_check_in_and_it_is_logged(
+    db: Session,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+
+    remove_partner(db, card, by=manager)
+
+    assert current_partner(db, card) is None
+    assert active_card(db, partner) is None
+    with pytest.raises(PlanRequiredError):
+        check_in_by_phone(db, partner_phone)
+    [_linked, removed] = logged(db)
+    assert removed.action == Action.PUNCH_CARD_REMOVE_PARTNER
+    assert removed.target_id == card.id
+    assert json.loads(removed.before_json or "null") == {
+        "partner_customer_id": partner.id
+    }
+    # Another partner may be linked in their place.
+    link_partner(db, card, add_customer(db, "Tal", "+972521112233"), by=manager)
+
+
+def test_a_partner_who_checked_in_is_fixed(
+    db: Session,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+    check_in_by_phone(db, partner_phone)
+
+    with pytest.raises(PartnerRefusedError) as refused:
+        remove_partner(db, card, by=manager)
+
+    assert refused.value.refusal is Refusal.PARTNER_USED_CARD
+    assert current_partner(db, card) is not None
+
+
+def test_removing_with_no_partner_is_refused(
+    db: Session, phone: DeviceSession, manager: StaffUser, prices: None
+) -> None:
+    card = buy_on_phone(db, phone)
+
+    with pytest.raises(PartnerRefusedError) as refused:
+        remove_partner(db, card, by=manager)
+
+    assert refused.value.refusal is Refusal.NO_PARTNER

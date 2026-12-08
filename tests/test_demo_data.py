@@ -40,6 +40,7 @@ def test_last_month_has_a_report_with_every_kind_of_row() -> None:
         "יוסי": ((Plan.MONTHLY,), 25000),
         "מאיה": ((Plan.SINGLE_ENTRY,), 3 * 4000),
         "אורי": ((Plan.PUNCH_CARD,), 50000),
+        "נוי": ((Plan.PUNCH_CARD,), 0),
     }
     assert report.total_agorot == 137000
 
@@ -50,9 +51,9 @@ def test_fills_a_fresh_database_with_every_kind_of_customer() -> None:
 
     with Session(get_engine()) as db:
         assert count(db, StaffUser) == 3
-        assert count(db, Customer) == 12
-        # Today's 4, and last month's 11.
-        assert count(db, CheckIn) == 15
+        assert count(db, Customer) == 13
+        # Today's 4, and last month's 13.
+        assert count(db, CheckIn) == 17
         customers = db.scalars(select(Customer)).all()
         states = {
             health_form_status(db, c, local_today()).state

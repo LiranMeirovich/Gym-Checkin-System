@@ -1,7 +1,8 @@
 """The punch_cards table model, and check-ins charged to a card: types, the
 checks the database itself enforces, that cards can't be changed or
-deleted, and the two check-in triggers (same customer, at most
-``CARD_ENTRIES``). Names and amounts are made up."""
+deleted, the two check-in triggers (the buyer or the card's partner, at
+most ``CARD_ENTRIES``), and the partner tables' own triggers (decision
+0057). Names and amounts are made up."""
 
 from collections.abc import Iterator
 from datetime import date
@@ -22,7 +23,7 @@ FAKE_PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$fake"
 @pytest.fixture
 def db(migrated_db: Path) -> Iterator[Session]:
     with Session(get_engine()) as db_session:
-        for phone in ("+972501234567", "+972507654321"):
+        for phone in ("+972501234567", "+972507654321", "+972521112233"):
             db_session.execute(
                 text(
                     "INSERT INTO customers (first_name, last_name, phone,"
@@ -185,10 +186,120 @@ def test_the_entries_trigger_counts_per_card(db: Session) -> None:
     db.commit()
 
 
-def test_a_check_in_uses_the_same_customers_card(db: Session) -> None:
+def test_a_check_in_uses_its_customers_own_or_shared_card(db: Session) -> None:
     card_id = insert_card(db)
-    with pytest.raises(IntegrityError, match="same customer's punch card"):
+    with pytest.raises(IntegrityError, match="own or shared punch card"):
         insert_checkin(db, card_id, customer_id=2)
+
+
+def link_partner(db: Session, card_id: int, customer_id: int = 2) -> int:
+    """Staff member 1 links ``customer_id`` to the card. Returns the link's
+    id."""
+    return db.execute(
+        text(
+            "INSERT INTO punch_card_partners (punch_card_id, customer_id,"
+            " staff_user_id, created_at) VALUES (:card_id, :customer_id, 1,"
+            " '2026-11-06 09:00:00.000000') RETURNING id"
+        ),
+        {"card_id": card_id, "customer_id": customer_id},
+    ).scalar_one()
+
+
+def remove_partner(db: Session, link_id: int) -> None:
+    db.execute(
+        text(
+            "INSERT INTO punch_card_partner_removals (partner_id, staff_user_id,"
+            " created_at) VALUES (:link_id, 1, '2026-11-06 10:00:00.000000')"
+        ),
+        {"link_id": link_id},
+    )
+
+
+def test_the_partner_may_use_the_card_and_shares_its_entries(db: Session) -> None:
+    card_id = insert_card(db)
+    link_partner(db, card_id)
+    for _ in range(CARD_ENTRIES - 1):
+        insert_checkin(db, card_id)
+    insert_checkin(db, card_id, customer_id=2)
+    db.commit()
+
+    with pytest.raises(IntegrityError, match="15 entries"):
+        insert_checkin(db, card_id, customer_id=2)
+    db.rollback()
+    # Someone else still can't.
+    with pytest.raises(IntegrityError, match="own or shared punch card"):
+        insert_checkin(db, card_id, customer_id=3)
+
+
+def test_a_removed_partner_may_not_use_the_card(db: Session) -> None:
+    card_id = insert_card(db)
+    remove_partner(db, link_partner(db, card_id))
+    with pytest.raises(IntegrityError, match="own or shared punch card"):
+        insert_checkin(db, card_id, customer_id=2)
+
+
+def test_the_buyer_is_not_their_own_partner(db: Session) -> None:
+    card_id = insert_card(db)
+    with pytest.raises(IntegrityError, match="not their own partner"):
+        link_partner(db, card_id, customer_id=1)
+
+
+def test_a_card_has_one_partner_at_a_time(db: Session) -> None:
+    card_id = insert_card(db)
+    db.commit()
+    link_partner(db, card_id)
+    with pytest.raises(IntegrityError, match="one partner at a time"):
+        link_partner(db, card_id, customer_id=3)
+    db.rollback()
+
+    # Once removed, another may be linked; the removed link stays on record.
+    first = link_partner(db, card_id)
+    remove_partner(db, first)
+    link_partner(db, card_id, customer_id=3)
+    db.commit()
+    # Another card's partner is unaffected.
+    other = insert_card(db, customer_id=3)
+    link_partner(db, other)
+    db.commit()
+
+
+def test_a_partner_who_used_the_card_cannot_be_removed(db: Session) -> None:
+    card_id = insert_card(db)
+    db.commit()
+    link_id = link_partner(db, card_id)
+    # The buyer's own check-ins don't count.
+    insert_checkin(db, card_id)
+    remove_partner(db, link_id)
+    db.rollback()
+
+    link_id = link_partner(db, card_id)
+    insert_checkin(db, card_id, customer_id=2)
+    with pytest.raises(IntegrityError, match="partner has used the card"):
+        remove_partner(db, link_id)
+
+
+def test_a_link_is_removed_at_most_once(db: Session) -> None:
+    card_id = insert_card(db)
+    link_id = link_partner(db, card_id)
+    remove_partner(db, link_id)
+    with pytest.raises(IntegrityError):
+        remove_partner(db, link_id)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE punch_card_partners SET customer_id = 3",
+        "DELETE FROM punch_card_partners",
+        "UPDATE punch_card_partner_removals SET staff_user_id = 1",
+        "DELETE FROM punch_card_partner_removals",
+    ],
+)
+def test_partner_rows_cannot_be_updated_or_deleted(db: Session, statement: str) -> None:
+    remove_partner(db, link_partner(db, insert_card(db)))
+    db.commit()
+    with pytest.raises(IntegrityError, match="append-only"):
+        db.execute(text(statement))
 
 
 def test_a_check_in_names_a_real_card(db: Session) -> None:

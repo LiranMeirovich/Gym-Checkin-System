@@ -264,6 +264,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/punch-cards/{card_id}/partner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link */
+        post: operations["link_api_punch_cards__card_id__partner_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/punch-cards/{card_id}/partner/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove */
+        post: operations["remove_api_punch_cards__card_id__partner_removal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers/{customer_id}/link-code": {
         parameters: {
             query?: never;
@@ -903,6 +937,28 @@ export interface components {
          * @enum {string}
          */
         CameIn: "any" | "7d" | "30d" | "not_30d";
+        /**
+         * CardPartnerConflict
+         * @description 409: why linking or removing the partner was refused (decision
+         *     0057). Linking: ``card_not_active`` (run out or expired),
+         *     ``card_has_partner``, ``partner_is_buyer``, ``partner_inactive``,
+         *     ``partner_has_card`` (their own or another shared one),
+         *     ``partner_has_monthly`` (a monthly plan this month). Removing:
+         *     ``no_partner``, ``partner_used_card`` (they checked in on it: the link
+         *     is fixed).
+         */
+        CardPartnerConflict: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "card_not_active" | "card_has_partner" | "partner_is_buyer" | "partner_inactive" | "partner_has_card" | "partner_has_monthly" | "no_partner" | "partner_used_card";
+        };
+        /** CardPartnerRequest */
+        CardPartnerRequest: {
+            /** Customer Id */
+            customer_id: number;
+        };
         /**
          * CheckInForbidden
          * @description 403: a plan was sent by staff who may not choose plans.
@@ -1639,7 +1695,7 @@ export interface components {
          * @description Everything a role can be allowed to do, named ``<area>.<action>``.
          * @enum {string}
          */
-        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "checkins.manual" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
+        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "checkins.manual" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
         /** PinReset */
         PinReset: {
             /** Pin */
@@ -1752,13 +1808,15 @@ export interface components {
          * PlanStatus
          * @description ``covering`` is the choice covering ``current_month``, or ``None``;
          *     ``correctable`` says whether it may be changed or cleared (it started
-         *     this month). ``options`` are the plans the customer page offers;
+         *     this month) and no punch card counts. ``options`` are the plans the
+         *     customer page offers;
          *     ``check_in_options`` what a check-in with no plan offers (the plans and
          *     the punch card). ``history`` is every choice, latest month first.
          *
-         *     ``punch_card`` is the card that counts today, or ``None``; while it's
-         *     set, no plan is chosen or corrected. ``punch_cards`` is every card
-         *     bought, newest first, the active one included.
+         *     ``punch_card`` is the card that counts today, the customer's own or
+         *     one shared with them, or ``None``; while it's set, no plan is chosen or
+         *     corrected. ``punch_cards`` is every card they bought, newest first, the
+         *     active one included (not cards shared with them).
          */
         PlanStatus: {
             /** Current Month */
@@ -1881,10 +1939,19 @@ export interface components {
          *     charged to it, ``entries_left`` what remains of its ``entries``.
          *     ``valid_until`` is the last day it counts (the day before
          *     ``expires_on``), which is what the screens show.
+         *
+         *     ``buyer`` is who bought it: on a partner's page, someone else.
+         *     ``partner`` is who it's shared with, if anyone (decision 0057), and
+         *     ``partner_removable`` whether that link may still be removed (the
+         *     partner hasn't checked in on it).
          */
         PunchCardRow: {
             /** Id */
             id: number;
+            buyer: components["schemas"]["CustomerName"];
+            partner: components["schemas"]["CustomerName"] | null;
+            /** Partner Removable */
+            partner_removable: boolean;
             /** Price Agorot */
             price_agorot: number;
             /** Bought Month */
@@ -2045,6 +2112,9 @@ export interface components {
          * ReportRowAnswer
          * @description One customer's line. ``plans`` in the order they were made;
          *     ``ends_on`` is the latest one's end, ``None`` for single entry.
+         *     ``shared_card_of`` has, for each of ``plans``, the buyer's name when
+         *     it's a punch card shared with this customer, else ``None``; it's empty
+         *     when none is (decision 0057).
          */
         ReportRowAnswer: {
             /** First Name */
@@ -2057,6 +2127,8 @@ export interface components {
             payment_agorot: number;
             /** Ends On */
             ends_on: string | null;
+            /** Shared Card Of */
+            shared_card_of: (string | null)[];
         };
         /**
          * Role
@@ -3263,6 +3335,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CorrectionConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_api_punch_cards__card_id__partner_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardPartnerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardPartnerConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_api_punch_cards__card_id__partner_removal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardPartnerConflict"];
                 };
             };
             /** @description Validation Error */

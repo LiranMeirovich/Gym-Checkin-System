@@ -68,8 +68,15 @@ def title(month: Month) -> str:
 
 
 def plan_names(row: ReportRow) -> str:
-    """The row's plans in Hebrew, in order: "כרטיסייה + חודשי"."""
-    return " + ".join(PLAN_NAMES[plan] for plan in row.plans)
+    """The row's plans in Hebrew, in order: "כרטיסייה + חודשי". A shared
+    card names its buyer: "כרטיסייה (משותפת עם מאיה כץ)" (decision 0057).
+    The report preview (``Reports.tsx``) words it the same: change both
+    together."""
+    buyers = row.shared_card_of or (None,) * len(row.plans)
+    return " + ".join(
+        PLAN_NAMES[plan] if buyer is None else f"{PLAN_NAMES[plan]} (משותפת עם {buyer})"
+        for plan, buyer in zip(row.plans, buyers, strict=True)
+    )
 
 
 # --- Excel ---------------------------------------------------------------

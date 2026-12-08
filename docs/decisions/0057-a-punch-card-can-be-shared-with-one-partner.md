@@ -1,6 +1,6 @@
 # 0057. A punch card can be shared with one partner, linked by the manager at the desk
 
-- Status: Accepted (to build later: not part of milestone 6)
+- Status: Accepted; built (December 2026)
 - Date: 2026-11-25
 
 ## Context
@@ -25,3 +25,11 @@ The manager links them at the desk. The phone option can come later on the same 
 ## Consequences
 - A schema change (the card's partner, and who linked or removed them) and a change to the check-in order, punch card rules and report: protected areas, built as its own feature after the server work, with `/migration`.
 - Amends decisions 0042 and 0043 (a card belongs to one customer) and 0044 (the report's rows).
+
+## As built (December 2026)
+Settled with the developer when it was built:
+- **Storage**: two append-only tables, `punch_card_partners` (the link) and `punch_card_partner_removals` (a link removed by mistake). Triggers refuse the buyer as partner, a second link while one stands, a removal once the partner has checked in on the card, and a check-in on a card that is neither the customer's own nor shared with them.
+- **Permission**: a named one, `punch_cards.share`, for the owner and managers.
+- **Who can be linked**: refused if the partner has a monthly plan this month, their own active card, or is the partner on another active card. **Single entry is allowed**: from the link on the card pays for the partner's check-ins (an active card now comes before the month's plan in the check-in order), and the visits before stay single entry. While the card is active the partner's single-entry choice can't be corrected.
+- **Report**: the partner's 0 row appears only in months they checked in on the card (worked out from check-ins alone, so past months regenerate the same), labelled "כרטיסייה (משותפת עם <buyer>)". A partner with single entry earlier that month gets one combined row.
+- The link ends with the card (it runs out or expires); nothing is written then.

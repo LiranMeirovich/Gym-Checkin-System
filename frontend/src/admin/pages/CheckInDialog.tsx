@@ -280,14 +280,15 @@ function CheckInBody({
         </dd>
         <dt>מסלול לחודש {formatMonth(plan.data.current_month)}</dt>
         <dd>
-          {covering ? (
-            describe(covering)
-          ) : card ? (
+          {/* A card pays before the month's plan (decision 0057). */}
+          {card ? (
             <>
               <StatusBadge tone="ok">כרטיסייה</StatusBadge>{" "}
               {entriesLeftText(card.entries_left)}, עד{" "}
               {formatDate(card.valid_until)}
             </>
+          ) : covering ? (
+            describe(covering)
           ) : (
             <StatusBadge tone="warn">אין</StatusBadge>
           )}

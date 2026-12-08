@@ -454,7 +454,7 @@ function Rows({ report }: { report: Report }) {
             <tr key={index}>
               <td>{row.first_name}</td>
               <td>{row.last_name}</td>
-              <td>{row.plans.map((plan) => PLAN_NAMES[plan]).join(" + ")}</td>
+              <td>{planNames(row)}</td>
               <td>
                 <span dir="ltr">{formatShekels(row.payment_agorot)}</span>
               </td>
@@ -469,4 +469,18 @@ function Rows({ report }: { report: Report }) {
       </table>
     </div>
   );
+}
+
+/** The row's plans in order, a shared card naming its buyer: "כניסה בודדת
+ * + כרטיסייה (משותפת עם מאיה כץ)". The same wording as the files
+ * (``plan_names`` in app/core/report_files.py): change both together. */
+function planNames(row: Schemas["ReportRowAnswer"]): string {
+  return row.plans
+    .map((plan, index) => {
+      const buyer = row.shared_card_of[index];
+      return buyer
+        ? `${PLAN_NAMES[plan]} (משותפת עם ${buyer})`
+        : PLAN_NAMES[plan];
+    })
+    .join(" + ");
 }

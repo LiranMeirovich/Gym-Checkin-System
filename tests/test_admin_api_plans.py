@@ -1,6 +1,7 @@
 """The plan routes of the admin JSON API, on the real admin app: what each
 role may do, the answers and error codes, and that refused requests save
-nothing. Names and amounts are made up."""
+nothing; and sharing a punch card with a partner (decision 0057). Names and
+amounts are made up."""
 
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -13,16 +14,19 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.admin.main import app
-from app.core import months, pins, punch_cards
+from app.core import card_partners, months, pins, punch_cards
 from app.core.db import get_engine
 from app.core.models import (
     ActivityLogEntry,
+    CheckIn,
+    CheckInMethod,
     ChosenBy,
     Customer,
     Plan,
     PlanChoice,
     Price,
     PunchCard,
+    PunchCardPartner,
     StaffUser,
 )
 from app.core.months import Month
@@ -37,7 +41,7 @@ MONTHLY = {"plan": "monthly", "month": "2026-11"}
 
 @pytest.fixture(autouse=True)
 def fixed_month(monkeypatch: pytest.MonkeyPatch) -> None:
-    for module in (months, punch_cards):
+    for module in (card_partners, months, punch_cards):
         monkeypatch.setattr(
             module, "utc_now", lambda: datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
         )
@@ -668,6 +672,9 @@ def test_the_status_shows_the_active_card_and_every_card(
     row = body["punch_card"]
     assert {k: v for k, v in row.items() if k != "bought_at"} == {
         "id": card_id,
+        "buyer": {"id": customer.id, "first_name": "Noa", "last_name": "Levi"},
+        "partner": None,
+        "partner_removable": False,
         "price_agorot": 50000,
         "bought_month": "2026-11",
         "expires_on": "2027-02-01",
@@ -737,3 +744,176 @@ def test_correcting_to_the_punch_card_is_refused(
     assert answer.status_code == 400
     assert answer.json() == {"error": "not_a_choice"}
     assert choices_in_db(db) == 1
+
+
+# Sharing a card with a partner (decision 0057)
+
+
+@pytest.fixture
+def partner(db: Session) -> Customer:
+    partner = Customer(
+        first_name="Maya",
+        last_name="Katz",
+        phone="+972507654321",
+        date_of_birth=date(1992, 3, 4),
+    )
+    db.add(partner)
+    db.commit()
+    return partner
+
+
+def share(staff: Staff, card_id: int, customer_id: int):
+    return staff.client.post(
+        f"/api/punch-cards/{card_id}/partner",
+        json={"customer_id": customer_id},
+        headers=staff.headers,
+    )
+
+
+def unshare(staff: Staff, card_id: int):
+    return staff.client.post(
+        f"/api/punch-cards/{card_id}/partner/removal", headers=staff.headers
+    )
+
+
+def partner_links(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(PunchCardPartner))
+
+
+def test_the_manager_shares_a_card_and_both_pages_show_it(
+    as_manager: Staff, db: Session, customer: Customer, partner: Customer
+) -> None:
+    card_id = add_card(db, customer)
+
+    answer = share(as_manager, card_id, partner.id)
+
+    assert answer.status_code == 200
+    card = answer.json()["punch_card"]
+    maya = {"id": partner.id, "first_name": "Maya", "last_name": "Katz"}
+    assert card["partner"] == maya
+    assert card["partner_removable"] is True
+    # The partner's page shows the buyer's card, not in their own history.
+    theirs = as_manager.get(partner.id).json()
+    assert theirs["punch_card"]["id"] == card_id
+    assert theirs["punch_card"]["buyer"]["id"] == customer.id
+    assert theirs["punch_card"]["partner"] == maya
+    assert theirs["punch_cards"] == []
+    linked = db.scalars(
+        select(ActivityLogEntry).where(
+            ActivityLogEntry.action == "punch_card.link_partner"
+        )
+    ).all()
+    assert [entry.target_id for entry in linked] == [card_id]
+
+
+def test_the_manager_removes_a_partner_before_they_use_the_card(
+    as_manager: Staff, db: Session, customer: Customer, partner: Customer
+) -> None:
+    card_id = add_card(db, customer)
+    share(as_manager, card_id, partner.id)
+
+    answer = unshare(as_manager, card_id)
+
+    assert answer.status_code == 200
+    assert answer.json()["punch_card"]["partner"] is None
+    assert as_manager.get(partner.id).json()["punch_card"] is None
+
+
+def test_a_partner_who_used_the_card_is_fixed(
+    as_manager: Staff,
+    db: Session,
+    manager: StaffUser,
+    customer: Customer,
+    partner: Customer,
+) -> None:
+    card_id = add_card(db, customer)
+    share(as_manager, card_id, partner.id)
+    db.add(
+        CheckIn(
+            customer_id=partner.id,
+            checked_in_at=datetime(2026, 11, 15, 11, 0, tzinfo=UTC),
+            method=CheckInMethod.MANUAL,
+            staff_user_id=manager.id,
+            punch_card_id=card_id,
+        )
+    )
+    db.commit()
+
+    assert (
+        as_manager.get(customer.id).json()["punch_card"]["partner_removable"] is False
+    )
+    answer = unshare(as_manager, card_id)
+
+    assert answer.status_code == 409
+    assert answer.json() == {"error": "partner_used_card"}
+
+
+def test_a_refused_link_is_409_and_saves_nothing(
+    as_manager: Staff, db: Session, customer: Customer
+) -> None:
+    card_id = add_card(db, customer)
+
+    answer = share(as_manager, card_id, customer.id)
+
+    assert answer.status_code == 409
+    assert answer.json() == {"error": "partner_is_buyer"}
+    assert partner_links(db) == 0
+
+
+def test_removing_with_no_partner_is_409(
+    as_manager: Staff, db: Session, customer: Customer
+) -> None:
+    answer = unshare(as_manager, add_card(db, customer))
+
+    assert answer.status_code == 409
+    assert answer.json() == {"error": "no_partner"}
+
+
+def test_a_missing_card_or_partner_is_404(
+    as_manager: Staff, db: Session, customer: Customer, partner: Customer
+) -> None:
+    card_id = add_card(db, customer)
+
+    assert share(as_manager, 999, partner.id).status_code == 404
+    assert share(as_manager, card_id, 999).status_code == 404
+    assert unshare(as_manager, 999).status_code == 404
+    assert partner_links(db) == 0
+
+
+def test_an_instructor_cant_share_or_unshare(
+    as_instructor: Staff, db: Session, customer: Customer, partner: Customer
+) -> None:
+    card_id = add_card(db, customer)
+
+    assert share(as_instructor, card_id, partner.id).status_code == 403
+    assert unshare(as_instructor, card_id).status_code == 403
+    assert partner_links(db) == 0
+
+
+def test_sharing_needs_a_login(
+    client: TestClient, db: Session, customer: Customer, partner: Customer
+) -> None:
+    card_id = add_card(db, customer)
+    answer = client.post(
+        f"/api/punch-cards/{card_id}/partner",
+        json={"customer_id": partner.id},
+        headers=SAME_ORIGIN,
+    )
+    assert answer.status_code == 401
+
+
+def test_a_partners_single_entry_is_not_correctable_while_the_card_counts(
+    as_manager: Staff,
+    db: Session,
+    customer: Customer,
+    partner: Customer,
+    prices: None,
+) -> None:
+    as_manager.choose(partner.id, "single_entry")
+    share(as_manager, add_card(db, customer), partner.id)
+
+    body = as_manager.get(partner.id).json()
+
+    assert body["covering"]["plan"] == "single_entry"
+    assert body["punch_card"] is not None
+    assert body["correctable"] is False

@@ -58,6 +58,10 @@ class Action(StrEnum):
     # The manager bought a punch card for a customer at a manual check-in.
     # A customer's own purchase on their phone isn't logged.
     PUNCH_CARD_BUY = "punch_card.buy"
+    # The manager linked a partner to a punch card, or removed one before
+    # they used it (decision 0057). The partner is in after / before.
+    PUNCH_CARD_LINK_PARTNER = "punch_card.link_partner"
+    PUNCH_CARD_REMOVE_PARTNER = "punch_card.remove_partner"
 
     # The manager generated (or regenerated) a month's report.
     REPORT_GENERATE = "report.generate"

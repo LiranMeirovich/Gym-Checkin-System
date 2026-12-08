@@ -115,7 +115,7 @@ A linked phone checks in with one scan of the wall QR; a new phone is linked onc
 
 &#91;embedded content: check-in flow · link once, choose a plan once a month\]
 
-Every check-in runs the same checks in order: **linked phone → valid health form → plan for this month → checked in**. If the customer has no valid health form (never filled in, or expired), the phone shows the health form before anything else (see Health form).
+Every check-in runs the same checks in order: **linked phone → valid health form → an active punch card, or else a plan for this month → checked in** (the card comes first, decision 0057). If the customer has no valid health form (never filled in, or expired), the phone shows the health form before anything else (see Health form).
 
 The plan page lists the three plans with their prices; see Plans, prices and billing. A missing plan never blocks entry: a customer who backs out of the plan page can still talk to the instructor, who can check them in manually. **A missing health form always blocks entry**, by phone and manually.
 
@@ -161,7 +161,7 @@ From the customer list or the customer's page, a staff member clicks "Check in".
 
 Customers choose their own plan on their phone at their first check-in of each month; the system works out what each customer owes from those choices and the manager's price table. Rules marked *assumption* need the manager's confirmation (see Open questions).
 
-*Decided in November 2026:* tri-monthly plans are removed (decision 0058) and a punch card has 15 entries and lasts the month it was bought plus two more (decision 0059), both built in December 2026; a card can be shared with one partner (decision 0057), still to be built. This section describes the decided rules.
+*Decided in November 2026:* tri-monthly plans are removed (decision 0058) and a punch card has 15 entries and lasts the month it was bought plus two more (decision 0059), both built in December 2026; a card can be shared with one partner (decision 0057), built in December 2026. This section describes the decided rules.
 
 | Plan | Covers | Payment in the report | Subscription end in the report |
 | --- | --- | --- | --- |
@@ -171,7 +171,7 @@ Customers choose their own plan on their phone at their first check-in of each m
 **The monthly choice**
 
 - At a customer's first check-in in a calendar month, if no plan covers that month, the phone shows the plan page: monthly, single entry and the punch card, with their prices. Tapping one confirms it and completes the check-in. The choice doubles as the customer's confirmation to keep training that month.
-- While a punch card is active there's nothing to choose; each check-in uses one of its entries.
+- While a punch card is active there's nothing to choose; each check-in uses one of its entries. A card comes before the month's plan: a partner linked to a card during a single-entry month (decision 0057) uses the card from then on, and the visits before stay single entry.
 - Once chosen, the plan is fixed for that month on the phone. Corrections are manager-only, and the row records who made them.
 - Instructors never choose or change plans. If an instructor checks in someone who has no plan for the month, the check-in records single entry for that month (chosen by staff, with the instructor recorded), so the visit is counted and the month is never left without a plan. A customer who wants a different plan asks the manager, who corrects it (a new row; the single-entry row is kept). Because the month now has a plan, the phone doesn't show the plan page for it.
 - If the manager checks in someone who has no plan for the month, the check-in dialog asks them to pick one.
@@ -212,7 +212,7 @@ A punch card is 15 entries bought for one price; each check-in uses one entry, a
 - **Across months**: an active card covers the following months too; the check-in uses an entry with no plan page. When it runs out or expires mid-month, the next check-in shows the plan page, as at the start of a month.
 - **Storage**: its own table (`punch_cards`), not `plan_choices`, because a card isn't tied to calendar months. The remaining balance is never stored: it's 15 minus the check-ins charged to the card (`checkins.punch_card_id`), so history stays intact and reports stay reproducible.
 - **Report**: the card's price in the month it was bought, with its last valid day as the end date; 0 in each following month it still had entries on the 1st (decision 0044).
-- **Sharing** (decision 0057): the manager or owner can link one partner to a card at the desk, from the buyer's customer page. Both people's check-ins use its entries, the same day included; each needs their own valid health form; the partner has no plan or card of their own while it's active. The partner can be removed only before their first check-in on the card, then the link is fixed; both are logged. "Family only" is a gym policy the manager applies, not a system rule. On the report the partner gets a 0 row marked as a shared card of the buyer.
+- **Sharing** (decision 0057): the manager or owner (`punch_cards.share`) can link one partner to an active card at the desk, from the buyer's customer page, picking them from a search. Both people's check-ins use its entries, the same day included; each needs their own valid health form; the partner chooses no plan and buys no card while it's active, and the partner's page shows the buyer's card. Linking is refused if the partner has a monthly plan this month, their own active card, or is the partner on another; single entry is allowed (the card pays from the link on). The partner can be removed only before their first check-in on the card, then the link is fixed until the card ends; both are logged. "Family only" is a gym policy the manager applies, not a system rule. On the report the partner gets a 0 row, "Punch card (shared with <buyer>)", with the card's end date, in each month they checked in on it.
 - Single entry stays as it is.
 
 ## Health form
@@ -247,7 +247,7 @@ Every customer needs a valid signed health declaration before they can train. Wi
 
 ## Data model
 
-One SQLite file (`gym.db`, WAL mode) with fifteen tables (`punch_cards` added in milestone 5, decisions 0042, 0043). All timestamps are stored in UTC and shown in Israel local time, so daylight-saving switches never shift a check-in. Money is stored in whole agorot (integers), never as floats.
+One SQLite file (`gym.db`, WAL mode) with seventeen tables (`punch_cards` added in milestone 5, decisions 0042, 0043; its two partner tables by decision 0057). All timestamps are stored in UTC and shown in Israel local time, so daylight-saving switches never shift a check-in. Money is stored in whole agorot (integers), never as floats.
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
@@ -257,7 +257,9 @@ One SQLite file (`gym.db`, WAL mode) with fifteen tables (`punch_cards` added in
 | `plan_choices` | id, customer\_id, plan (monthly / single\_entry; NULL for "no plan"), start\_month, end\_month, unit\_price\_agorot (nullable), chosen\_at, chosen\_by (customer / staff), staff\_user\_id (nullable), replaces\_id (nullable, unique) | Every choice covers one month (end\_month = start\_month, decision 0058). Append-only (triggers refuse UPDATE and DELETE): a correction is a new row pointing at the one it replaces, from the same start month, and a choice is active while nothing replaces it (decision 0025). A "no plan" row (no plan or price) clears the choice it replaces and covers nothing (decision 0026) |
 | `prices` | id, plan (monthly / tri\_monthly / single\_entry / punch\_card), amount\_agorot, valid\_from\_month, created\_at | The manager's price table and its history; rows are only added. The row with the latest valid\_from\_month up to a month applies, and the newest row among those for the same month wins |
 | `punch_cards` | id, customer\_id, price\_agorot, bought\_month, expires\_on, bought\_at, bought\_by (customer / staff), staff\_user\_id (nullable) | One row per card bought (decisions 0042, 0043). The price is copied in; `expires_on` is the 1st of the third month after it was bought (decision 0059; a CHECK ties it to bought\_month). Append-only; the balance is never stored |
-| `checkins` | id, customer\_id, checked\_in\_at, method (phone / manual), device\_session\_id (nullable, phone only), staff\_user\_id (nullable, manual only), punch\_card\_id (nullable) | Single-entry payments count these, leaving out those charged to a punch card. Append-only (triggers refuse UPDATE and DELETE); no link to a plan choice, since a correction changes which one is active (decision 0032). Triggers refuse another customer's card and a 21st entry on one card |
+| `punch_card_partners` | id, punch\_card\_id, customer\_id (the partner), staff\_user\_id, created\_at | A card shared with one partner, linked by staff (decision 0057). Append-only; triggers refuse the buyer as partner and a second link while one isn't removed |
+| `punch_card_partner_removals` | id, partner\_id (unique), staff\_user\_id, created\_at | A link removed by mistake, at most once each. Append-only; a trigger refuses it once the partner has checked in on the card |
+| `checkins` | id, customer\_id, checked\_in\_at, method (phone / manual), device\_session\_id (nullable, phone only), staff\_user\_id (nullable, manual only), punch\_card\_id (nullable) | Single-entry payments count these, leaving out those charged to a punch card. Append-only (triggers refuse UPDATE and DELETE); no link to a plan choice, since a correction changes which one is active (decision 0032). Triggers refuse a card that isn't the customer's own or shared with them (decision 0057), and a 16th entry on one card |
 | `reports` | id, month, generated\_at, staff\_user\_id (nullable: the scheduled job), rows\_json | One row per generation, append-only (decision 0044): the newest row for a month is its report. `rows_json` is the snapshot the preview and both files come from; the files' paths follow from the month. The delivery steps (emailed, approved, sent) are rows of their own in `report_deliveries` |
 | `report_deliveries` | id, report\_id, kind (manager\_email / approval / recipients\_email), outcome (sent / failed, emails only), recipients\_json (the addresses at the time), staff\_user\_id (nullable: the scheduled job), at | One row per delivery step of a generation, append-only (decision 0045): the newest step of each kind for a month's newest generation is where its report stands. A regeneration has no steps, so it starts unapproved |
 | `settings` | key, value | Gym name, manager email, recipient emails, lock-screen minutes (manager and instructor). The backup folder is deployment config (`GYM_BACKUPS_DIR`, decision 0049) |

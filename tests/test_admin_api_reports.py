@@ -239,6 +239,7 @@ def test_generating_answers_202_then_the_preview_shows_the_snapshot(
             "plans": ["punch_card"],
             "payment_agorot": 0,
             "ends_on": "2026-12-31",
+            "shared_card_of": [],
         },
         {
             "first_name": "Noa",
@@ -246,6 +247,7 @@ def test_generating_answers_202_then_the_preview_shows_the_snapshot(
             "plans": ["monthly"],
             "payment_agorot": MONTHLY,
             "ends_on": "2026-11-30",
+            "shared_card_of": [],
         },
     ]
     assert preview["total_agorot"] == MONTHLY

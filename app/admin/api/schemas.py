@@ -368,9 +368,17 @@ class PunchCardRow(Answer):
     is who sold it when staff did. ``entries_used`` counts the check-ins
     charged to it, ``entries_left`` what remains of its ``entries``.
     ``valid_until`` is the last day it counts (the day before
-    ``expires_on``), which is what the screens show."""
+    ``expires_on``), which is what the screens show.
+
+    ``buyer`` is who bought it: on a partner's page, someone else.
+    ``partner`` is who it's shared with, if anyone (decision 0057), and
+    ``partner_removable`` whether that link may still be removed (the
+    partner hasn't checked in on it)."""
 
     id: int
+    buyer: CustomerName
+    partner: CustomerName | None
+    partner_removable: bool
     price_agorot: int
     bought_month: MonthText
     expires_on: date
@@ -386,13 +394,15 @@ class PunchCardRow(Answer):
 class PlanStatus(Answer):
     """``covering`` is the choice covering ``current_month``, or ``None``;
     ``correctable`` says whether it may be changed or cleared (it started
-    this month). ``options`` are the plans the customer page offers;
+    this month) and no punch card counts. ``options`` are the plans the
+    customer page offers;
     ``check_in_options`` what a check-in with no plan offers (the plans and
     the punch card). ``history`` is every choice, latest month first.
 
-    ``punch_card`` is the card that counts today, or ``None``; while it's
-    set, no plan is chosen or corrected. ``punch_cards`` is every card
-    bought, newest first, the active one included."""
+    ``punch_card`` is the card that counts today, the customer's own or
+    one shared with them, or ``None``; while it's set, no plan is chosen or
+    corrected. ``punch_cards`` is every card they bought, newest first, the
+    active one included (not cards shared with them)."""
 
     current_month: MonthText
     covering: PlanChoiceRow | None
@@ -402,6 +412,32 @@ class PlanStatus(Answer):
     history: list[PlanChoiceRow]
     punch_card: PunchCardRow | None
     punch_cards: list[PunchCardRow]
+
+
+class CardPartnerRequest(BaseModel):
+    # The customer to share the card with.
+    customer_id: int = Field(ge=1, le=MAX_ID)
+
+
+class CardPartnerConflict(Answer):
+    """409: why linking or removing the partner was refused (decision
+    0057). Linking: ``card_not_active`` (run out or expired),
+    ``card_has_partner``, ``partner_is_buyer``, ``partner_inactive``,
+    ``partner_has_card`` (their own or another shared one),
+    ``partner_has_monthly`` (a monthly plan this month). Removing:
+    ``no_partner``, ``partner_used_card`` (they checked in on it: the link
+    is fixed)."""
+
+    error: Literal[
+        "card_not_active",
+        "card_has_partner",
+        "partner_is_buyer",
+        "partner_inactive",
+        "partner_has_card",
+        "partner_has_monthly",
+        "no_partner",
+        "partner_used_card",
+    ]
 
 
 class PlanChoiceRequest(BaseModel):
@@ -938,13 +974,17 @@ class ReportMonths(Answer):
 
 class ReportRowAnswer(Answer):
     """One customer's line. ``plans`` in the order they were made;
-    ``ends_on`` is the latest one's end, ``None`` for single entry."""
+    ``ends_on`` is the latest one's end, ``None`` for single entry.
+    ``shared_card_of`` has, for each of ``plans``, the buyer's name when
+    it's a punch card shared with this customer, else ``None``; it's empty
+    when none is (decision 0057)."""
 
     first_name: str
     last_name: str
     plans: list[Plan]
     payment_agorot: int
     ends_on: date | None
+    shared_card_of: list[str | None]
 
 
 class ReportEmailAnswer(Answer):
