@@ -8,7 +8,10 @@ entries are lost then (decision 0059). Its balance is never stored: it's ``CARD_
 minus the check-ins charged to it.
 
 A card is **active** on a day while it hasn't expired and has entries left.
-A customer has at most one: no card is bought while one is active. A card
+It counts for its buyer and for the partner linked to it, if any
+(``app.core.card_partners``, decision 0057): both use its entries. A
+customer has at most one active card, their own or shared: no card is
+bought or shared with them while one is active. A card
 never sits alongside a monthly plan: it's bought only at a
 check-in whose month no plan covers (``app.core.checkins``), and
 ``app.core.plans`` refuses every choice and correction while a card is
@@ -26,8 +29,9 @@ transaction; the customer's own purchase on their phone isn't (decision
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import ColumnElement
 
 from app.core.activity_log import Action, Target, record
 from app.core.clock import to_local, utc_now
@@ -39,6 +43,8 @@ from app.core.models import (
     Customer,
     Plan,
     PunchCard,
+    PunchCardPartner,
+    PunchCardPartnerRemoval,
     StaffUser,
 )
 from app.core.months import Month
@@ -103,20 +109,36 @@ def card_balance(db: Session, card: PunchCard) -> CardBalance:
 def active_card(
     db: Session, customer: Customer, today: date | None = None
 ) -> CardBalance | None:
-    """The customer's card that counts on ``today`` (Israel-local; now by
-    default), or ``None``. At most one can: no card is bought while another
-    is active."""
+    """The card that counts for the customer on ``today`` (Israel-local;
+    now by default): one they bought, or one they're the current partner
+    on. ``None`` if there's none. At most one can: no card is bought or
+    shared while another counts for them."""
     day = _today() if today is None else today
-    newest = db.scalar(
+    candidates = db.scalars(
         select(PunchCard)
-        .where(PunchCard.customer_id == customer.id, PunchCard.expires_on > day)
+        .where(
+            PunchCard.expires_on > day,
+            or_(
+                PunchCard.customer_id == customer.id,
+                exists().where(
+                    is_current_link(),
+                    PunchCardPartner.punch_card_id == PunchCard.id,
+                    PunchCardPartner.customer_id == customer.id,
+                ),
+            ),
+        )
         .order_by(PunchCard.id.desc())
-        .limit(1)
     )
-    if newest is None:
-        return None
-    balance = card_balance(db, newest)
-    return balance if balance.is_active_on(day) else None
+    for card in candidates:
+        balance = card_balance(db, card)
+        if balance.is_active_on(day):
+            return balance
+    return None
+
+
+def is_current_link() -> ColumnElement[bool]:
+    """True for a partner link that wasn't removed."""
+    return ~exists().where(PunchCardPartnerRemoval.partner_id == PunchCardPartner.id)
 
 
 def card_history(db: Session, customer: Customer) -> list[CardBalance]:

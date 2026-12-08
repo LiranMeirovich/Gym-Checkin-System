@@ -12,9 +12,11 @@ Every check-in runs the same checks in order:
    "already checked in". Nothing new is recorded, so it doesn't count as
    another single entry. A first visit just after midnight on the 1st is
    never a repeat of the evening before: it belongs to the new month.
-3. **A plan covering this month, or else an active punch card.** A card
-   that counts today pays for the visit with one entry, in any month,
-   with no plan page. With neither, the phone shows the plan page
+3. **An active punch card, or else a plan covering this month.** A card
+   that counts today, the customer's own or one they're the partner on,
+   pays for the visit with one entry, in any month, with no plan page.
+   It comes first: a partner linked while their month had single entry
+   uses the card from then on (decision 0057). With neither, the phone shows the plan page
    (``PlanRequiredError``, with the plans and the punch card); the option
    the customer taps comes back with the next call, which chooses the plan
    (or buys the card and uses its first entry) and checks in, in the same
@@ -259,19 +261,19 @@ def _what_pays(
     *,
     by: StaffUser | None,
 ) -> tuple[PlanChoice | None, PunchCard | None]:
-    """Step 3: the plan covering the visit's month, else the punch card
-    that counts today, else ``plan`` chosen (or the card bought) by the
+    """Step 3: the punch card that counts today, else the plan covering
+    the visit's month, else ``plan`` chosen (or the card bought) by the
     customer when ``by`` is ``None``, or by staff member ``by``. Exactly
     one of the two comes back.
 
     Raises ``PlanRequiredError`` when nothing covers the customer and no
     ``plan`` was sent, or what choosing or buying raises."""
-    covering = covering_choice(db, customer, visit.month)
-    if covering is not None:
-        return covering, None
     current = active_card(db, customer, visit.today)
     if current is not None:
         return None, current.card
+    covering = covering_choice(db, customer, visit.month)
+    if covering is not None:
+        return covering, None
     if plan is None:
         raise PlanRequiredError(visit.month, check_in_options(db, visit.month))
     if plan is Plan.PUNCH_CARD:
@@ -302,11 +304,13 @@ def _repeat(
     """A repeat of ``recent``, with the plan covering ``month`` now, or the
     card ``recent`` used, with its balance now."""
     card = recent.punch_card
+    if card is not None:
+        # A card paid; a partner's month may still have its single entry.
+        return CheckInResult(
+            Outcome.ALREADY_CHECKED_IN, recent, None, card_balance(db, card)
+        )
     return CheckInResult(
-        Outcome.ALREADY_CHECKED_IN,
-        recent,
-        covering_choice(db, customer, month),
-        None if card is None else card_balance(db, card),
+        Outcome.ALREADY_CHECKED_IN, recent, covering_choice(db, customer, month)
     )
 
 
