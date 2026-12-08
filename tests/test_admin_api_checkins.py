@@ -111,7 +111,6 @@ def prices(db: Session) -> None:
     """Every price, set from before this month."""
     for plan, amount in {
         Plan.MONTHLY: 25000,
-        Plan.TRI_MONTHLY: 65000,
         Plan.SINGLE_ENTRY: 4000,
     }.items():
         db.add(
@@ -260,15 +259,15 @@ def test_the_manager_is_asked_for_a_plan_with_the_options(
 def test_the_manager_checks_in_with_a_plan(
     as_manager: Staff, db: Session, customer: Customer, valid_form: None, prices: None
 ) -> None:
-    response = as_manager.check_in(customer.id, {"plan": "tri_monthly"})
+    response = as_manager.check_in(customer.id, {"plan": "monthly"})
 
     assert response.status_code == 200
     assert response.json()["plan"] == {
-        "plan": "tri_monthly",
+        "plan": "monthly",
         "start_month": "2026-11",
-        "end_month": "2027-01",
+        "end_month": "2026-11",
     }
-    assert [choice.plan for choice in choices(db)] == [Plan.TRI_MONTHLY]
+    assert [choice.plan for choice in choices(db)] == [Plan.MONTHLY]
 
 
 def test_no_health_form_is_409_with_its_status(
@@ -362,8 +361,8 @@ def test_the_manager_sells_a_punch_card_with_the_check_in(
     assert refused.json()["options"][-1] == {
         "plan": "punch_card",
         "amount_agorot": 50000,
-        "entries": 20,
-        "valid_until": "2026-12-31",
+        "entries": 15,
+        "valid_until": "2027-01-31",
     }
 
     response = as_manager.check_in(customer.id, {"plan": "punch_card"})
@@ -372,9 +371,9 @@ def test_the_manager_sells_a_punch_card_with_the_check_in(
     body = response.json()
     assert body["plan"] is None
     assert body["punch_card"] == {
-        "entries_left": 19,
-        "expires_on": "2027-01-01",
-        "valid_until": "2026-12-31",
+        "entries_left": 14,
+        "expires_on": "2027-02-01",
+        "valid_until": "2027-01-31",
     }
     [row] = recorded(db)
     assert row.punch_card_id is not None
@@ -394,7 +393,7 @@ def test_an_instructor_uses_the_active_card(
             customer_id=customer.id,
             price_agorot=50000,
             bought_month=Month(2026, 11),
-            expires_on=date(2027, 1, 1),
+            expires_on=date(2027, 2, 1),
             bought_by=ChosenBy.CUSTOMER,
         )
     )
@@ -405,9 +404,9 @@ def test_an_instructor_uses_the_active_card(
     assert response.status_code == 200
     assert response.json()["plan"] is None
     assert response.json()["punch_card"] == {
-        "entries_left": 19,
-        "expires_on": "2027-01-01",
-        "valid_until": "2026-12-31",
+        "entries_left": 14,
+        "expires_on": "2027-02-01",
+        "valid_until": "2027-01-31",
     }
     # Not single entry: the card paid.
     assert choices(db) == []

@@ -133,7 +133,6 @@ def prices(db: Session) -> None:
     """Every price, the punch card's included, set from before this month."""
     amounts = {
         Plan.MONTHLY: 25000,
-        Plan.TRI_MONTHLY: 65000,
         Plan.SINGLE_ENTRY: 4000,
         Plan.PUNCH_CARD: CARD_PRICE,
     }
@@ -201,12 +200,12 @@ def later(clock: Clock) -> None:
 @pytest.mark.parametrize(
     ("bought", "expires"),
     [
-        (Month(2027, 1), date(2027, 3, 1)),
-        (Month(2026, 11), date(2027, 1, 1)),
-        (Month(2026, 12), date(2027, 2, 1)),
+        (Month(2027, 1), date(2027, 4, 1)),
+        (Month(2026, 11), date(2027, 2, 1)),
+        (Month(2026, 12), date(2027, 3, 1)),
     ],
 )
-def test_a_card_expires_on_the_first_of_the_month_after_next(
+def test_a_card_expires_on_the_first_of_the_third_month_after(  # decision 0059
     bought: Month, expires: date
 ) -> None:
     assert expiry_for(bought) == expires
@@ -224,7 +223,7 @@ def test_buying_on_the_phone_copies_the_price_and_uses_the_first_entry(
     assert card.customer_id == customer.id
     assert card.price_agorot == CARD_PRICE
     assert card.bought_month == THIS_MONTH
-    assert card.expires_on == date(2027, 1, 1)
+    assert card.expires_on == date(2027, 2, 1)
     assert card.bought_by is ChosenBy.CUSTOMER
     assert card.staff_user_id is None
     assert result.outcome is Outcome.CHECKED_IN
@@ -285,15 +284,16 @@ def test_an_active_card_pays_with_an_entry_and_no_plan_page(
     assert [row.punch_card_id for row in recorded(db)] == [card.id, card.id]
 
 
-def test_the_card_covers_the_next_month_too(
+def test_the_card_covers_the_next_two_months_too(
     db: Session, clock: Clock, phone: DeviceSession, prices: None
 ) -> None:
     card = buy_on_phone(db, phone)
-    clock.now = israel(2026, 12, 20, 10)
+    for day in (israel(2026, 12, 20, 10), israel(2027, 1, 20, 10)):
+        clock.now = day
 
-    result = check_in_by_phone(db, phone)
+        result = check_in_by_phone(db, phone)
 
-    assert result.card is not None and result.card.card == card
+        assert result.card is not None and result.card.card == card
     assert choices(db) == []
 
 
@@ -348,16 +348,16 @@ def test_the_card_expires_at_midnight_israel_time(
     db: Session, clock: Clock, phone: DeviceSession, prices: None
 ) -> None:
     card = buy_on_phone(db, phone)
-    # 23:30 on 31 December in Israel, 21:30 UTC: still valid.
-    clock.now = israel(2026, 12, 31, 23, 30)
+    # 23:30 on 31 January in Israel, 21:30 UTC: still valid.
+    clock.now = israel(2027, 1, 31, 23, 30)
     result = check_in_by_phone(db, phone)
     assert result.card is not None and result.card.card == card
 
-    # 00:30 on 1 January in Israel, still 31 December in UTC: expired.
-    clock.now = israel(2027, 1, 1, 0, 30)
+    # 00:30 on 1 February in Israel, still 31 January in UTC: expired.
+    clock.now = israel(2027, 2, 1, 0, 30)
     with pytest.raises(PlanRequiredError):
         check_in_by_phone(db, phone)
-    assert active_card(db, phone.customer, date(2027, 1, 1)) is None
+    assert active_card(db, phone.customer, date(2027, 2, 1)) is None
 
 
 # At the desk
@@ -421,7 +421,7 @@ def test_the_manager_sells_a_card_at_the_desk_and_it_is_logged(
         "customer_id": customer.id,
         "price_agorot": CARD_PRICE,
         "bought_month": "2026-11",
-        "expires_on": "2027-01-01",
+        "expires_on": "2027-02-01",
     }
     assert checked_in.action == Action.CHECKIN_MANUAL
 
@@ -440,7 +440,7 @@ def test_no_second_card_while_one_is_active(
     assert len(cards(db)) == 1
 
 
-@pytest.mark.parametrize("plan", [Plan.MONTHLY, Plan.TRI_MONTHLY, Plan.SINGLE_ENTRY])
+@pytest.mark.parametrize("plan", [Plan.MONTHLY, Plan.SINGLE_ENTRY])
 def test_no_plan_is_chosen_while_a_card_is_active(
     db: Session,
     customer: Customer,
@@ -533,8 +533,8 @@ def test_the_history_lists_every_card_newest_first_with_its_entries(
     first = buy_on_phone(db, phone)
     later(clock)
     check_in_by_phone(db, phone)
-    # It expires; the manager sells the next one in January.
-    clock.now = israel(2027, 1, 10, 10)
+    # It expires; the manager sells the next one in February.
+    clock.now = israel(2027, 2, 10, 10)
     check_in_manually(db, customer, by=manager, plan=Plan.PUNCH_CARD)
     second = cards(db)[-1]
 
@@ -542,5 +542,5 @@ def test_the_history_lists_every_card_newest_first_with_its_entries(
 
     assert [(b.card, b.entries_used) for b in history] == [(second, 1), (first, 2)]
     assert history[0].card.staff == manager
-    current = active_card(db, customer, date(2027, 1, 10))
+    current = active_card(db, customer, date(2027, 2, 10))
     assert current is not None and current.card == second

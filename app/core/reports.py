@@ -5,15 +5,15 @@ One row per customer with something to pay or covered that month. Each
 thing they had in the month is a **charge**:
 
 - **Monthly**: its price; it ends on the month's last day.
-- **Tri-monthly**: its full price in its first month, 0 in the other two;
-  it ends on the third month's last day.
 - **Single entry**: the month's check-ins not charged to a punch card,
   times its price; no end date. A 10-minute repeat is never stored, so it
   never counts.
 - **Punch card bought this month**: its price; it ends on its last valid
   day (the day before ``expires_on``, as the screens show it).
-- **Punch card bought last month** that still had entries left on this
-  month's 1st: 0, with the same end date.
+- **Punch card bought in either of the two months before** that still had
+  entries left on this month's 1st: 0, with the same end date (decision
+  0059: a card counts through the end of the second month after it's
+  bought).
 
 Plan choices are read with ``app.core.plans.is_active()``: a choice counts
 while nothing replaces it, and a "no plan" row covers nothing (decision
@@ -113,9 +113,6 @@ def _plan_charges(
             raise ValueError(f"plan choice {choice.id} has no plan or price")
         if plan is Plan.MONTHLY:
             payment, ends_on = price, _last_day(month)
-        elif plan is Plan.TRI_MONTHLY:
-            payment = price if choice.start_month == month else 0
-            ends_on = _last_day(choice.end_month)
         else:
             payment, ends_on = visits.get(choice.customer_id, 0) * price, None
         charge = _Charge(plan, payment, ends_on, choice.chosen_at, choice.id)
@@ -143,8 +140,9 @@ def _single_entry_visits(
 def _card_charges(
     db: Session, month: Month, starts: datetime
 ) -> list[tuple[int, _Charge]]:
-    """Cards bought in ``month`` at their price, and cards bought the month
-    before that still had entries on ``month``'s 1st, at 0."""
+    """Cards bought in ``month`` at their price, and cards bought in either
+    of the two months before that still had entries on ``month``'s 1st, at
+    0."""
     used_before = (
         select(func.count())
         .select_from(CheckIn)
@@ -153,7 +151,7 @@ def _card_charges(
     )
     rows = db.execute(
         select(PunchCard, used_before).where(
-            PunchCard.bought_month.in_([month, month.plus(-1)])
+            PunchCard.bought_month.in_([month, month.plus(-1), month.plus(-2)])
         )
     ).all()
     result = []

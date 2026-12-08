@@ -2,8 +2,8 @@
 choosing one, and correcting or clearing it (design doc: "Plans, prices and
 billing"; decisions 0017, 0022, 0025).
 
-A choice covers its month, or three months for tri-monthly. It's active
-while no later row replaces it (``replaces_id``), and a customer-month has
+A choice covers the month it's made for (tri-monthly plans were removed,
+decision 0058). It's active while no later row replaces it (``replaces_id``), and a customer-month has
 at most one active choice: this module refuses a second one, and a database
 trigger backs that up. The price is copied onto the choice when it's made,
 so later price changes never reach it.
@@ -52,9 +52,9 @@ from app.core.months import Month
 from app.core.prices import PriceNotSetError, price_for
 from app.core.punch_cards import PunchCardActiveError, active_card
 
-# How many months each plan covers, counting the one it's chosen in. These
-# are the plans a month can be chosen for: a punch card isn't one.
-MONTHS_COVERED = {Plan.MONTHLY: 1, Plan.TRI_MONTHLY: 3, Plan.SINGLE_ENTRY: 1}
+# The plans a month can be chosen for, each covering that month only: a
+# punch card isn't one.
+CHOOSABLE_PLANS = (Plan.MONTHLY, Plan.SINGLE_ENTRY)
 
 
 class MonthNotChoosableError(ValueError):
@@ -122,15 +122,10 @@ class PlanOverview:
     replaced_by: dict[int, int]
 
 
-def end_month(plan: Plan, start: Month) -> Month:
-    """The last month a choice of ``plan`` made in ``start`` covers."""
-    return start.plus(MONTHS_COVERED[plan] - 1)
-
-
 def plan_options(db: Session, month: Month) -> list[PlanOption]:
     """Each plan that can be chosen for a month, with what it costs in
     ``month``: what the customer page offers."""
-    return [PlanOption(plan, price_for(db, plan, month)) for plan in MONTHS_COVERED]
+    return [PlanOption(plan, price_for(db, plan, month)) for plan in CHOOSABLE_PLANS]
 
 
 def check_in_options(db: Session, month: Month) -> list[PlanOption]:
@@ -255,8 +250,7 @@ def _new_choice(
     if not customer.active:
         raise CustomerInactiveError("reactivate the customer first")
     _refuse_a_card(db, customer, plan)
-    last = end_month(plan, month)
-    covered = _first_active(db, customer, month, last)
+    covered = _first_active(db, customer, month, month)
     if covered is not None:
         raise MonthCoveredError(covered)
     price = price_for(db, plan, month)
@@ -266,7 +260,7 @@ def _new_choice(
         customer_id=customer.id,
         plan=plan,
         start_month=month,
-        end_month=last,
+        end_month=month,
         unit_price_agorot=price.amount_agorot,
         chosen_by=ChosenBy.STAFF if by is not None else ChosenBy.CUSTOMER,
         staff_user_id=None if by is None else by.id,
@@ -323,8 +317,7 @@ def correct_plan(
         )
     else:
         action = Action.PLAN_CORRECT
-        last = end_month(plan, month)
-        covered = _first_active(db, customer, month, last, besides=choice)
+        covered = _first_active(db, customer, month, month, besides=choice)
         if covered is not None:
             raise MonthCoveredError(covered)
         price = price_for(db, plan, month)
@@ -336,7 +329,7 @@ def correct_plan(
             customer_id=customer.id,
             plan=plan,
             start_month=month,
-            end_month=last,
+            end_month=month,
             unit_price_agorot=price.amount_agorot,
             chosen_by=ChosenBy.STAFF,
             staff_user_id=by.id,
@@ -359,7 +352,7 @@ def correct_plan(
 def _refuse_a_card(db: Session, customer: Customer, plan: Plan | None) -> None:
     """A punch card is never a choice, and nothing is chosen or corrected
     while the customer has an active card (decision 0042)."""
-    if plan is not None and plan not in MONTHS_COVERED:
+    if plan is not None and plan not in CHOOSABLE_PLANS:
         raise NotAChoiceError(f"{plan.value} isn't chosen for a month")
     card = active_card(db, customer)
     if card is not None:

@@ -150,7 +150,7 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
   );
 }
 
-/** "שלושה חודשים, ₪650, עד 01/2027". */
+/** "חודשי, ₪250". */
 export function describe(choice: PlanChoice): string {
   if (choice.plan === null || choice.unit_price_agorot === null) {
     return "ללא מסלול";
@@ -159,8 +159,6 @@ export function describe(choice: PlanChoice): string {
   switch (choice.plan) {
     case "single_entry":
       return `${PLAN_NAMES.single_entry}, ${price} לכל כניסה`;
-    case "tri_monthly":
-      return `${PLAN_NAMES.tri_monthly}, ${price}, עד ${formatMonth(choice.end_month)}`;
     case "monthly":
       return `${PLAN_NAMES.monthly}, ${price}`;
   }

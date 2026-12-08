@@ -51,7 +51,7 @@ def insert_card(db: Session, **values: object) -> int:
         "customer_id": 1,
         "price_agorot": 50000,
         "bought_month": "2026-11",
-        "expires_on": "2027-01-01",
+        "expires_on": "2027-02-01",
         "bought_at": "2026-11-05 09:00:00.000000",
         "bought_by": "customer",
         "staff_user_id": None,
@@ -86,7 +86,7 @@ def test_a_row_reads_back_with_its_types_and_timestamp(db: Session) -> None:
             customer_id=1,
             price_agorot=50000,
             bought_month=Month(2026, 11),
-            expires_on=date(2027, 1, 1),
+            expires_on=date(2027, 2, 1),
             bought_by=ChosenBy.STAFF,
             staff_user_id=1,
         )
@@ -96,7 +96,7 @@ def test_a_row_reads_back_with_its_types_and_timestamp(db: Session) -> None:
 
     row = db.query(PunchCard).one()
     assert row.bought_month == Month(2026, 11)
-    assert row.expires_on == date(2027, 1, 1)
+    assert row.expires_on == date(2027, 2, 1)
     assert row.bought_by is ChosenBy.STAFF
     assert row.staff is not None and row.staff.id == 1
     assert row.bought_at.tzinfo is not None
@@ -108,8 +108,8 @@ def test_a_row_reads_back_with_its_types_and_timestamp(db: Session) -> None:
         {},
         {"bought_by": "staff", "staff_user_id": 1},
         {"price_agorot": 0},
-        # December's card runs to the end of January.
-        {"bought_month": "2026-12", "expires_on": "2027-02-01"},
+        # December's card runs to the end of February (decision 0059).
+        {"bought_month": "2026-12", "expires_on": "2027-03-01"},
     ],
 )
 def test_the_database_accepts_good_rows(db: Session, good: dict[str, object]) -> None:
@@ -120,10 +120,12 @@ def test_the_database_accepts_good_rows(db: Session, good: dict[str, object]) ->
 @pytest.mark.parametrize(
     "bad",
     [
-        # Expiry is the 1st of the month after next, nothing else.
-        {"expires_on": "2026-12-31"},
-        {"expires_on": "2027-01-02"},
+        # Expiry is the 1st of the third month after, nothing else.
+        {"expires_on": "2027-01-31"},
+        {"expires_on": "2027-02-02"},
         {"expires_on": "2026-12-01"},
+        # The old terms (decisions 0042, 0043): the month after next.
+        {"expires_on": "2027-01-01"},
         {"expires_on": None},
         {"bought_month": "2026-13"},
         {"bought_month": "2026-11-01"},
@@ -164,7 +166,8 @@ def test_a_card_has_at_most_its_entries(db: Session) -> None:
         insert_checkin(db, card_id)
     db.commit()
 
-    with pytest.raises(IntegrityError, match="20 entries"):
+    assert CARD_ENTRIES == 15  # decision 0059
+    with pytest.raises(IntegrityError, match="15 entries"):
         insert_checkin(db, card_id)
     db.rollback()
     # Check-ins not charged to the card are unaffected.

@@ -72,10 +72,6 @@ def insert(db: Session, **values: object) -> int:
     return result.scalar_one()
 
 
-def tri_monthly(start: str, end: str, **values: object) -> dict[str, object]:
-    return {"plan": "tri_monthly", "start_month": start, "end_month": end, **values}
-
-
 def no_plan(replaces_id: int, **values: object) -> dict[str, object]:
     """A row clearing choice ``replaces_id`` (a November one by default)."""
     return {
@@ -90,10 +86,10 @@ def test_a_row_reads_back_with_its_types_and_timestamp(db: Session) -> None:
     db.add(
         PlanChoice(
             customer_id=1,
-            plan=Plan.TRI_MONTHLY,
+            plan=Plan.SINGLE_ENTRY,
             start_month=Month(2026, 11),
-            end_month=Month(2027, 1),
-            unit_price_agorot=60000,
+            end_month=Month(2026, 11),
+            unit_price_agorot=4000,
             chosen_by=ChosenBy.CUSTOMER,
         )
     )
@@ -101,9 +97,9 @@ def test_a_row_reads_back_with_its_types_and_timestamp(db: Session) -> None:
     db.expire_all()
 
     row = db.query(PlanChoice).one()
-    assert row.plan is Plan.TRI_MONTHLY
+    assert row.plan is Plan.SINGLE_ENTRY
     assert row.start_month == Month(2026, 11)
-    assert row.end_month == Month(2027, 1)
+    assert row.end_month == Month(2026, 11)
     assert row.chosen_by is ChosenBy.CUSTOMER
     assert row.staff_user_id is None
     assert row.replaces_id is None
@@ -114,8 +110,7 @@ def test_a_row_reads_back_with_its_types_and_timestamp(db: Session) -> None:
     "good",
     [
         {"plan": "single_entry"},
-        tri_monthly("2026-11", "2027-01"),
-        tri_monthly("2026-12", "2027-02"),
+        {"start_month": "2027-01", "end_month": "2027-01"},
         {"chosen_by": "customer", "staff_user_id": None},
         {"unit_price_agorot": 0},
     ],
@@ -137,12 +132,12 @@ def test_the_database_accepts_good_rows(db: Session, good: dict[str, object]) ->
         {"start_month": "2026-11-01", "end_month": "2026-11-01"},
         {"start_month": "0999-01", "end_month": "0999-01"},
         {"start_month": "", "end_month": ""},
-        # One month for monthly and single entry, three for tri-monthly.
+        # Every plan covers one month.
         {"end_month": "2026-12"},
         {"plan": "single_entry", "end_month": "2027-01"},
-        tri_monthly("2026-11", "2026-11"),
-        tri_monthly("2026-11", "2026-12"),
-        tri_monthly("2026-11", "2027-02"),
+        # Tri-monthly plans were removed (decision 0058).
+        {"plan": "tri_monthly"},
+        {"plan": "tri_monthly", "end_month": "2027-01"},
         # Who chose and the staff member named must agree.
         {"chosen_by": "staff", "staff_user_id": None},
         {"chosen_by": "customer", "staff_user_id": 1},
@@ -204,9 +199,7 @@ def test_rows_cannot_be_updated_or_deleted(db: Session) -> None:
     [
         {},
         {"plan": "single_entry"},
-        # A tri-monthly period starting before, or ending after, the month.
-        tri_monthly("2026-09", "2026-11"),
-        tri_monthly("2026-11", "2027-01"),
+        {"chosen_by": "customer", "staff_user_id": None},
     ],
 )
 def test_a_customer_month_has_one_active_choice(
@@ -217,14 +210,8 @@ def test_a_customer_month_has_one_active_choice(
         insert(db, **second)
 
 
-def test_a_tri_monthly_period_blocks_its_later_months(db: Session) -> None:
-    insert(db, **tri_monthly("2026-11", "2027-01"))
-    with pytest.raises(IntegrityError, match="one active choice"):
-        insert(db, start_month="2027-01", end_month="2027-01")
-
-
-def test_months_outside_a_period_and_other_customers_are_free(db: Session) -> None:
-    insert(db, **tri_monthly("2026-11", "2027-01"))
+def test_other_months_and_other_customers_are_free(db: Session) -> None:
+    insert(db)
     insert(db, start_month="2026-10", end_month="2026-10")
     insert(db, start_month="2027-02", end_month="2027-02")
     insert(db, customer_id=2)
@@ -239,14 +226,6 @@ def test_a_correction_replaces_the_active_choice(db: Session) -> None:
         insert(db, plan="single_entry")
     # And a correction of the correction is fine.
     insert(db, plan="single_entry", replaces_id=monthly)
-
-
-def test_a_correction_still_cannot_overlap_another_choice(db: Session) -> None:
-    november = insert(db)
-    insert(db, start_month="2026-12", end_month="2026-12")
-    # Replacing November with a tri-monthly period would run into December.
-    with pytest.raises(IntegrityError, match="one active choice"):
-        insert(db, **tri_monthly("2026-11", "2027-01"), replaces_id=november)
 
 
 def test_a_choice_is_replaced_at_most_once(db: Session) -> None:
@@ -268,7 +247,7 @@ def test_a_correction_keeps_the_start_month(db: Session) -> None:
     with pytest.raises(IntegrityError, match="keeps the months"):
         insert(db, start_month="2026-12", end_month="2026-12", replaces_id=november)
     with pytest.raises(IntegrityError, match="keeps the months"):
-        insert(db, **tri_monthly("2026-10", "2026-12"), replaces_id=november)
+        insert(db, start_month="2026-10", end_month="2026-10", replaces_id=november)
 
 
 # ── "No plan" rows ──────────────────────────────────────────────────────
@@ -281,11 +260,6 @@ def test_a_no_plan_row_clears_a_choice(db: Session) -> None:
     assert row is not None
     assert row.plan is None
     assert row.unit_price_agorot is None
-
-
-def test_a_no_plan_row_clears_a_whole_tri_monthly_period(db: Session) -> None:
-    period = insert(db, **tri_monthly("2026-11", "2027-01"))
-    insert(db, **no_plan(period, end_month="2027-01"))
 
 
 @pytest.mark.parametrize(
@@ -308,21 +282,16 @@ def test_the_database_refuses_partial_or_unattached_no_plan_rows(
 
 
 def test_a_no_plan_row_takes_the_months_it_clears(db: Session) -> None:
-    period = insert(db, **tri_monthly("2026-11", "2027-01"))
-    # It ends where the period ended, not at its first month.
-    with pytest.raises(IntegrityError, match="keeps the months"):
-        insert(db, **no_plan(period))
     november = insert(db, customer_id=2)
     with pytest.raises(IntegrityError, match="keeps the months"):
         insert(db, **no_plan(november, customer_id=2, end_month="2026-12"))
 
 
 def test_a_cleared_month_can_be_chosen_again(db: Session) -> None:
-    period = insert(db, **tri_monthly("2026-11", "2027-01"))
-    insert(db, **no_plan(period, end_month="2027-01"))
-    # Neither the cleared period nor the "no plan" row covers November.
+    choice = insert(db)
+    insert(db, **no_plan(choice))
+    # Neither the cleared choice nor the "no plan" row covers November.
     insert(db)
-    insert(db, start_month="2027-01", end_month="2027-01")
 
 
 def test_a_cleared_choice_cannot_be_cleared_twice(db: Session) -> None:

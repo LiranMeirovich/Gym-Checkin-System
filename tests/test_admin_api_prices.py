@@ -134,14 +134,13 @@ def test_an_empty_table(as_manager: Staff) -> None:
     assert answer.headers["Cache-Control"] == "no-store"
     body = answer.json()
     assert body["current_month"] == "2026-10"
-    # The punch card is a fourth row, "not set" like the rest.
+    # The punch card is a third row, "not set" like the rest.
     assert [row["plan"] for row in body["current"]] == [
         "monthly",
-        "tri_monthly",
         "single_entry",
         "punch_card",
     ]
-    assert body["punch_card_entries"] == 20
+    assert body["punch_card_entries"] == 15
     assert body["current"][0] == {
         "plan": "monthly",
         "amount_agorot": None,
@@ -215,14 +214,14 @@ def test_a_broken_save_names_every_part_and_saves_nothing(
             "valid_from_month": "2026-09",
             "prices": [
                 MONTHLY,
-                {**MONTHLY, "plan": "tri_monthly", "amount_agorot": 0},
+                {**MONTHLY, "plan": "single_entry", "amount_agorot": 0},
             ],
         }
     )
 
     assert answer.status_code == 400
     assert answer.json() == {
-        "errors": {"valid_from_month": "invalid", "tri_monthly": "invalid"}
+        "errors": {"valid_from_month": "invalid", "single_entry": "invalid"}
     }
     assert rows_in_db(db) == 0
 

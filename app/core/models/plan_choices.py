@@ -1,8 +1,8 @@
 """The ``plan_choices`` table: one row per plan chosen for a customer (design
 doc: "Plans, prices and billing", "Data model").
 
-A choice covers ``start_month`` to ``end_month``: one month, or three for
-tri-monthly. Its price is copied in when it's made, so later
+A choice covers one month: ``end_month`` is always ``start_month`` since
+tri-monthly plans were removed (decision 0058). Its price is copied in when it's made, so later
 price changes never reach it and past reports regenerate identically.
 
 Rows are only ever added, never changed or deleted (triggers in the
@@ -56,14 +56,10 @@ class PlanChoice(Base):
     __table_args__ = (
         CheckConstraint(_is_a_month("start_month"), name="start_month_is_a_month"),
         CheckConstraint(_is_a_month("end_month"), name="end_month_is_a_month"),
-        # Tri-monthly covers its month and the next two; the others one month.
-        # A "no plan" row takes its months from the choice it clears (a
-        # trigger checks that).
+        # Every plan covers one month. A "no plan" row takes its months from
+        # the choice it clears (a trigger checks that).
         CheckConstraint(
-            "plan IS NULL OR end_month IS CASE plan"
-            " WHEN 'tri_monthly'"
-            " THEN substr(date(start_month || '-01', '+2 months'), 1, 7)"
-            " ELSE start_month END",
+            "plan IS NULL OR end_month IS start_month",
             name="months_match_plan",
         ),
         CheckConstraint(
@@ -86,10 +82,9 @@ class PlanChoice(Base):
         # The plans a month can be chosen for: never a punch card, which
         # has its own table (decision 0042). Written out rather than made by
         # the Enum, which would allow every ``Plan``; the same name and
-        # values as before punch cards existed.
-        CheckConstraint(
-            "\"plan\" IN ('monthly', 'tri_monthly', 'single_entry')", name="plan"
-        ),
+        # values as before punch cards existed, less tri-monthly (decision
+        # 0058).
+        CheckConstraint("\"plan\" IN ('monthly', 'single_entry')", name="plan"),
         Index(None, "customer_id", "start_month"),
     )
 
@@ -108,7 +103,7 @@ class PlanChoice(Base):
     )
     start_month: Mapped[Month]
     end_month: Mapped[Month]
-    # The whole price for monthly and tri-monthly; per visit for single entry.
+    # The whole price for monthly; per visit for single entry.
     unit_price_agorot: Mapped[int | None] = mapped_column(Integer)
     chosen_at: Mapped[datetime] = mapped_column(default=utc_now)
     chosen_by: Mapped[ChosenBy] = mapped_column(

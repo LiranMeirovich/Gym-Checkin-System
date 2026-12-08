@@ -78,7 +78,6 @@ FEMALE, MALE = Gender.FEMALE, Gender.MALE
 # The design doc's sample prices, in agorot, and a punch card's.
 PRICES = {
     Plan.MONTHLY: 25000,
-    Plan.TRI_MONTHLY: 65000,
     Plan.SINGLE_ENTRY: 4000,
     Plan.PUNCH_CARD: 50000,
 }
@@ -157,7 +156,6 @@ def _last_month(
     month: Month,
     *,
     monthly: list[Customer],
-    tri_monthly: Customer,
     single_entry: Customer,
     card_holder: Customer,
     owner: StaffUser,
@@ -165,8 +163,7 @@ def _last_month(
 ) -> None:
     """Last month, written directly (see the module docstring): the prices
     from then on, the plans and a punch card, and check-ins on them. Its
-    report: two monthly, a tri-monthly's first month, three single
-    entries and the card."""
+    report: three monthly, three single entries and the card."""
     last = month.plus(-1)
 
     def visit(customer: Customer, day: int, card: PunchCard | None = None) -> None:
@@ -189,17 +186,16 @@ def _last_month(
                 created_at=_evening(last, 1),
             )
         )
-    for customer, plan, end in [
-        *[(c, Plan.MONTHLY, last) for c in monthly],
-        (tri_monthly, Plan.TRI_MONTHLY, last.plus(2)),
-        (single_entry, Plan.SINGLE_ENTRY, last),
+    for customer, plan in [
+        *[(c, Plan.MONTHLY) for c in monthly],
+        (single_entry, Plan.SINGLE_ENTRY),
     ]:
         db.add(
             PlanChoice(
                 customer_id=customer.id,
                 plan=plan,
                 start_month=last,
-                end_month=end,
+                end_month=last,
                 unit_price_agorot=PRICES[plan],
                 chosen_at=_evening(last, 2),
                 chosen_by=ChosenBy.STAFF,
@@ -217,7 +213,7 @@ def _last_month(
     db.add(card)
     db.flush()
 
-    for customer in [*monthly, tri_monthly]:
+    for customer in monthly:
         visit(customer, 6)
     for day in (5, 12, 19):
         visit(single_entry, day)
@@ -245,28 +241,22 @@ def fill(db: Session) -> None:
     adi = add("עדי", "פרידמן", "050-555-0103", date(1996, 1, 22))
     maya = add("מאיה", "פרץ", "050-555-0104", date(2001, 6, 30))
     uri = add("אורי", "מזרחי", "050-555-0106", date(1993, 11, 8))
-    # Last month: monthly for Dana and Adi, a tri-monthly for Yossi that
-    # still covers this month, single entries for Maya, a card for Uri.
+    # Last month: monthly for Dana, Yossi and Adi, single entries for Maya,
+    # a card for Uri.
     _last_month(
         db,
         month,
-        monthly=[dana, adi],
-        tri_monthly=yossi,
+        monthly=[dana, yossi, adi],
         single_entry=maya,
         card_holder=uri,
         owner=owner,
         instructor=instructor,
     )
 
-    # Valid form, a plan, in today (Yossi's tri-monthly from last month).
-    for customer, gender, plan in [
-        (dana, FEMALE, Plan.MONTHLY),
-        (yossi, MALE, None),
-        (adi, FEMALE, Plan.MONTHLY),
-    ]:
+    # Valid form, a monthly plan, in today.
+    for customer, gender in [(dana, FEMALE), (yossi, MALE), (adi, FEMALE)]:
         _sign_form(db, customer, gender)
-        if plan is not None:
-            choose_plan(db, customer, plan, month, by=owner)
+        choose_plan(db, customer, Plan.MONTHLY, month, by=owner)
         check_in_manually(db, customer, by=instructor)
 
     # Valid form, checked in by an instructor with no plan: single entry.

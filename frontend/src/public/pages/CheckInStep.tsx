@@ -19,7 +19,7 @@ import {
   formatShekels,
   type Plan,
 } from "../../shared/plans";
-import { formatTime, lastDayOf } from "../times";
+import { formatTime } from "../times";
 import { StatusBadge } from "../../shared/Status";
 import styles from "./Phone.module.css";
 
@@ -206,8 +206,6 @@ function planLine(plan: Schemas["CoveringPlan"]): string {
   switch (plan.plan) {
     case "monthly":
       return `מסלול חודשי ל־${formatMonth(plan.start_month)}.`;
-    case "tri_monthly":
-      return `מסלול שלושה חודשים, בתוקף עד ${lastDayOf(plan.end_month)}.`;
     case "single_entry":
       return `כניסה בודדת: כל כניסה החודש נספרת בנפרד.`;
   }
@@ -305,8 +303,6 @@ function priceText(offer: PlanOffer, agorot: number, month: string): string {
   switch (offer.plan) {
     case "monthly":
       return `${price} לחודש ${formatMonth(month)}`;
-    case "tri_monthly":
-      return `${price} לשלושה חודשים, מ־${formatMonth(month)}`;
     case "single_entry":
       return `${price} לכל כניסה החודש`;
     case "punch_card":

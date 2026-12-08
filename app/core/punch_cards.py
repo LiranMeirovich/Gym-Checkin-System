@@ -3,13 +3,13 @@ their card history (design doc: "Punch cards"; decision 0042).
 
 A card has ``CARD_ENTRIES`` entries for one price, copied from the price
 table when it's bought. Bought in month X, it counts until the end of month
-X+1: ``expires_on`` is the 1st of month X+2, an Israel-local date, and unused
-entries are lost then. Its balance is never stored: it's ``CARD_ENTRIES``
+X+2: ``expires_on`` is the 1st of month X+3, an Israel-local date, and unused
+entries are lost then (decision 0059). Its balance is never stored: it's ``CARD_ENTRIES``
 minus the check-ins charged to it.
 
 A card is **active** on a day while it hasn't expired and has entries left.
 A customer has at most one: no card is bought while one is active. A card
-never sits alongside a monthly or tri-monthly plan: it's bought only at a
+never sits alongside a monthly plan: it's bought only at a
 check-in whose month no plan covers (``app.core.checkins``), and
 ``app.core.plans`` refuses every choice and correction while a card is
 active.
@@ -77,15 +77,16 @@ class CardBalance:
 
 
 def expiry_for(bought: Month) -> date:
-    """A card bought in ``bought`` expires on the 1st of the month after
-    next: the first day it no longer counts."""
-    expired = bought.plus(2)
+    """A card bought in ``bought`` expires on the 1st of the third month
+    after it: the first day it no longer counts."""
+    expired = bought.plus(3)
     return date(expired.year, expired.month, 1)
 
 
 def valid_until_for(bought: Month) -> date:
-    """The last day a card bought in ``bought`` counts: the end of the next
-    month. What the plan page promises before the card is bought."""
+    """The last day a card bought in ``bought`` counts: the end of the
+    second month after it. What the plan page promises before the card is
+    bought."""
     return expiry_for(bought) - timedelta(days=1)
 
 

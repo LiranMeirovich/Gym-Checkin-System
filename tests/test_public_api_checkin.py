@@ -102,7 +102,7 @@ def valid_form(db: Session, customer: Customer) -> None:
 
 @pytest.fixture
 def prices(db: Session) -> None:
-    amounts = {Plan.MONTHLY: 25000, Plan.TRI_MONTHLY: 65000, Plan.SINGLE_ENTRY: 4000}
+    amounts = {Plan.MONTHLY: 25000, Plan.SINGLE_ENTRY: 4000}
     for plan, amount in amounts.items():
         db.add(Price(plan=plan, amount_agorot=amount, valid_from_month=EARLY_MONTH))
     db.commit()
@@ -282,12 +282,6 @@ def test_no_plan_is_plan_required_with_the_options(
                 "valid_until": None,
             },
             {
-                "plan": "tri_monthly",
-                "price_agorot": None,
-                "entries": None,
-                "valid_until": None,
-            },
-            {
                 "plan": "single_entry",
                 "price_agorot": None,
                 "entries": None,
@@ -296,8 +290,8 @@ def test_no_plan_is_plan_required_with_the_options(
             {
                 "plan": "punch_card",
                 "price_agorot": None,
-                "entries": 20,
-                "valid_until": "2026-12-31",
+                "entries": 15,
+                "valid_until": "2027-01-31",
             },
         ],
     }
@@ -307,16 +301,24 @@ def test_no_plan_is_plan_required_with_the_options(
 def test_choosing_a_plan_checks_in_with_it(
     linked: TestClient, db: Session, valid_form: None, prices: None
 ) -> None:
-    response = check_in(linked, "tri_monthly")
+    response = check_in(linked, "monthly")
 
     assert response.status_code == 200
     answer = response.json()
     assert answer["outcome"] == "checked_in"
-    assert answer["plan"]["plan"] == "tri_monthly"
-    assert answer["plan"]["end_month"] == "2027-01"
+    assert answer["plan"]["plan"] == "monthly"
+    assert answer["plan"]["end_month"] == "2026-11"
     [choice] = db.scalars(select(PlanChoice)).all()
     assert choice.chosen_by is ChosenBy.CUSTOMER
     assert len(visits(db)) == 1
+
+
+def test_tri_monthly_is_no_longer_a_plan(
+    linked: TestClient, db: Session, valid_form: None, prices: None
+) -> None:
+    # Removed (decision 0058): refused as malformed, and no visit recorded.
+    assert check_in(linked, "tri_monthly").status_code == 422
+    assert visits(db) == []
 
 
 def test_a_plan_without_a_price_is_price_not_set(
@@ -346,9 +348,9 @@ def test_buying_a_punch_card_checks_in_with_its_first_entry(
     assert answer["plan"] is None
     # Valid to the end of December: the card no longer counts on 1 January.
     assert answer["punch_card"] == {
-        "entries_left": 19,
-        "expires_on": "2027-01-01",
-        "valid_until": "2026-12-31",
+        "entries_left": 14,
+        "expires_on": "2027-02-01",
+        "valid_until": "2027-01-31",
     }
     [card] = db.scalars(select(PunchCard)).all()
     assert card.customer_id == customer.id
