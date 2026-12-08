@@ -238,23 +238,38 @@ def test_a_card_is_paid_in_the_month_it_was_bought_ending_on_its_last_valid_day(
 
     assert row.plans == (Plan.PUNCH_CARD,)
     assert row.payment_agorot == CARD
-    assert row.ends_on == date(2026, 12, 31)
+    # Valid through the end of the second month after (decision 0059).
+    assert row.ends_on == date(2027, 1, 31)
 
 
-def test_a_card_with_entries_left_shows_zero_the_next_month(
+def test_a_card_with_entries_left_shows_zero_in_each_of_the_next_two_months(
     db: Session, staff: StaffUser
 ) -> None:
     noa = add_customer(db)
     card = buy(db, noa, NOV)
     visit(db, noa, staff, at(NOV, 5), card)
 
-    row = only_row(calculate(db, DEC))
+    for month in (DEC, JAN):
+        row = only_row(calculate(db, month))
+        assert (row.plans, row.payment_agorot, row.ends_on) == (
+            (Plan.PUNCH_CARD,),
+            0,
+            date(2027, 1, 31),
+        )
+    # Expired on 1 February.
+    assert calculate(db, Month(2027, 2)).rows == ()
 
-    assert (row.plans, row.payment_agorot, row.ends_on) == (
-        (Plan.PUNCH_CARD,),
-        0,
-        date(2026, 12, 31),
-    )
+
+def test_a_card_used_up_in_the_next_month_has_no_row_after_it(
+    db: Session, staff: StaffUser
+) -> None:
+    noa = add_customer(db)
+    card = buy(db, noa, NOV)
+    visit(db, noa, staff, at(NOV, 5), card)
+    for minute in range(CARD_ENTRIES - 1):
+        visit(db, noa, staff, at(DEC, 10) + timedelta(minutes=minute), card)
+
+    assert only_row(calculate(db, DEC)).payment_agorot == 0
     assert calculate(db, JAN).rows == ()
 
 
@@ -322,7 +337,7 @@ def test_last_months_card_running_out_then_a_new_card(
 
     assert row.plans == (Plan.PUNCH_CARD, Plan.PUNCH_CARD)
     assert row.payment_agorot == CARD
-    assert row.ends_on == date(2027, 1, 31)
+    assert row.ends_on == date(2027, 2, 28)
 
 
 def test_the_cards_own_price_is_charged(db: Session) -> None:

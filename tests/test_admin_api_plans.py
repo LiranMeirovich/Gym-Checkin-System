@@ -218,8 +218,8 @@ def test_nothing_chosen_yet(as_manager: Staff, customer: Customer) -> None:
             {
                 "plan": "punch_card",
                 "amount_agorot": None,
-                "entries": 20,
-                "valid_until": "2026-12-31",
+                "entries": 15,
+                "valid_until": "2027-01-31",
             }
         ],
         "history": [],
@@ -649,7 +649,7 @@ def add_card(db: Session, customer: Customer, by: StaffUser | None = None) -> in
         customer_id=customer.id,
         price_agorot=50000,
         bought_month=Month(2026, 11),
-        expires_on=date(2027, 1, 1),
+        expires_on=date(2027, 2, 1),
         bought_by=ChosenBy.CUSTOMER if by is None else ChosenBy.STAFF,
         staff_user_id=None if by is None else by.id,
     )
@@ -670,13 +670,13 @@ def test_the_status_shows_the_active_card_and_every_card(
         "id": card_id,
         "price_agorot": 50000,
         "bought_month": "2026-11",
-        "expires_on": "2027-01-01",
-        "valid_until": "2026-12-31",
-        "entries": 20,
+        "expires_on": "2027-02-01",
+        "valid_until": "2027-01-31",
+        "entries": 15,
         "bought_by": "staff",
         "staff_name": "מנהלת",
         "entries_used": 0,
-        "entries_left": 20,
+        "entries_left": 15,
     }
     assert body["punch_cards"] == [row]
     assert body["covering"] is None

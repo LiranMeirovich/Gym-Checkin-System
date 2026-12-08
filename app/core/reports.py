@@ -10,8 +10,10 @@ thing they had in the month is a **charge**:
   never counts.
 - **Punch card bought this month**: its price; it ends on its last valid
   day (the day before ``expires_on``, as the screens show it).
-- **Punch card bought last month** that still had entries left on this
-  month's 1st: 0, with the same end date.
+- **Punch card bought in either of the two months before** that still had
+  entries left on this month's 1st: 0, with the same end date (decision
+  0059: a card counts through the end of the second month after it's
+  bought).
 
 Plan choices are read with ``app.core.plans.is_active()``: a choice counts
 while nothing replaces it, and a "no plan" row covers nothing (decision
@@ -138,8 +140,9 @@ def _single_entry_visits(
 def _card_charges(
     db: Session, month: Month, starts: datetime
 ) -> list[tuple[int, _Charge]]:
-    """Cards bought in ``month`` at their price, and cards bought the month
-    before that still had entries on ``month``'s 1st, at 0."""
+    """Cards bought in ``month`` at their price, and cards bought in either
+    of the two months before that still had entries on ``month``'s 1st, at
+    0."""
     used_before = (
         select(func.count())
         .select_from(CheckIn)
@@ -148,7 +151,7 @@ def _card_charges(
     )
     rows = db.execute(
         select(PunchCard, used_before).where(
-            PunchCard.bought_month.in_([month, month.plus(-1)])
+            PunchCard.bought_month.in_([month, month.plus(-1), month.plus(-2)])
         )
     ).all()
     result = []

@@ -504,25 +504,37 @@ def test_the_punch_card_downgrade_restores_check_ins(alembic_config: Config) -> 
     assert checkins_triggers() == CHECKINS_TRIGGERS_BEFORE
 
 
+# A card on today's terms (decision 0059): bought in November, it expires
+# on 1 February.
+SEED_CARD = (
+    "INSERT INTO punch_cards (customer_id, price_agorot, bought_month,"
+    " expires_on, bought_at, bought_by) VALUES (1, 50000, '2026-11',"
+    " '2027-02-01', '2026-11-05 09:00:00.000000', 'customer')"
+)
+
+
 @pytest.mark.parametrize(
-    "paid_for",
+    ("paid_for", "refusal"),
     [
-        "INSERT INTO punch_cards (customer_id, price_agorot, bought_month,"
-        " expires_on, bought_at, bought_by) VALUES (1, 50000, '2026-11',"
-        " '2027-01-01', '2026-11-05 09:00:00.000000', 'customer')",
-        "INSERT INTO prices (plan, amount_agorot, valid_from_month, created_at)"
-        " VALUES ('punch_card', 50000, '2026-11', '2026-11-02 09:00:00.000000')",
+        # The card terms' own downgrade refuses first.
+        (SEED_CARD, "can't undo the punch card terms"),
+        (
+            "INSERT INTO prices (plan, amount_agorot, valid_from_month,"
+            " created_at) VALUES ('punch_card', 50000, '2026-11',"
+            " '2026-11-02 09:00:00.000000')",
+            "can't undo punch cards",
+        ),
     ],
 )
 def test_a_card_or_its_price_stops_the_punch_card_downgrade(
-    alembic_config: Config, paid_for: str
+    alembic_config: Config, paid_for: str, refusal: str
 ) -> None:
     command.upgrade(alembic_config, "head")
     with get_engine().begin() as connection:
         connection.exec_driver_sql(SEED_CUSTOMER)
         connection.exec_driver_sql(paid_for)
 
-    with pytest.raises(RuntimeError, match="can't undo punch cards"):
+    with pytest.raises(RuntimeError, match=refusal):
         command.downgrade(alembic_config, BEFORE_PUNCH_CARDS)
 
     head = ScriptDirectory.from_config(alembic_config).get_current_head()
@@ -554,3 +566,120 @@ def test_a_delivery_step_stops_the_report_deliveries_downgrade(
 
     head = ScriptDirectory.from_config(alembic_config).get_current_head()
     assert current_revision() == head
+
+
+# --- Tri-monthly plans removed (367f6f49463b, decision 0058) ---
+
+BEFORE_NO_TRI_MONTHLY = "763184ea3315"
+NO_TRI_MONTHLY = "367f6f49463b"
+
+SEED_STAFF_MEMBER = (
+    "INSERT INTO staff_users (id, display_name, role, pin_hash,"
+    " failed_attempts, active, created_at) VALUES (1, 'Noa', 'owner',"
+    " '$argon2id$v=19$m=65536,t=3,p=4$fake', 0, 1,"
+    " '2026-10-30 09:00:00.000000')"
+)
+
+
+@pytest.mark.parametrize(
+    ("row", "found"),
+    [
+        (
+            "INSERT INTO prices (plan, amount_agorot, valid_from_month,"
+            " created_at) VALUES ('tri_monthly', 65000, '2026-11',"
+            " '2026-11-01 09:00:00.000000')",
+            "1 price",
+        ),
+        (
+            "INSERT INTO plan_choices (customer_id, plan, start_month, end_month,"
+            " unit_price_agorot, chosen_at, chosen_by, staff_user_id) VALUES"
+            " (1, 'tri_monthly', '2026-11', '2027-01', 65000,"
+            " '2026-11-03 09:00:00.000000', 'staff', 1)",
+            "1 plan choice",
+        ),
+        (
+            "INSERT INTO reports (month, generated_at, rows_json) VALUES"
+            " ('2026-10', '2026-11-01 00:05:00.000000',"
+            ' \'[{"plans": ["tri_monthly"]}]\')',
+            "1 saved report",
+        ),
+    ],
+)
+def test_a_tri_monthly_row_stops_the_upgrade(
+    alembic_config: Config, row: str, found: str
+) -> None:
+    command.upgrade(alembic_config, BEFORE_NO_TRI_MONTHLY)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(SEED_CUSTOMER)
+        connection.exec_driver_sql(SEED_STAFF_MEMBER)
+        connection.exec_driver_sql(row)
+
+    with pytest.raises(RuntimeError, match=f"can't remove tri-monthly plans: {found}"):
+        command.upgrade(alembic_config, "head")
+
+    assert current_revision() == BEFORE_NO_TRI_MONTHLY
+
+
+def test_other_plans_come_through_the_tri_monthly_removal(
+    alembic_config: Config,
+) -> None:
+    command.upgrade(alembic_config, BEFORE_NO_TRI_MONTHLY)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(SEED_CUSTOMER)
+        connection.exec_driver_sql(SEED_STAFF_MEMBER)
+        connection.exec_driver_sql(
+            "INSERT INTO prices (plan, amount_agorot, valid_from_month,"
+            " created_at) VALUES ('monthly', 25000, '2026-11',"
+            " '2026-11-01 09:00:00.000000')"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO plan_choices (customer_id, plan, start_month, end_month,"
+            " unit_price_agorot, chosen_at, chosen_by, staff_user_id) VALUES"
+            " (1, 'monthly', '2026-11', '2026-11', 25000,"
+            " '2026-11-03 09:00:00.000000', 'staff', 1)"
+        )
+    prices, choices = price_rows(), plan_choice_rows()
+    triggers = trigger_names()
+
+    command.upgrade(alembic_config, NO_TRI_MONTHLY)
+
+    assert price_rows() == prices
+    assert plan_choice_rows() == choices
+    assert trigger_names() == triggers
+    with get_engine().begin() as connection, pytest.raises(IntegrityError):
+        connection.exec_driver_sql("DELETE FROM plan_choices")
+
+
+# --- Punch card terms (4877dd9d28d1, decision 0059) ---
+
+CARD_TERMS = "4877dd9d28d1"
+
+
+def test_a_card_stops_the_card_terms_upgrade(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, NO_TRI_MONTHLY)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(SEED_CUSTOMER)
+        # A card on the old terms: bought in November, expiring 1 January.
+        connection.exec_driver_sql(SEED_CARD.replace("2027-02-01", "2027-01-01"))
+
+    with pytest.raises(RuntimeError, match="can't change the punch card terms"):
+        command.upgrade(alembic_config, CARD_TERMS)
+
+    assert current_revision() == NO_TRI_MONTHLY
+
+
+def test_the_card_terms_downgrade_restores_the_old_terms(
+    alembic_config: Config,
+) -> None:
+    command.upgrade(alembic_config, CARD_TERMS)
+    triggers = checkins_triggers()
+
+    command.downgrade(alembic_config, NO_TRI_MONTHLY)
+
+    assert checkins_triggers() == triggers
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(SEED_CUSTOMER)
+        # The old expiry is accepted again, and the new one refused.
+        connection.exec_driver_sql(SEED_CARD.replace("2027-02-01", "2027-01-01"))
+        with pytest.raises(IntegrityError):
+            connection.exec_driver_sql(SEED_CARD)

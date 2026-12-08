@@ -238,7 +238,7 @@ def test_generating_answers_202_then_the_preview_shows_the_snapshot(
             "last_name": "Katz",
             "plans": ["punch_card"],
             "payment_agorot": 0,
-            "ends_on": "2026-11-30",
+            "ends_on": "2026-12-31",
         },
         {
             "first_name": "Noa",

@@ -290,8 +290,8 @@ def test_no_plan_is_plan_required_with_the_options(
             {
                 "plan": "punch_card",
                 "price_agorot": None,
-                "entries": 20,
-                "valid_until": "2026-12-31",
+                "entries": 15,
+                "valid_until": "2027-01-31",
             },
         ],
     }
@@ -348,9 +348,9 @@ def test_buying_a_punch_card_checks_in_with_its_first_entry(
     assert answer["plan"] is None
     # Valid to the end of December: the card no longer counts on 1 January.
     assert answer["punch_card"] == {
-        "entries_left": 19,
-        "expires_on": "2027-01-01",
-        "valid_until": "2026-12-31",
+        "entries_left": 14,
+        "expires_on": "2027-02-01",
+        "valid_until": "2027-01-31",
     }
     [card] = db.scalars(select(PunchCard)).all()
     assert card.customer_id == customer.id

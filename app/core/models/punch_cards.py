@@ -1,11 +1,11 @@
 """The ``punch_cards`` table: one row per punch card bought (design doc:
-"Punch cards", "Data model"; decision 0042).
+"Punch cards", "Data model"; decisions 0042, 0059).
 
 A card has ``CARD_ENTRIES`` entries, bought for one price. The price is
 copied in when it's bought, so later price changes never reach it and past
 reports regenerate identically. Expiry is fixed by the month it was bought:
-bought in month X, it's valid to the end of month X+1, and ``expires_on``
-is the 1st of month X+2, the first Israel-local day it no longer counts (a
+bought in month X, it's valid to the end of month X+2, and ``expires_on``
+is the 1st of month X+3, the first Israel-local day it no longer counts (a
 CHECK ties it to ``bought_month``). Unlike ``health_forms.expires_on``,
 which is the last valid day.
 
@@ -31,9 +31,9 @@ from app.core.models.plan_choices import ChosenBy
 from app.core.models.staff import StaffUser
 from app.core.months import Month
 
-# Entries on every card (decision 0042). The ``checkins`` trigger that
+# Entries on every card (decision 0059). The ``checkins`` trigger that
 # refuses one too many holds the same number: changing it needs a migration.
-CARD_ENTRIES = 20
+CARD_ENTRIES = 15
 
 
 class PunchCard(Base):
@@ -46,11 +46,11 @@ class PunchCard(Base):
             " AND date(bought_month || '-01') IS bought_month || '-01'",
             name="bought_month_is_a_month",
         ),
-        # The 1st of the month after next. "IS", not "=": a NULL CHECK
-        # would pass.
+        # The 1st of the third month after the one it was bought in
+        # (decision 0059). "IS", not "=": a NULL CHECK would pass.
         CheckConstraint(
-            "expires_on IS date(bought_month || '-01', '+2 months')",
-            name="expires_after_next_month",
+            "expires_on IS date(bought_month || '-01', '+3 months')",
+            name="expires_after_two_more_months",
         ),
         CheckConstraint(
             "typeof(price_agorot) = 'integer' AND price_agorot >= 0",
