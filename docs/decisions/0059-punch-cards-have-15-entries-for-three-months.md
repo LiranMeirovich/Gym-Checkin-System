@@ -1,6 +1,6 @@
 # 0059. A punch card has 15 entries and lasts the month it was bought plus two more
 
-- Status: Accepted (to build later: not part of milestone 6)
+- Status: Accepted; built in December 2026 (migration `4877dd9d28d1`: it refuses to run while any card exists, so no card is converted)
 - Date: 2026-11-25
 
 ## Context

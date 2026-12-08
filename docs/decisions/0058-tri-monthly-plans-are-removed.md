@@ -1,6 +1,6 @@
 # 0058. Tri-monthly plans are removed
 
-- Status: Accepted (to build later: not part of milestone 6)
+- Status: Accepted; built in December 2026 (migration `367f6f49463b`)
 - Date: 2026-11-25
 
 ## Context
