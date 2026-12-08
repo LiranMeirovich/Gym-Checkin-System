@@ -37,14 +37,13 @@ from app.core.plans import (
     choose_plan_by_customer,
     correct_plan,
     covering_choice,
-    end_month,
     plan_options,
     plan_overview,
 )
 from app.core.prices import PriceChange, set_prices
 
 # The plans a month can be chosen for: never a punch card (decision 0042).
-CHOOSABLE = [Plan.MONTHLY, Plan.TRI_MONTHLY, Plan.SINGLE_ENTRY]
+CHOOSABLE = [Plan.MONTHLY, Plan.SINGLE_ENTRY]
 
 # Not a real hash; it only has to look like one to pass the CHECK.
 FAKE_PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$fake"
@@ -84,7 +83,6 @@ def prices(db: Session) -> None:
     """Every price, set from before this month."""
     amounts = {
         Plan.MONTHLY: 25000,
-        Plan.TRI_MONTHLY: 65000,
         Plan.SINGLE_ENTRY: 4000,
     }
     for plan, amount in amounts.items():
@@ -124,7 +122,7 @@ def add_choice(
         customer_id=customer.id,
         plan=plan,
         start_month=start,
-        end_month=end_month(plan, start),
+        end_month=start,
         unit_price_agorot=25000,
         chosen_by=ChosenBy.CUSTOMER,
         replaces_id=None if replaces is None else replaces.id,
@@ -145,19 +143,12 @@ def log_entries(db: Session) -> list[ActivityLogEntry]:
     return list(db.scalars(select(ActivityLogEntry)))
 
 
-def test_tri_monthly_ends_two_months_later_across_a_year() -> None:
-    assert end_month(Plan.TRI_MONTHLY, THIS_MONTH) == Month(2027, 1)
-    assert end_month(Plan.MONTHLY, THIS_MONTH) == THIS_MONTH
-    assert end_month(Plan.SINGLE_ENTRY, THIS_MONTH) == THIS_MONTH
-
-
 # The plans on offer
 
 
 def test_options_show_every_plans_price(db: Session, prices: None) -> None:
     assert offered(db) == [
         (Plan.MONTHLY, 25000),
-        (Plan.TRI_MONTHLY, 65000),
         (Plan.SINGLE_ENTRY, 4000),
     ]
 
@@ -169,7 +160,7 @@ def test_an_option_without_a_price_says_so(db: Session) -> None:
     # The customer page's options: never a punch card (bought only at a
     # check-in).
     assert [o.plan for o in options] == CHOOSABLE
-    assert [o.price is not None for o in options] == [True, False, False]
+    assert [o.price is not None for o in options] == [True, False]
 
 
 # Choosing a plan
@@ -230,23 +221,22 @@ def test_a_later_price_change_does_not_reach_a_choice(
     assert db.get(PlanChoice, choice.id).unit_price_agorot == 25000
 
 
-def test_tri_monthly_covers_its_month_and_the_next_two(
-    db: Session, manager: StaffUser, adult: Customer, prices: None
+@pytest.mark.parametrize("plan", CHOOSABLE)
+def test_a_choice_covers_its_month_only(
+    db: Session, manager: StaffUser, adult: Customer, prices: None, plan: Plan
 ) -> None:
-    choice = choose_plan(db, adult, Plan.TRI_MONTHLY, THIS_MONTH, by=manager)
+    choice = choose_plan(db, adult, plan, THIS_MONTH, by=manager)
 
-    assert choice.end_month == Month(2027, 1)
-    assert choice.unit_price_agorot == 65000
-    for month in (THIS_MONTH, Month(2026, 12), Month(2027, 1)):
-        assert covering_choice(db, adult, month) == choice
-    for month in (Month(2026, 10), Month(2027, 2)):
+    assert choice.end_month == THIS_MONTH
+    assert covering_choice(db, adult, THIS_MONTH) == choice
+    for month in (Month(2026, 10), Month(2026, 12)):
         assert covering_choice(db, adult, month) is None
 
 
 def test_choosing_writes_the_activity_log(
     db: Session, manager: StaffUser, adult: Customer, prices: None
 ) -> None:
-    choice = choose_plan(db, adult, Plan.TRI_MONTHLY, THIS_MONTH, by=manager)
+    choice = choose_plan(db, adult, Plan.MONTHLY, THIS_MONTH, by=manager)
 
     [entry] = log_entries(db)
     assert entry.staff_user_id == manager.id
@@ -256,10 +246,10 @@ def test_choosing_writes_the_activity_log(
     assert entry.before_json is None
     assert json.loads(entry.after_json) == {
         "customer_id": adult.id,
-        "plan": "tri_monthly",
+        "plan": "monthly",
         "start_month": "2026-11",
-        "end_month": "2027-01",
-        "unit_price_agorot": 65000,
+        "end_month": "2026-11",
+        "unit_price_agorot": 25000,
     }
 
 
@@ -301,34 +291,11 @@ def test_a_covered_month_is_refused(
     assert len(log_entries(db)) == 1
 
 
-def test_a_month_inside_an_earlier_tri_monthly_period_is_covered(
-    db: Session, manager: StaffUser, adult: Customer, prices: None
-) -> None:
-    period = add_choice(db, adult, Plan.TRI_MONTHLY, Month(2026, 10))
-
-    with pytest.raises(MonthCoveredError) as refused:
-        choose_plan(db, adult, Plan.MONTHLY, THIS_MONTH, by=manager)
-    assert refused.value.choice == period
-
-
-def test_tri_monthly_is_refused_if_a_later_month_is_covered(
-    db: Session, manager: StaffUser, adult: Customer, prices: None
-) -> None:
-    january = add_choice(db, adult, Plan.MONTHLY, Month(2027, 1))
-
-    with pytest.raises(MonthCoveredError) as refused:
-        choose_plan(db, adult, Plan.TRI_MONTHLY, THIS_MONTH, by=manager)
-    assert refused.value.choice == january
-    # Monthly doesn't reach January.
-    choose_plan(db, adult, Plan.MONTHLY, THIS_MONTH, by=manager)
-
-
 def test_a_replaced_choice_no_longer_covers(db: Session, adult: Customer) -> None:
-    period = add_choice(db, adult, Plan.TRI_MONTHLY, Month(2026, 10))
-    correction = add_choice(db, adult, Plan.MONTHLY, Month(2026, 10), replaces=period)
+    single = add_choice(db, adult, Plan.SINGLE_ENTRY, Month(2026, 10))
+    correction = add_choice(db, adult, Plan.MONTHLY, Month(2026, 10), replaces=single)
 
     assert covering_choice(db, adult, Month(2026, 10)) == correction
-    assert covering_choice(db, adult, THIS_MONTH) is None
 
 
 def test_another_customers_choice_does_not_count(
@@ -391,7 +358,6 @@ def test_a_covered_month_is_reported_before_a_missing_price(
     ("plan", "last", "price"),
     [
         (Plan.MONTHLY, THIS_MONTH, 25000),
-        (Plan.TRI_MONTHLY, Month(2027, 1), 65000),
         (Plan.SINGLE_ENTRY, THIS_MONTH, 4000),
     ],
 )
@@ -421,19 +387,19 @@ def test_a_customer_chooses_from_the_month_given(
 ) -> None:
     # The check-in's month, from the same reading of the clock as the
     # check-in: never read again here.
-    choice = choose_plan_by_customer(db, adult, Plan.TRI_MONTHLY, Month(2026, 12))
+    choice = choose_plan_by_customer(db, adult, Plan.MONTHLY, Month(2026, 12))
 
-    assert (choice.start_month, choice.end_month) == (Month(2026, 12), Month(2027, 2))
+    assert (choice.start_month, choice.end_month) == (Month(2026, 12), Month(2026, 12))
 
 
 def test_a_customer_cannot_choose_a_covered_month(
     db: Session, adult: Customer, prices: None
 ) -> None:
-    period = add_choice(db, adult, Plan.TRI_MONTHLY, Month(2026, 10))
+    single = add_choice(db, adult, Plan.SINGLE_ENTRY, THIS_MONTH)
 
     with pytest.raises(MonthCoveredError) as refused:
         choose_plan_by_customer(db, adult, Plan.MONTHLY, THIS_MONTH)
-    assert refused.value.choice == period
+    assert refused.value.choice == single
 
 
 def test_a_customer_cannot_choose_a_plan_whose_price_is_not_set(
@@ -506,10 +472,7 @@ def test_the_overview_with_nothing_chosen(db: Session, adult: Customer) -> None:
     ("plan", "start", "correctable"),
     [
         (Plan.MONTHLY, THIS_MONTH, True),
-        (Plan.TRI_MONTHLY, THIS_MONTH, True),
-        # Covers this month, but started in an earlier one.
-        (Plan.TRI_MONTHLY, Month(2026, 10), False),
-        (Plan.TRI_MONTHLY, Month(2026, 9), False),
+        (Plan.SINGLE_ENTRY, THIS_MONTH, True),
     ],
 )
 def test_the_overview_says_whether_the_covering_choice_is_correctable(
@@ -555,28 +518,6 @@ def test_a_correction_replaces_the_choice(
     assert covering_choice(db, adult, THIS_MONTH) == monthly
     # The replaced row is kept as it was.
     assert single.plan is Plan.SINGLE_ENTRY
-
-
-def test_a_correction_to_tri_monthly_covers_the_next_two_months(
-    db: Session, manager: StaffUser, adult: Customer, prices: None
-) -> None:
-    monthly = choose_plan(db, adult, Plan.MONTHLY, THIS_MONTH, by=manager)
-
-    period = correct_plan(db, adult, monthly, Plan.TRI_MONTHLY, by=manager)
-
-    assert (period.end_month, period.unit_price_agorot) == (Month(2027, 1), 65000)
-    assert covering_choice(db, adult, Month(2027, 1)) == period
-
-
-def test_a_correction_from_tri_monthly_frees_the_later_months(
-    db: Session, manager: StaffUser, adult: Customer, prices: None
-) -> None:
-    period = choose_plan(db, adult, Plan.TRI_MONTHLY, THIS_MONTH, by=manager)
-
-    correct_plan(db, adult, period, Plan.MONTHLY, by=manager)
-
-    assert covering_choice(db, adult, Month(2026, 12)) is None
-    assert covering_choice(db, adult, Month(2027, 1)) is None
 
 
 def test_a_correction_to_the_same_plan_takes_a_corrected_price(
@@ -637,15 +578,14 @@ def test_a_correction_writes_the_activity_log(
 def test_clearing_leaves_the_months_without_a_plan(
     db: Session, manager: StaffUser, adult: Customer, prices: None
 ) -> None:
-    period = choose_plan(db, adult, Plan.TRI_MONTHLY, THIS_MONTH, by=manager)
+    monthly = choose_plan(db, adult, Plan.MONTHLY, THIS_MONTH, by=manager)
 
-    cleared = correct_plan(db, adult, period, None, by=manager)
+    cleared = correct_plan(db, adult, monthly, None, by=manager)
 
-    assert cleared.replaces_id == period.id
+    assert cleared.replaces_id == monthly.id
     assert (cleared.plan, cleared.unit_price_agorot) == (None, None)
-    assert (cleared.start_month, cleared.end_month) == (THIS_MONTH, Month(2027, 1))
-    for month in (THIS_MONTH, Month(2026, 12), Month(2027, 1)):
-        assert covering_choice(db, adult, month) is None
+    assert (cleared.start_month, cleared.end_month) == (THIS_MONTH, THIS_MONTH)
+    assert covering_choice(db, adult, THIS_MONTH) is None
 
 
 def test_a_cleared_month_can_be_chosen_again(
@@ -697,11 +637,11 @@ def test_a_replaced_choice_cannot_be_corrected_again(
     db: Session, manager: StaffUser, adult: Customer, prices: None, plan: Plan | None
 ) -> None:
     single = choose_plan(db, adult, Plan.SINGLE_ENTRY, THIS_MONTH, by=manager)
-    tri = correct_plan(db, adult, single, Plan.TRI_MONTHLY, by=manager)
+    monthly = correct_plan(db, adult, single, Plan.MONTHLY, by=manager)
 
     with pytest.raises(ChoiceReplacedError) as refused:
         correct_plan(db, adult, single, plan, by=manager)
-    assert refused.value.replacement == tri
+    assert refused.value.replacement == monthly
 
 
 def test_a_no_plan_row_cannot_be_corrected(
@@ -719,9 +659,7 @@ def test_a_no_plan_row_cannot_be_corrected(
     ("plan", "start"),
     [
         (Plan.MONTHLY, Month(2026, 10)),
-        # Still covering this month, but it started in October.
-        (Plan.TRI_MONTHLY, Month(2026, 10)),
-        (Plan.TRI_MONTHLY, Month(2026, 9)),
+        (Plan.SINGLE_ENTRY, Month(2026, 9)),
     ],
 )
 @pytest.mark.parametrize("correction", [Plan.SINGLE_ENTRY, None])
@@ -740,17 +678,6 @@ def test_a_choice_from_an_earlier_month_cannot_be_corrected(
         correct_plan(db, adult, earlier, correction, by=manager)
     assert len(db.scalars(select(PlanChoice)).all()) == 1
     assert log_entries(db) == []
-
-
-def test_a_correction_cannot_run_into_a_covered_month(
-    db: Session, manager: StaffUser, adult: Customer, prices: None
-) -> None:
-    monthly = choose_plan(db, adult, Plan.MONTHLY, THIS_MONTH, by=manager)
-    december = add_choice(db, adult, Plan.MONTHLY, Month(2026, 12))
-
-    with pytest.raises(MonthCoveredError) as refused:
-        correct_plan(db, adult, monthly, Plan.TRI_MONTHLY, by=manager)
-    assert refused.value.choice == december
 
 
 def test_a_correction_with_no_price_is_refused(

@@ -1043,15 +1043,15 @@ export interface components {
         };
         /**
          * CoveringPlan
-         * @description The plan covering this month: one month, or three for tri-monthly
-         *     (``end_month`` is the last).
+         * @description The plan covering this month. Every plan covers one month, so
+         *     ``end_month`` is ``start_month`` (decision 0058).
          */
         CoveringPlan: {
             /**
              * Plan
              * @enum {string}
              */
-            plan: "monthly" | "tri_monthly" | "single_entry";
+            plan: "monthly" | "single_entry";
             /** Start Month */
             start_month: string;
             /** End Month */
@@ -1652,10 +1652,11 @@ export interface components {
          *
          *     A punch card is priced here like the others but bought into
          *     ``punch_cards``, never chosen into ``plan_choices`` (whose CHECK allows
-         *     only the first three; decision 0042).
+         *     only the first two; decision 0042). Tri-monthly was removed (decision
+         *     0058).
          * @enum {string}
          */
-        Plan: "monthly" | "tri_monthly" | "single_entry" | "punch_card";
+        Plan: "monthly" | "single_entry" | "punch_card";
         /** PlanChoiceRequest */
         PlanChoiceRequest: {
             plan: components["schemas"]["Plan"];
@@ -1676,7 +1677,7 @@ export interface components {
             /** Id */
             id: number;
             /** Plan */
-            plan: ("monthly" | "tri_monthly" | "single_entry") | null;
+            plan: ("monthly" | "single_entry") | null;
             /** Start Month */
             start_month: string;
             /** End Month */

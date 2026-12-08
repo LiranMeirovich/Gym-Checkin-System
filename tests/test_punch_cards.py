@@ -133,7 +133,6 @@ def prices(db: Session) -> None:
     """Every price, the punch card's included, set from before this month."""
     amounts = {
         Plan.MONTHLY: 25000,
-        Plan.TRI_MONTHLY: 65000,
         Plan.SINGLE_ENTRY: 4000,
         Plan.PUNCH_CARD: CARD_PRICE,
     }
@@ -440,7 +439,7 @@ def test_no_second_card_while_one_is_active(
     assert len(cards(db)) == 1
 
 
-@pytest.mark.parametrize("plan", [Plan.MONTHLY, Plan.TRI_MONTHLY, Plan.SINGLE_ENTRY])
+@pytest.mark.parametrize("plan", [Plan.MONTHLY, Plan.SINGLE_ENTRY])
 def test_no_plan_is_chosen_while_a_card_is_active(
     db: Session,
     customer: Customer,

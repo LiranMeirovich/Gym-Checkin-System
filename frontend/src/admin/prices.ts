@@ -12,12 +12,7 @@ export {
   type Plan,
 } from "../shared/plans";
 
-export const PLANS: Plan[] = [
-  "monthly",
-  "tri_monthly",
-  "single_entry",
-  "punch_card",
-];
+export const PLANS: Plan[] = ["monthly", "single_entry", "punch_card"];
 
 /** A row of the price table: the plan's name, with the card's size (from
  * the server). */

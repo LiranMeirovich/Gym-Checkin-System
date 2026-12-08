@@ -37,11 +37,11 @@ def test_last_month_has_a_report_with_every_kind_of_row() -> None:
     assert rows == {
         "דנה": ((Plan.MONTHLY,), 25000),
         "עדי": ((Plan.MONTHLY,), 25000),
-        "יוסי": ((Plan.TRI_MONTHLY,), 65000),
+        "יוסי": ((Plan.MONTHLY,), 25000),
         "מאיה": ((Plan.SINGLE_ENTRY,), 3 * 4000),
         "אורי": ((Plan.PUNCH_CARD,), 50000),
     }
-    assert report.total_agorot == 177000
+    assert report.total_agorot == 137000
 
 
 @pytest.mark.usefixtures("dev")

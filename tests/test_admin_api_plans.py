@@ -94,7 +94,6 @@ def prices(db: Session) -> None:
     """Every price, set from before this month."""
     for plan, amount in {
         Plan.MONTHLY: 25000,
-        Plan.TRI_MONTHLY: 65000,
         Plan.SINGLE_ENTRY: 4000,
     }.items():
         db.add(
@@ -207,12 +206,12 @@ def test_nothing_chosen_yet(as_manager: Staff, customer: Customer) -> None:
         "correctable": False,
         "options": [
             {"plan": plan, "amount_agorot": None, "entries": None, "valid_until": None}
-            for plan in ("monthly", "tri_monthly", "single_entry")
+            for plan in ("monthly", "single_entry")
         ],
         # A check-in also offers the punch card (decision 0042).
         "check_in_options": [
             {"plan": plan, "amount_agorot": None, "entries": None, "valid_until": None}
-            for plan in ("monthly", "tri_monthly", "single_entry")
+            for plan in ("monthly", "single_entry")
         ]
         # The card says its size and the last day a card bought now counts.
         + [
@@ -232,16 +231,16 @@ def test_nothing_chosen_yet(as_manager: Staff, customer: Customer) -> None:
 def test_a_choice_answers_with_the_updated_status(
     as_manager: Staff, customer: Customer, prices: None
 ) -> None:
-    answer = as_manager.post(customer.id, {"plan": "tri_monthly", "month": "2026-11"})
+    answer = as_manager.post(customer.id, MONTHLY)
 
     assert answer.status_code == 201
     body = answer.json()
     covering = body["covering"]
     assert {k: v for k, v in covering.items() if k not in {"id", "chosen_at"}} == {
-        "plan": "tri_monthly",
+        "plan": "monthly",
         "start_month": "2026-11",
-        "end_month": "2027-01",
-        "unit_price_agorot": 65000,
+        "end_month": "2026-11",
+        "unit_price_agorot": 25000,
         "chosen_by": "staff",
         "staff_name": "מנהלת",
         "replaces_id": None,
@@ -252,7 +251,7 @@ def test_a_choice_answers_with_the_updated_status(
     assert chosen_at.utcoffset() in {timedelta(hours=2), timedelta(hours=3)}
     assert body["history"] == [covering]
     assert body["correctable"] is True
-    assert [o["amount_agorot"] for o in body["options"]] == [25000, 65000, 4000]
+    assert [o["amount_agorot"] for o in body["options"]] == [25000, 4000]
 
 
 def test_a_choice_is_logged_against_the_acting_manager(
@@ -445,7 +444,7 @@ def test_a_correction_answers_with_the_updated_status(
 def test_clearing_answers_with_a_no_plan_row(
     as_manager: Staff, customer: Customer, prices: None
 ) -> None:
-    period = as_manager.choose(customer.id, "tri_monthly")
+    period = as_manager.choose(customer.id)
 
     answer = as_manager.correct(customer.id, {"replaces_id": period, "plan": None})
 
@@ -456,7 +455,7 @@ def test_clearing_answers_with_a_no_plan_row(
     assert {k: v for k, v in cleared.items() if k not in {"id", "chosen_at"}} == {
         "plan": None,
         "start_month": "2026-11",
-        "end_month": "2027-01",
+        "end_month": "2026-11",
         "unit_price_agorot": None,
         "chosen_by": "staff",
         "staff_name": "מנהלת",
@@ -525,10 +524,10 @@ def test_a_choice_from_an_earlier_month_is_refused(
 ) -> None:
     october = PlanChoice(
         customer_id=customer.id,
-        plan=Plan.TRI_MONTHLY,
+        plan=Plan.MONTHLY,
         start_month=Month(2026, 10),
-        end_month=Month(2026, 12),
-        unit_price_agorot=65000,
+        end_month=Month(2026, 10),
+        unit_price_agorot=25000,
         chosen_by=ChosenBy.CUSTOMER,
     )
     db.add(october)
@@ -541,10 +540,6 @@ def test_a_choice_from_an_earlier_month_is_refused(
         assert answer.status_code == 400
         assert answer.json() == {"error": "not_correctable"}
     assert choices_in_db(db) == 1
-    # The status says so, so the page doesn't offer the change.
-    status = as_manager.get(customer.id).json()
-    assert status["covering"]["id"] == october.id
-    assert status["correctable"] is False
 
 
 def test_a_no_plan_row_is_not_correctable(
@@ -595,27 +590,19 @@ def test_an_unset_price_is_refused_for_a_correction(
     assert answer.json() == {"error": "price_not_set"}
 
 
-def test_running_into_a_covered_month_is_a_conflict(
-    as_manager: Staff, customer: Customer, prices: None, db: Session
+def test_tri_monthly_is_no_longer_a_plan(
+    as_manager: Staff, customer: Customer, prices: None
 ) -> None:
-    monthly = as_manager.choose(customer.id)
-    december = PlanChoice(
-        customer_id=customer.id,
-        plan=Plan.MONTHLY,
-        start_month=Month(2026, 12),
-        end_month=Month(2026, 12),
-        unit_price_agorot=25000,
-        chosen_by=ChosenBy.CUSTOMER,
-    )
-    db.add(december)
-    db.commit()
+    # Removed (decision 0058): refused as malformed, for a choice and a
+    # correction alike.
+    chosen = as_manager.post(customer.id, {"plan": "tri_monthly", "month": "2026-11"})
+    assert chosen.status_code == 422
 
-    answer = as_manager.correct(
+    monthly = as_manager.choose(customer.id)
+    corrected = as_manager.correct(
         customer.id, {"replaces_id": monthly, "plan": "tri_monthly"}
     )
-
-    assert answer.status_code == 409
-    assert answer.json() == {"error": "month_covered", "choice_id": december.id}
+    assert corrected.status_code == 422
 
 
 def test_an_inactive_customers_plan_is_a_conflict(

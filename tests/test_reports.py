@@ -1,6 +1,5 @@
 """The monthly report's calculation (design doc: "Monthly report"; decisions
-0042, 0043): each plan, tri-monthly's three months, punch cards in the month
-bought and the next, a card running out mid-month, corrections, the
+0042, 0043): each plan, punch cards in the month bought and the next, a card running out mid-month, corrections, the
 Israel-local month boundary, and the same answer every time. The history
 is written straight into the tables. Names and amounts are made up."""
 
@@ -35,7 +34,6 @@ NOV = Month(2026, 11)
 DEC = Month(2026, 12)
 JAN = Month(2027, 1)
 MONTHLY = 25000
-TRI_MONTHLY = 65000
 SINGLE = 4000
 CARD = 50000
 FAKE_PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$fake"
@@ -84,12 +82,11 @@ def choose(
     when: datetime | None = None,
     replaces: PlanChoice | None = None,
 ) -> PlanChoice:
-    end = start.plus(2) if plan is Plan.TRI_MONTHLY else start
     choice = PlanChoice(
         customer_id=customer.id,
         plan=plan,
         start_month=start,
-        end_month=replaces.end_month if replaces is not None else end,
+        end_month=start,
         unit_price_agorot=price,
         chosen_at=when or at(start, 1),
         chosen_by=ChosenBy.CUSTOMER,
@@ -174,19 +171,12 @@ def test_monthly_is_charged_without_any_visit(db: Session) -> None:
     assert only_row(calculate(db, NOV)).payment_agorot == MONTHLY
 
 
-def test_tri_monthly_is_paid_in_its_first_month_and_zero_in_the_next_two(
-    db: Session,
-) -> None:
-    choose(db, add_customer(db), Plan.TRI_MONTHLY, NOV, TRI_MONTHLY)
+def test_monthly_covers_its_own_month_only(db: Session) -> None:
+    choose(db, add_customer(db), Plan.MONTHLY, NOV, MONTHLY)
 
-    payments = [only_row(calculate(db, m)).payment_agorot for m in (NOV, DEC, JAN)]
-
-    assert payments == [TRI_MONTHLY, 0, 0]
-    for month in (NOV, DEC, JAN):
-        assert only_row(calculate(db, month)).ends_on == date(2027, 1, 31)
-        assert only_row(calculate(db, month)).plans == (Plan.TRI_MONTHLY,)
+    assert only_row(calculate(db, NOV)).ends_on == date(2026, 11, 30)
     assert calculate(db, OCT).rows == ()
-    assert calculate(db, Month(2027, 2)).rows == ()
+    assert calculate(db, DEC).rows == ()
 
 
 def test_single_entry_charges_each_visit_in_the_month(
@@ -366,14 +356,6 @@ def test_a_cleared_choice_has_no_row(db: Session) -> None:
     assert calculate(db, NOV).rows == ()
 
 
-def test_a_cleared_tri_monthly_covers_none_of_its_months(db: Session) -> None:
-    noa = add_customer(db)
-    tri = choose(db, noa, Plan.TRI_MONTHLY, NOV, TRI_MONTHLY)
-    choose(db, noa, None, NOV, None, when=at(NOV, 2), replaces=tri)
-
-    assert [calculate(db, m).rows for m in (NOV, DEC, JAN)] == [(), (), ()]
-
-
 def test_customers_without_a_plan_or_card_dont_appear(
     db: Session, staff: StaffUser
 ) -> None:
@@ -396,7 +378,7 @@ def test_a_deactivated_customer_still_appears_for_their_month(db: Session) -> No
 
 def test_rows_are_sorted_by_last_then_first_name_and_totalled(db: Session) -> None:
     choose(db, add_customer(db, "Yossi", "Cohen"), Plan.MONTHLY, NOV, MONTHLY)
-    choose(db, add_customer(db, "Avi", "Levi"), Plan.TRI_MONTHLY, NOV, TRI_MONTHLY)
+    choose(db, add_customer(db, "Avi", "Levi"), Plan.MONTHLY, NOV, MONTHLY)
     buy(db, add_customer(db, "Maya", "Katz"), NOV)
     choose(db, add_customer(db, "Dana", "Cohen"), Plan.MONTHLY, NOV, MONTHLY)
 
@@ -409,7 +391,7 @@ def test_rows_are_sorted_by_last_then_first_name_and_totalled(db: Session) -> No
         ("Katz", "Maya"),
         ("Levi", "Avi"),
     ]
-    assert report.total_agorot == 2 * MONTHLY + TRI_MONTHLY + CARD
+    assert report.total_agorot == 3 * MONTHLY + CARD
 
 
 def test_an_empty_month_totals_zero(db: Session) -> None:

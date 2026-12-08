@@ -172,12 +172,12 @@ class CheckInRequest(BaseModel):
 
 
 # The plans a month is chosen for: a punch card never covers a month.
-ChosenPlan = Literal["monthly", "tri_monthly", "single_entry"]
+ChosenPlan = Literal["monthly", "single_entry"]
 
 
 class CoveringPlan(Answer):
-    """The plan covering this month: one month, or three for tri-monthly
-    (``end_month`` is the last)."""
+    """The plan covering this month. Every plan covers one month, so
+    ``end_month`` is ``start_month`` (decision 0058)."""
 
     plan: ChosenPlan
     start_month: MonthText

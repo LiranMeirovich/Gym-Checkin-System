@@ -111,7 +111,6 @@ def prices(db: Session) -> None:
     """Every price, set from before this month."""
     for plan, amount in {
         Plan.MONTHLY: 25000,
-        Plan.TRI_MONTHLY: 65000,
         Plan.SINGLE_ENTRY: 4000,
     }.items():
         db.add(
@@ -260,15 +259,15 @@ def test_the_manager_is_asked_for_a_plan_with_the_options(
 def test_the_manager_checks_in_with_a_plan(
     as_manager: Staff, db: Session, customer: Customer, valid_form: None, prices: None
 ) -> None:
-    response = as_manager.check_in(customer.id, {"plan": "tri_monthly"})
+    response = as_manager.check_in(customer.id, {"plan": "monthly"})
 
     assert response.status_code == 200
     assert response.json()["plan"] == {
-        "plan": "tri_monthly",
+        "plan": "monthly",
         "start_month": "2026-11",
-        "end_month": "2027-01",
+        "end_month": "2026-11",
     }
-    assert [choice.plan for choice in choices(db)] == [Plan.TRI_MONTHLY]
+    assert [choice.plan for choice in choices(db)] == [Plan.MONTHLY]
 
 
 def test_no_health_form_is_409_with_its_status(

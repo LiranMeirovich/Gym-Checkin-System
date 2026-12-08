@@ -26,10 +26,10 @@ class Plan(StrEnum):
 
     A punch card is priced here like the others but bought into
     ``punch_cards``, never chosen into ``plan_choices`` (whose CHECK allows
-    only the first three; decision 0042)."""
+    only the first two; decision 0042). Tri-monthly was removed (decision
+    0058)."""
 
     MONTHLY = "monthly"
-    TRI_MONTHLY = "tri_monthly"
     SINGLE_ENTRY = "single_entry"
     PUNCH_CARD = "punch_card"
 

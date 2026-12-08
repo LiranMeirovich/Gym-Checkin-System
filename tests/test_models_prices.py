@@ -43,7 +43,7 @@ def insert(db: Session, **values: object) -> None:
 def test_a_row_reads_back_with_its_types_and_timestamp(db: Session) -> None:
     db.add(
         Price(
-            plan=Plan.TRI_MONTHLY,
+            plan=Plan.SINGLE_ENTRY,
             amount_agorot=10000,
             valid_from_month=Month(2026, 11),
         )
@@ -52,7 +52,7 @@ def test_a_row_reads_back_with_its_types_and_timestamp(db: Session) -> None:
     db.expire_all()
 
     row = db.query(Price).one()
-    assert row.plan is Plan.TRI_MONTHLY
+    assert row.plan is Plan.SINGLE_ENTRY
     assert row.valid_from_month == Month(2026, 11)
     assert row.created_at.tzinfo is not None
 
@@ -68,6 +68,8 @@ def test_the_same_price_and_month_can_have_several_rows(db: Session) -> None:
     "bad",
     [
         {"plan": "weekly"},
+        # Tri-monthly plans were removed (decision 0058).
+        {"plan": "tri_monthly"},
         {"amount_agorot": -1},
         {"amount_agorot": 100.5},
         {"amount_agorot": "a lot"},

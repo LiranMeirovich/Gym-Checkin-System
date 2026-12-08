@@ -33,7 +33,6 @@ from app.core.reports import MonthReport, ReportRow
 # change both together.
 PLAN_NAMES = {
     Plan.MONTHLY: "חודשי",
-    Plan.TRI_MONTHLY: "שלושה חודשים",
     Plan.SINGLE_ENTRY: "כניסה בודדת",
     Plan.PUNCH_CARD: "כרטיסייה",
 }

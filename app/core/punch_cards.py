@@ -9,7 +9,7 @@ minus the check-ins charged to it.
 
 A card is **active** on a day while it hasn't expired and has entries left.
 A customer has at most one: no card is bought while one is active. A card
-never sits alongside a monthly or tri-monthly plan: it's bought only at a
+never sits alongside a monthly plan: it's bought only at a
 check-in whose month no plan covers (``app.core.checkins``), and
 ``app.core.plans`` refuses every choice and correction while a card is
 active.

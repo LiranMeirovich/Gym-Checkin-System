@@ -127,7 +127,7 @@ def test_plans_dont_mix(db: Session) -> None:
 
     assert amount_for(db, THIS_MONTH) == 25000
     assert amount_for(db, THIS_MONTH, Plan.SINGLE_ENTRY) == 4000
-    assert amount_for(db, THIS_MONTH, Plan.TRI_MONTHLY) is None
+    assert amount_for(db, THIS_MONTH, Plan.PUNCH_CARD) is None
 
 
 # Adding prices
@@ -262,12 +262,12 @@ def test_a_bad_save_names_everything_and_adds_nothing(
             Month(2020, 1),
             [
                 change(25000),
-                change(0, Plan.TRI_MONTHLY),
+                change(0, Plan.SINGLE_ENTRY),
             ],
             by=manager,
         )
 
-    assert refused.value.fields == {MONTH_FIELD, "tri_monthly"}
+    assert refused.value.fields == {MONTH_FIELD, "single_entry"}
     assert db.query(Price).count() == 0
     assert log(db) == []
 
@@ -319,7 +319,6 @@ def test_an_empty_table_shows_every_price_as_not_set(db: Session) -> None:
     assert overview.current_month == THIS_MONTH
     assert [(c.plan, c.price) for c in overview.current] == [
         (Plan.MONTHLY, None),
-        (Plan.TRI_MONTHLY, None),
         (Plan.SINGLE_ENTRY, None),
         (Plan.PUNCH_CARD, None),
     ]

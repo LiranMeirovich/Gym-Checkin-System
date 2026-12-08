@@ -5,8 +5,6 @@ One row per customer with something to pay or covered that month. Each
 thing they had in the month is a **charge**:
 
 - **Monthly**: its price; it ends on the month's last day.
-- **Tri-monthly**: its full price in its first month, 0 in the other two;
-  it ends on the third month's last day.
 - **Single entry**: the month's check-ins not charged to a punch card,
   times its price; no end date. A 10-minute repeat is never stored, so it
   never counts.
@@ -113,9 +111,6 @@ def _plan_charges(
             raise ValueError(f"plan choice {choice.id} has no plan or price")
         if plan is Plan.MONTHLY:
             payment, ends_on = price, _last_day(month)
-        elif plan is Plan.TRI_MONTHLY:
-            payment = price if choice.start_month == month else 0
-            ends_on = _last_day(choice.end_month)
         else:
             payment, ends_on = visits.get(choice.customer_id, 0) * price, None
         charge = _Charge(plan, payment, ends_on, choice.chosen_at, choice.id)

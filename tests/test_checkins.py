@@ -42,7 +42,7 @@ from app.core.models import (
 )
 from app.core.months import Month
 from app.core.permissions import Role
-from app.core.plans import PriceNotSetError, covering_choice, end_month
+from app.core.plans import PriceNotSetError, covering_choice
 
 # Midday on 15 November 2026, UTC (14:00 in Israel).
 START = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
@@ -96,7 +96,6 @@ def prices(db: Session) -> None:
     """Every price, set from before this month."""
     amounts = {
         Plan.MONTHLY: 25000,
-        Plan.TRI_MONTHLY: 65000,
         Plan.SINGLE_ENTRY: 4000,
         Plan.PUNCH_CARD: 50000,
     }
@@ -164,7 +163,7 @@ def add_choice(db: Session, customer: Customer, plan: Plan, start: Month) -> Pla
         customer_id=customer.id,
         plan=plan,
         start_month=start,
-        end_month=end_month(plan, start),
+        end_month=start,
         unit_price_agorot=25000,
         chosen_by=ChosenBy.CUSTOMER,
     )
@@ -210,17 +209,6 @@ def test_a_check_in_counts_as_using_the_phone(
     check_in_by_phone(db, phone)
 
     assert phone.last_seen_at == START
-
-
-def test_a_tri_monthly_period_from_an_earlier_month_covers(
-    db: Session, customer: Customer, phone: DeviceSession, valid_form: None
-) -> None:
-    period = add_choice(db, customer, Plan.TRI_MONTHLY, Month(2026, 10))
-
-    result = check_in_by_phone(db, phone)
-
-    assert result.plan == period
-    assert choices(db) == [period]
 
 
 def test_a_check_in_is_not_logged(
@@ -431,7 +419,6 @@ def test_no_plan_asks_for_one_with_the_prices(
         (o.plan, o.price and o.price.amount_agorot) for o in refused.value.options
     ] == [
         (Plan.MONTHLY, 25000),
-        (Plan.TRI_MONTHLY, 65000),
         (Plan.SINGLE_ENTRY, 4000),
         (Plan.PUNCH_CARD, 50000),
     ]
@@ -449,7 +436,6 @@ def test_an_under_18_customer_is_offered_the_same_prices(
         check_in_by_phone(db, add_phone(db, young, "b"))
     assert [o.price and o.price.amount_agorot for o in refused.value.options] == [
         25000,
-        65000,
         4000,
         50000,
     ]
@@ -466,11 +452,10 @@ def test_a_plan_without_a_price_is_offered_as_not_set(
         True,
         False,
         False,
-        False,
     ]
 
 
-@pytest.mark.parametrize("plan", [Plan.MONTHLY, Plan.TRI_MONTHLY, Plan.SINGLE_ENTRY])
+@pytest.mark.parametrize("plan", [Plan.MONTHLY, Plan.SINGLE_ENTRY])
 def test_choosing_a_plan_checks_in_with_it(
     db: Session,
     customer: Customer,

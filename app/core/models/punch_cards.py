@@ -16,8 +16,7 @@ card.
 
 Rows are only ever added, never changed or deleted (triggers in the
 migration refuse both). The rules the database can't check (one active card
-at a time, never alongside a monthly or tri-monthly plan, not expired on
-the day) live in ``app.core.punch_cards``.
+at a time, never alongside a monthly plan, not expired on the day) live in ``app.core.punch_cards``.
 """
 
 from datetime import date, datetime
