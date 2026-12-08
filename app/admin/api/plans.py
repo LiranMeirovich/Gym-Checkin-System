@@ -7,7 +7,7 @@ React shows:
 - ``GET /api/customers/{id}/plan``: this month's plan, the plans on offer
   with this customer's prices, and their history, plus the active punch
   card and every card bought (``customers.view``, so instructors see the
-  plan status too).
+  plan status too). The card says who bought it and who it's shared with.
 - ``POST /api/customers/{id}/plan``: choose a plan for the current month,
   answering with the updated status. Manager only (``plans.choose``). A
   wrong month, the punch card (bought only at a check-in) or an unset
@@ -30,6 +30,7 @@ from app.admin.api.schemas import (
     Answer,
     CorrectionConflict,
     CorrectionRefused,
+    CustomerName,
     NotLoggedIn,
     PlanChoiceRequest,
     PlanChoiceRow,
@@ -42,6 +43,7 @@ from app.admin.api.schemas import (
 )
 from app.admin.security import StaffLogin, require_permission
 from app.core import plans as core
+from app.core.card_partners import current_partner, has_used_card
 from app.core.clock import to_local
 from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
@@ -74,7 +76,7 @@ CanCorrect = Annotated[
 
 @router.get("")
 def plan_status(customer_id: CustomerId, db: DbSession, _login: CanView) -> PlanStatus:
-    return _status(db, customer_or_404(db, customer_id))
+    return status_of(db, customer_or_404(db, customer_id))
 
 
 @router.post(
@@ -96,7 +98,7 @@ def choose(
         )
     except REFUSABLE as refused:
         return _refusal(refused, PlanRefused, PlanConflict)
-    return _status(db, customer)
+    return status_of(db, customer)
 
 
 @router.post(
@@ -122,10 +124,11 @@ def correct(
         core.correct_plan(db, customer, choice, body.plan, by=login.staff)
     except REFUSABLE as refused:
         return _refusal(refused, CorrectionRefused, CorrectionConflict)
-    return _status(db, customer)
+    return status_of(db, customer)
 
 
-def _status(db: DbSession, customer: Customer) -> PlanStatus:
+def status_of(db: DbSession, customer: Customer) -> PlanStatus:
+    """The customer's plan status, as every plan and card route answers."""
     overview = core.plan_overview(db, customer)
     active = active_card(db, customer)
     return PlanStatus(
@@ -141,8 +144,8 @@ def _status(db: DbSession, customer: Customer) -> PlanStatus:
             core.check_in_options(db, overview.current_month), overview.current_month
         ),
         history=[_row(choice, overview.replaced_by) for choice in overview.history],
-        punch_card=None if active is None else _card_row(active),
-        punch_cards=[_card_row(card) for card in card_history(db, customer)],
+        punch_card=None if active is None else _card_row(db, active),
+        punch_cards=[_card_row(db, card) for card in card_history(db, customer)],
     )
 
 
@@ -163,10 +166,14 @@ def plan_offers(options: list[core.PlanOption], month: Month) -> list[PlanOption
     ]
 
 
-def _card_row(balance: CardBalance) -> PunchCardRow:
+def _card_row(db: DbSession, balance: CardBalance) -> PunchCardRow:
     card = balance.card
+    link = current_partner(db, card)
     return PunchCardRow(
         id=card.id,
+        buyer=CustomerName.of(card.customer),
+        partner=None if link is None else CustomerName.of(link.customer),
+        partner_removable=link is not None and not has_used_card(db, link),
         price_agorot=card.price_agorot,
         bought_month=str(card.bought_month),
         expires_on=card.expires_on,

@@ -14,6 +14,7 @@ from app.admin.api import activity_log as api_activity_log
 from app.admin.api import auth as api_auth
 from app.admin.api import backups as api_backups
 from app.admin.api import branding as api_branding
+from app.admin.api import card_partners as api_card_partners
 from app.admin.api import checkins as api_checkins
 from app.admin.api import customers as api_customers
 from app.admin.api import health_forms as api_health_forms
@@ -73,6 +74,7 @@ app.include_router(api_auth.router, prefix=API_PREFIX)
 app.include_router(api_customers.router, prefix=API_PREFIX)
 app.include_router(api_prices.router, prefix=API_PREFIX)
 app.include_router(api_plans.router, prefix=API_PREFIX)
+app.include_router(api_card_partners.router, prefix=API_PREFIX)
 app.include_router(api_phones.router, prefix=API_PREFIX)
 app.include_router(api_health_forms.router, prefix=API_PREFIX)
 app.include_router(api_health_forms.gym_router, prefix=API_PREFIX)
