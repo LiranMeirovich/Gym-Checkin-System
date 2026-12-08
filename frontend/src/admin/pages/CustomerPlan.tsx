@@ -4,9 +4,13 @@
 // punch card bought. The price comes from the server; the forms only send
 // the plan and which month or choice they showed. A card is bought only at
 // a check-in, never here, and nothing is chosen while one is active
-// (decision 0042).
+// (decision 0042). An active card may be the customer's own or one shared
+// with them; on the buyer's page the manager shares it with a partner
+// (decision 0057, CardPartner). A card comes before this month's plan:
+// a partner linked during a single-entry month uses the card.
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { api, type Schemas } from "../backend/client";
 import { formatDate, planKey, type Customer } from "../customers";
 import { can } from "../roles";
@@ -20,6 +24,7 @@ import {
 import ui from "../layout/ui.module.css";
 import { StatusBadge } from "../../shared/Status";
 import styles from "./CustomerPlan.module.css";
+import { CardPartner } from "./CardPartner";
 
 type PlanStatus = Schemas["PlanStatus"];
 type PlanChoice = Schemas["PlanChoiceRow"];
@@ -90,27 +95,43 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
   const canCorrect = customer.active && can(session, "plans.correct");
   const covering = data.covering;
   const card = data.punch_card;
+  const ownCard = card !== null && card.buyer.id === customer.id;
+  const canShare =
+    customer.active && ownCard && can(session, "punch_cards.share");
   return (
     <section className={ui.panel}>
       <h2>מסלול לחודש {formatMonth(data.current_month)}</h2>
       {message && <p role="alert">{message}</p>}
       <div className={ui.statusLine}>
-        {covering ? (
+        {card ? (
           <>
-            <StatusBadge tone="ok">יש מסלול</StatusBadge>
-            <strong>{describe(covering)}</strong>
-          </>
-        ) : card ? (
-          <>
-            <StatusBadge tone="ok">כרטיסייה</StatusBadge>
+            <StatusBadge tone="ok">
+              {ownCard ? "כרטיסייה" : "כרטיסייה משותפת"}
+            </StatusBadge>
             <strong>
               {entriesLeftText(card.entries_left)}, עד{" "}
               {formatDate(card.valid_until)}
             </strong>
-            <span className={ui.muted}>
-              {formatShekels(card.price_agorot)}, נקנתה ב־
-              {formatDate(card.bought_at)}
-            </span>
+            {ownCard ? (
+              <span className={ui.muted}>
+                {formatShekels(card.price_agorot)}, נקנתה ב־
+                {formatDate(card.bought_at)}
+                {card.partner && (
+                  <>
+                    , משותפת עם <PersonLink person={card.partner} />
+                  </>
+                )}
+              </span>
+            ) : (
+              <span className={ui.muted}>
+                הכרטיסייה של <PersonLink person={card.buyer} />
+              </span>
+            )}
+          </>
+        ) : covering ? (
+          <>
+            <StatusBadge tone="ok">יש מסלול</StatusBadge>
+            <strong>{describe(covering)}</strong>
           </>
         ) : (
           <>
@@ -119,6 +140,15 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
           </>
         )}
       </div>
+      {canShare && card && (
+        <CardPartner
+          // Another card starts a fresh picker.
+          key={card.id}
+          customerId={customer.id}
+          card={card}
+          onMessage={setMessage}
+        />
+      )}
       {canChoose && !covering && !card && (
         <ChooseForm
           customerId={customer.id}
@@ -129,6 +159,7 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
       )}
       {canCorrect &&
         covering &&
+        !card &&
         (data.correctable ? (
           <CorrectForm
             // A new covering choice starts a fresh form.
@@ -147,6 +178,15 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
       <History choices={data.history} />
       <Cards cards={data.punch_cards} />
     </section>
+  );
+}
+
+/** A link to another customer's page, by name. */
+function PersonLink({ person }: { person: Schemas["CustomerName"] }) {
+  return (
+    <Link to={`/customers/${person.id}`}>
+      {person.first_name} {person.last_name}
+    </Link>
   );
 }
 
