@@ -89,3 +89,52 @@ class PunchCard(Base):
 
     customer: Mapped[Customer] = relationship()
     staff: Mapped[StaffUser | None] = relationship()
+
+
+class PunchCardPartner(Base):
+    """A partner linked to a punch card by staff (decision 0057): the card's
+    entries pay for the partner's check-ins too.
+
+    A card has at most one partner whose link isn't removed, never its own
+    buyer. A link is removed (``PunchCardPartnerRemoval``) only before the
+    partner's first check-in on the card; after that it's fixed for the
+    card's life. Triggers in the migration enforce all three, and refuse
+    UPDATE and DELETE: rows are only ever added. The rules that depend on
+    the day (the card counts, the partner has no monthly plan or card of
+    their own) live in ``app.core.punch_cards``.
+    """
+
+    __tablename__ = "punch_card_partners"
+    __table_args__ = (Index(None, "punch_card_id"), Index(None, "customer_id"))
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # No cascade: cards and customers are never deleted.
+    punch_card_id: Mapped[int] = mapped_column(ForeignKey("punch_cards.id"))
+    # The partner.
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    # Who linked them: only staff do (the manager or the owner).
+    staff_user_id: Mapped[int] = mapped_column(ForeignKey("staff_users.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+    card: Mapped[PunchCard] = relationship()
+    customer: Mapped[Customer] = relationship()
+    staff: Mapped[StaffUser] = relationship()
+
+
+class PunchCardPartnerRemoval(Base):
+    """A partner link removed by mistake, before the partner checked in on
+    the card (decision 0057). A link is removed at most once (unique);
+    rows are only ever added."""
+
+    __tablename__ = "punch_card_partner_removals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    partner_id: Mapped[int] = mapped_column(
+        ForeignKey("punch_card_partners.id"), unique=True
+    )
+    # Who removed it.
+    staff_user_id: Mapped[int] = mapped_column(ForeignKey("staff_users.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+    partner: Mapped[PunchCardPartner] = relationship()
+    staff: Mapped[StaffUser] = relationship()

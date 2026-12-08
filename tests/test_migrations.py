@@ -683,3 +683,54 @@ def test_the_card_terms_downgrade_restores_the_old_terms(
         connection.exec_driver_sql(SEED_CARD.replace("2027-02-01", "2027-01-01"))
         with pytest.raises(IntegrityError):
             connection.exec_driver_sql(SEED_CARD)
+
+
+# --- Punch card partners (856e9a06e70d, decision 0057) ---
+
+SEED_SECOND_CUSTOMER = SEED_CUSTOMER.replace("(1, 'Dana'", "(2, 'Dana'").replace(
+    "+972501234567", "+972507654321"
+)
+SEED_PARTNER = (
+    "INSERT INTO punch_card_partners (punch_card_id, customer_id,"
+    " staff_user_id, created_at) VALUES (1, 2, 1, '2026-11-06 09:00:00.000000')"
+)
+
+
+def test_the_partners_downgrade_restores_the_check_in_trigger(
+    alembic_config: Config,
+) -> None:
+    command.upgrade(alembic_config, CARD_TERMS)
+    before = checkins_triggers()
+    command.upgrade(alembic_config, "head")
+
+    command.downgrade(alembic_config, CARD_TERMS)
+
+    assert checkins_triggers() == before
+    assert "punch_card_partners" not in table_names()
+    assert "punch_card_partner_removals" not in table_names()
+    with get_engine().begin() as connection:
+        for statement in (SEED_CUSTOMER, SEED_SECOND_CUSTOMER, SEED_STAFF_MEMBER):
+            connection.exec_driver_sql(statement)
+        connection.exec_driver_sql(SEED_CARD)
+        # Only the buyer may use the card again.
+        with pytest.raises(IntegrityError, match="same customer's punch card"):
+            connection.exec_driver_sql(
+                "INSERT INTO checkins (customer_id, checked_in_at, method,"
+                " staff_user_id, punch_card_id) VALUES"
+                " (2, '2026-11-07 09:00:00.000000', 'manual', 1, 1)"
+            )
+
+
+def test_a_partner_link_stops_the_partners_downgrade(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, "head")
+    with get_engine().begin() as connection:
+        for statement in (SEED_CUSTOMER, SEED_SECOND_CUSTOMER, SEED_STAFF_MEMBER):
+            connection.exec_driver_sql(statement)
+        connection.exec_driver_sql(SEED_CARD)
+        connection.exec_driver_sql(SEED_PARTNER)
+
+    with pytest.raises(RuntimeError, match="can't remove punch card partners"):
+        command.downgrade(alembic_config, CARD_TERMS)
+
+    head = ScriptDirectory.from_config(alembic_config).get_current_head()
+    assert current_revision() == head
