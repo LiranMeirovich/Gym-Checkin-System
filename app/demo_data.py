@@ -6,7 +6,8 @@ add to a real gym's data.
 This month's data goes through the real ``app.core`` functions, in one
 transaction, so it obeys the same rules as data entered on the screens
 (and the activity log records it, as the demo owner). Last month's
-(``_last_month()``: the prices, plans, a punch card and check-ins, so the
+(``_last_month()``: the prices, plans, a punch card shared with a partner
+and check-ins, so the
 Reports screen has a finished month to show) can't: the core functions
 only take the current month. Those rows are written directly, with their
 dates in last month and prices copied as the core would; the database's
@@ -57,6 +58,7 @@ from app.core.models import (
     PlanChoice,
     Price,
     PunchCard,
+    PunchCardPartner,
     StaffUser,
 )
 from app.core.months import Month
@@ -158,12 +160,14 @@ def _last_month(
     monthly: list[Customer],
     single_entry: Customer,
     card_holder: Customer,
+    card_partner: Customer,
     owner: StaffUser,
     instructor: StaffUser,
 ) -> None:
     """Last month, written directly (see the module docstring): the prices
-    from then on, the plans and a punch card, and check-ins on them. Its
-    report: three monthly, three single entries and the card."""
+    from then on, the plans and a punch card shared with a partner
+    (decision 0057), and check-ins on them. Its report: three monthly, three
+    single entries, the card and the partner's 0 "shared card" row."""
     last = month.plus(-1)
 
     def visit(customer: Customer, day: int, card: PunchCard | None = None) -> None:
@@ -212,6 +216,15 @@ def _last_month(
     )
     db.add(card)
     db.flush()
+    db.add(
+        PunchCardPartner(
+            punch_card_id=card.id,
+            customer_id=card_partner.id,
+            staff_user_id=owner.id,
+            created_at=_evening(last, 4),
+        )
+    )
+    db.flush()
 
     for customer in monthly:
         visit(customer, 6)
@@ -219,6 +232,8 @@ def _last_month(
         visit(single_entry, day)
     for day in (3, 8, 15, 22, 27):
         visit(card_holder, day, card)
+    for day in (10, 24):
+        visit(card_partner, day, card)
     db.flush()
 
 
@@ -241,14 +256,16 @@ def fill(db: Session) -> None:
     adi = add("עדי", "פרידמן", "050-555-0103", date(1996, 1, 22))
     maya = add("מאיה", "פרץ", "050-555-0104", date(2001, 6, 30))
     uri = add("אורי", "מזרחי", "050-555-0106", date(1993, 11, 8))
+    noy = add("נוי", "ברק", "050-555-0113", date(1994, 4, 2))
     # Last month: monthly for Dana, Yossi and Adi, single entries for Maya,
-    # a card for Uri.
+    # a card for Uri, shared with Noy.
     _last_month(
         db,
         month,
         monthly=[dana, yossi, adi],
         single_entry=maya,
         card_holder=uri,
+        card_partner=noy,
         owner=owner,
         instructor=instructor,
     )
@@ -268,8 +285,10 @@ def fill(db: Session) -> None:
     _sign_form(db, eitan, MALE, signer="אבי גולן")
     choose_plan(db, eitan, Plan.MONTHLY, month, by=owner)
 
-    # Valid form, a punch card from last month with entries left.
+    # Valid form, a punch card from last month with entries left, and its
+    # partner: the card covers both.
     _sign_form(db, uri, MALE)
+    _sign_form(db, noy, FEMALE)
 
     # Valid form, no plan yet: the phone's plan page.
     _sign_form(db, add("ליאור", "שפירא", "050-555-0107", date(1988, 3, 17)), FEMALE)
