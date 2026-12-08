@@ -1,5 +1,6 @@
 """The monthly report's calculation (design doc: "Monthly report"; decisions
-0042, 0043): each plan, punch cards in the month bought and the next, a card running out mid-month, corrections, the
+0042, 0043, 0057): each plan, punch cards in the month bought and the next,
+a shared card's partner, a card running out mid-month, corrections, the
 Israel-local month boundary, and the same answer every time. The history
 is written straight into the tables. Names and amounts are made up."""
 
@@ -22,6 +23,7 @@ from app.core.models import (
     PlanChoice,
     Price,
     PunchCard,
+    PunchCardPartner,
     StaffUser,
 )
 from app.core.months import Month
@@ -431,3 +433,99 @@ def test_a_past_month_comes_out_the_same_after_later_activity(
     db.flush()
 
     assert calculate(db, NOV) == before
+
+
+# --- A shared card's partner (decision 0057) ----------------------------
+
+
+def share(
+    db: Session, card: PunchCard, partner: Customer, staff: StaffUser
+) -> PunchCardPartner:
+    link = PunchCardPartner(
+        punch_card_id=card.id, customer_id=partner.id, staff_user_id=staff.id
+    )
+    db.add(link)
+    db.flush()
+    return link
+
+
+def test_a_partner_who_used_the_card_gets_a_zero_row_naming_the_buyer(
+    db: Session, staff: StaffUser
+) -> None:
+    maya = add_customer(db, "Maya", "Katz")
+    noa = add_customer(db, "Noa", "Friedman")
+    card = buy(db, maya, DEC, day=3)
+    share(db, card, noa, staff)
+    visit(db, noa, staff, at(DEC, 5), card)
+    visit(db, noa, staff, at(DEC, 9), card)
+
+    report = calculate(db, DEC)
+
+    shared, bought = report.rows
+    assert shared == ReportRow(
+        customer_id=noa.id,
+        first_name="Noa",
+        last_name="Friedman",
+        plans=(Plan.PUNCH_CARD,),
+        payment_agorot=0,
+        ends_on=date(2027, 2, 28),
+        shared_card_of=("Maya Katz",),
+    )
+    assert bought.customer_id == maya.id
+    assert bought.payment_agorot == CARD
+    assert bought.shared_card_of == ()
+    assert report.total_agorot == CARD
+
+
+def test_a_partner_appears_only_in_months_they_used_the_card(
+    db: Session, staff: StaffUser
+) -> None:
+    maya = add_customer(db, "Maya", "Katz")
+    noa = add_customer(db, "Noa", "Friedman")
+    card = buy(db, maya, NOV)
+    share(db, card, noa, staff)
+    visit(db, noa, staff, at(DEC, 5), card)
+
+    assert [row.customer_id for row in calculate(db, NOV).rows] == [maya.id]
+    assert {row.customer_id for row in calculate(db, DEC).rows} == {maya.id, noa.id}
+    assert [row.customer_id for row in calculate(db, JAN).rows] == [maya.id]
+
+
+def test_a_linked_partner_who_never_used_the_card_has_no_row(
+    db: Session, staff: StaffUser
+) -> None:
+    maya = add_customer(db, "Maya", "Katz")
+    share(db, buy(db, maya, DEC), add_customer(db, "Noa", "Friedman"), staff)
+
+    assert [row.customer_id for row in calculate(db, DEC).rows] == [maya.id]
+
+
+def test_single_entry_then_the_shared_card_in_one_month(
+    db: Session, staff: StaffUser
+) -> None:
+    maya = add_customer(db, "Maya", "Katz")
+    noa = add_customer(db, "Noa", "Friedman")
+    choose(db, noa, Plan.SINGLE_ENTRY, DEC, SINGLE, when=at(DEC, 2))
+    visit(db, noa, staff, at(DEC, 2), None)
+    visit(db, noa, staff, at(DEC, 4), None)
+    card = buy(db, maya, DEC, day=6)
+    share(db, card, noa, staff)
+    visit(db, noa, staff, at(DEC, 8), card)
+
+    row = next(r for r in calculate(db, DEC).rows if r.customer_id == noa.id)
+
+    assert row.plans == (Plan.SINGLE_ENTRY, Plan.PUNCH_CARD)
+    assert row.shared_card_of == (None, "Maya Katz")
+    # The two visits before the link, and 0 for the card.
+    assert row.payment_agorot == 2 * SINGLE
+    assert row.ends_on == date(2027, 2, 28)
+
+
+def test_the_buyers_own_visits_never_make_a_partner_row(
+    db: Session, staff: StaffUser
+) -> None:
+    maya = add_customer(db, "Maya", "Katz")
+    card = buy(db, maya, DEC)
+    visit(db, maya, staff, at(DEC, 5), card)
+
+    assert only_row(calculate(db, DEC)).shared_card_of == ()

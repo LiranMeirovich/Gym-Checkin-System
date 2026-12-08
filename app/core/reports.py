@@ -14,6 +14,10 @@ thing they had in the month is a **charge**:
   entries left on this month's 1st: 0, with the same end date (decision
   0059: a card counts through the end of the second month after it's
   bought).
+- **A shared punch card**, for its partner (decision 0057): 0, with the
+  card's end date, marked as the buyer's card, in each month the partner
+  checked in on it. Check-ins are never changed and a partner can't be
+  removed once they've used the card, so a past month regenerates the same.
 
 Plan choices are read with ``app.core.plans.is_active()``: a choice counts
 while nothing replaces it, and a "no plan" row covers nothing (decision
@@ -31,8 +35,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, case, func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.core.clock import start_of_local_day
 from app.core.models import CARD_ENTRIES, CheckIn, Customer, Plan, PlanChoice, PunchCard
@@ -52,6 +56,9 @@ class ReportRow:
     payment_agorot: int
     # The latest plan's end; ``None`` when that's single entry.
     ends_on: date | None
+    # For each of ``plans``, the buyer's name when it's a punch card shared
+    # with this customer, else ``None``. Empty when none is (decision 0057).
+    shared_card_of: tuple[str | None, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,6 +79,8 @@ class _Charge:
     # When the choice was made or the card bought: orders a row's charges.
     made_at: datetime
     made_id: int
+    # The buyer's name, for a partner's share of a card.
+    shared_card_of: str | None = None
 
 
 def calculate(db: Session, month: Month) -> MonthReport:
@@ -83,6 +92,7 @@ def calculate(db: Session, month: Month) -> MonthReport:
     for customer_id, charge in [
         *_plan_charges(db, month, starts, ends),
         *_card_charges(db, month, starts),
+        *_shared_card_charges(db, starts, ends),
     ]:
         charges[customer_id].append(charge)
     customers = db.scalars(select(Customer).where(Customer.id.in_(charges))).all()
@@ -168,8 +178,46 @@ def _card_charges(
     return result
 
 
+def _shared_card_charges(
+    db: Session, starts: datetime, ends: datetime
+) -> list[tuple[int, _Charge]]:
+    """A 0 charge for each partner who checked in on someone else's card
+    between ``starts`` and ``ends``, made when they first used it."""
+    buyer = aliased(Customer)
+    in_month = and_(CheckIn.checked_in_at >= starts, CheckIn.checked_in_at < ends)
+    rows = db.execute(
+        select(
+            CheckIn.customer_id,
+            PunchCard,
+            buyer.first_name,
+            buyer.last_name,
+            func.min(CheckIn.checked_in_at),
+        )
+        .join(PunchCard, PunchCard.id == CheckIn.punch_card_id)
+        .join(buyer, buyer.id == PunchCard.customer_id)
+        .where(CheckIn.customer_id != PunchCard.customer_id)
+        .group_by(CheckIn.customer_id, PunchCard.id)
+        .having(func.sum(case((in_month, 1), else_=0)) > 0)
+    ).all()
+    return [
+        (
+            partner_id,
+            _Charge(
+                Plan.PUNCH_CARD,
+                0,
+                card.expires_on - timedelta(days=1),
+                first_used,
+                card.id,
+                shared_card_of=f"{first_name} {last_name}",
+            ),
+        )
+        for partner_id, card, first_name, last_name, first_used in rows
+    ]
+
+
 def _row(customer: Customer, charges: list[_Charge]) -> ReportRow:
     ordered = sorted(charges, key=lambda c: (c.made_at, c.plan, c.made_id))
+    shared = tuple(charge.shared_card_of for charge in ordered)
     return ReportRow(
         customer_id=customer.id,
         first_name=customer.first_name,
@@ -177,6 +225,7 @@ def _row(customer: Customer, charges: list[_Charge]) -> ReportRow:
         plans=tuple(charge.plan for charge in ordered),
         payment_agorot=sum(charge.payment_agorot for charge in ordered),
         ends_on=ordered[-1].ends_on,
+        shared_card_of=shared if any(shared) else (),
     )
 
 

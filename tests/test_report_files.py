@@ -48,6 +48,20 @@ def test_two_plans_are_joined_in_order() -> None:
     assert plan_names(ROWS[0]) == "חודשי"
 
 
+def test_a_shared_card_names_its_buyer() -> None:  # decision 0057
+    row = ReportRow(
+        4,
+        "Tal",
+        "Levi",
+        (Plan.SINGLE_ENTRY, Plan.PUNCH_CARD),
+        8000,
+        date(2027, 1, 31),
+        shared_card_of=(None, "Maya Katz"),
+    )
+
+    assert plan_names(row) == "כניסה בודדת + כרטיסייה (משותפת עם Maya Katz)"
+
+
 # --- Excel ---------------------------------------------------------------
 
 
