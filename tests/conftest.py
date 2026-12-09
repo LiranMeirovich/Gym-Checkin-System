@@ -72,6 +72,13 @@ def use_database_key(monkeypatch: pytest.MonkeyPatch, key: str | None) -> None:
     get_settings.cache_clear()
 
 
+def use_launch_month(monkeypatch: pytest.MonkeyPatch, month: str) -> None:
+    """Set GYM_LAUNCH_MONTH, the pre-launch pilot's switch (decision 0060),
+    as a freshly started process would see it."""
+    monkeypatch.setenv("GYM_LAUNCH_MONTH", month)
+    get_settings.cache_clear()
+
+
 def use_prod(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
     """A complete, made-up prod config with its paths under ``folder``, as a
     freshly started process would load it. Nothing here is a real secret."""

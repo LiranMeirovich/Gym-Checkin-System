@@ -135,6 +135,13 @@ class Settings(BaseSettings):
     smtp_user: str | None = None
     smtp_password: SecretStr | None = None
 
+    # Temporary, for the pre-launch pilot (decision 0060): the month the
+    # gym officially launches, as YYYY-MM (e.g. "2027-01"). A punch card
+    # bought before it stops counting at the end of the month before it,
+    # so no pilot card carries into the launch (app.core.punch_cards).
+    # Unset, cards follow the normal rule. Remove after the launch.
+    launch_month: str | None = None
+
     @model_validator(mode="before")
     @classmethod
     def _dev_gets_a_random_key(cls, data: Any) -> Any:
@@ -209,6 +216,15 @@ class Settings(BaseSettings):
             value.get_secret_value()
         ):
             raise ValueError("must be 64 hex characters (a 256-bit key)")
+        return value
+
+    @field_validator("launch_month")
+    @classmethod
+    def _launch_month_is_a_month(cls, value: str | None) -> str | None:
+        # Checked here rather than with app.core.months.Month, which
+        # imports the clock and so this module.
+        if value is not None and not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", value):
+            raise ValueError(f"{value!r} is not a month written YYYY-MM")
         return value
 
     @field_validator("smtp_host", "smtp_user")

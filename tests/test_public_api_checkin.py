@@ -32,7 +32,7 @@ from app.core.phone_links import issue_link_code
 from app.core.staff_sessions import hash_token
 from app.public.device import DEVICE_COOKIE
 from app.public.main import app as public_app
-from tests.conftest import THROUGH_THE_TUNNEL
+from tests.conftest import THROUGH_THE_TUNNEL, use_launch_month
 
 FAKE_PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$fake"
 ORIGIN = "https://checkin.example.com"
@@ -296,6 +296,22 @@ def test_no_plan_is_plan_required_with_the_options(
         ],
     }
     assert visits(db) == []
+
+
+def test_before_launch_the_plan_page_promises_the_card_until_the_31st(
+    linked: TestClient,
+    db: Session,
+    valid_form: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The pre-launch pilot (decision 0060): bought in November 2026, a card
+    # counts only until the end of December.
+    use_launch_month(monkeypatch, "2027-01")
+
+    response = check_in(linked)
+
+    assert response.status_code == 409
+    assert response.json()["options"][-1]["valid_until"] == "2026-12-31"
 
 
 def test_choosing_a_plan_checks_in_with_it(
