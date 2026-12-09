@@ -30,6 +30,7 @@ from app.core.models import (
 from app.core.months import Month
 from app.core.permissions import Role
 from app.core.staff import create_owner, create_staff_user
+from tests.conftest import use_launch_month
 
 ORIGIN = "http://127.0.0.1:8000"
 SAME_ORIGIN = {"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"}
@@ -378,6 +379,34 @@ def test_the_manager_sells_a_punch_card_with_the_check_in(
     [row] = recorded(db)
     assert row.punch_card_id is not None
     assert choices(db) == []
+
+
+@pytest.fixture
+def pilot(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pre-launch pilot (decision 0060), set before anyone logs in:
+    reloading the settings in dev makes a new CSRF signing key."""
+    use_launch_month(monkeypatch, "2027-01")
+
+
+def test_before_launch_the_desk_sells_a_card_until_the_31st(
+    pilot: None,
+    as_manager: Staff,
+    db: Session,
+    customer: Customer,
+    valid_form: None,
+    prices: None,
+) -> None:
+    card_price(db)
+    refused = as_manager.check_in(customer.id)
+    assert refused.json()["options"][-1]["valid_until"] == "2026-12-31"
+
+    response = as_manager.check_in(customer.id, {"plan": "punch_card"})
+
+    assert response.json()["punch_card"] == {
+        "entries_left": 14,
+        "expires_on": "2027-01-01",
+        "valid_until": "2026-12-31",
+    }
 
 
 def test_an_instructor_uses_the_active_card(

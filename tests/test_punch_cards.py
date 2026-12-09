@@ -59,8 +59,11 @@ from app.core.punch_cards import (
     active_card,
     buy_card,
     card_history,
+    card_month,
     expiry_for,
+    valid_until_for,
 )
+from tests.conftest import use_launch_month
 
 # Midday on 15 November 2026, UTC (14:00 in Israel).
 START = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
@@ -237,6 +240,104 @@ def test_a_card_expires_on_the_first_of_the_third_month_after(  # decision 0059
     bought: Month, expires: date
 ) -> None:
     assert expiry_for(bought) == expires
+
+
+# The pre-launch pilot (decision 0060): GYM_LAUNCH_MONTH=2027-01
+
+
+@pytest.mark.parametrize(
+    ("bought", "stored"),
+    [
+        (Month(2026, 9), Month(2026, 9)),
+        (Month(2026, 10), Month(2026, 10)),
+        (Month(2026, 11), Month(2026, 10)),
+        (Month(2026, 12), Month(2026, 10)),
+        (Month(2027, 1), Month(2027, 1)),
+        (Month(2027, 2), Month(2027, 2)),
+    ],
+)
+def test_before_launch_a_card_is_stored_so_it_ends_with_december(
+    bought: Month, stored: Month, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GYM_ENVIRONMENT", "dev")
+    use_launch_month(monkeypatch, "2027-01")
+
+    assert card_month(bought) == stored
+
+
+def test_without_a_launch_month_nothing_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GYM_ENVIRONMENT", "dev")
+    assert card_month(Month(2026, 12)) == Month(2026, 12)
+    assert valid_until_for(Month(2026, 12)) == date(2027, 2, 28)
+
+
+def test_a_pilot_card_bought_in_december_ends_on_the_31st_at_decembers_price(
+    db: Session,
+    clock: Clock,
+    customer: Customer,
+    phone: DeviceSession,
+    prices: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_launch_month(monkeypatch, "2027-01")
+    add_price(db, Plan.PUNCH_CARD, 55000, Month(2026, 12))
+    clock.now = israel(2026, 12, 9, 18)
+
+    with pytest.raises(PlanRequiredError) as refused:
+        check_in_by_phone(db, phone)
+    assert valid_until_for(refused.value.month) == date(2026, 12, 31)
+    card = buy_on_phone(db, phone)
+
+    assert card.price_agorot == 55000
+    assert card.bought_month == Month(2026, 10)
+    assert card.expires_on == date(2027, 1, 1)
+    [entry] = card_history(db, customer)
+    assert entry.valid_until == date(2026, 12, 31)
+    # It no longer counts on the launch month's first day.
+    clock.now = israel(2027, 1, 1, 8)
+    assert active_card(db, customer) is None
+    with pytest.raises(PlanRequiredError):
+        check_in_by_phone(db, phone)
+
+
+def test_a_card_bought_in_the_launch_month_follows_the_normal_rule(
+    db: Session,
+    clock: Clock,
+    phone: DeviceSession,
+    prices: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_launch_month(monkeypatch, "2027-01")
+    clock.now = israel(2027, 1, 1, 8)
+
+    card = buy_on_phone(db, phone)
+
+    assert card.bought_month == Month(2027, 1)
+    assert card.expires_on == date(2027, 4, 1)
+    assert valid_until_for(Month(2027, 1)) == date(2027, 3, 31)
+
+
+def test_a_pilot_card_sold_at_the_desk_logs_its_stored_month(
+    db: Session,
+    customer: Customer,
+    manager: StaffUser,
+    prices: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The activity log shows October, the stored month (decision 0060).
+    use_launch_month(monkeypatch, "2027-01")
+
+    check_in_manually(db, customer, by=manager, plan=Plan.PUNCH_CARD)
+
+    [bought, _] = logged(db)
+    assert json.loads(bought.after_json or "null") == {
+        "customer_id": customer.id,
+        "price_agorot": CARD_PRICE,
+        "bought_month": "2026-10",
+        "expires_on": "2027-01-01",
+    }
 
 
 # Buying on the phone
