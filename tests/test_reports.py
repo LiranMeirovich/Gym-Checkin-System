@@ -262,6 +262,27 @@ def test_a_card_with_entries_left_shows_zero_in_each_of_the_next_two_months(
     assert calculate(db, Month(2027, 2)).rows == ()
 
 
+def test_a_pilot_card_has_no_row_in_the_launch_month(
+    db: Session, staff: StaffUser
+) -> None:
+    # Bought on 9 December 2026 before a January 2027 launch, it's stored as
+    # October's (decision 0060) and still has entries left at the year's end.
+    noa = add_customer(db)
+    card = PunchCard(
+        customer_id=noa.id,
+        price_agorot=CARD,
+        bought_month=OCT,
+        expires_on=expiry_for(OCT),
+        bought_at=at(DEC, 9),
+        bought_by=ChosenBy.CUSTOMER,
+    )
+    db.add(card)
+    db.flush()
+    visit(db, noa, staff, at(DEC, 10), card)
+
+    assert calculate(db, JAN).rows == ()
+
+
 def test_a_card_used_up_in_the_next_month_has_no_row_after_it(
     db: Session, staff: StaffUser
 ) -> None:
