@@ -28,8 +28,9 @@ from app.core.models import (
 )
 from app.core.months import Month
 from app.core.permissions import Role
-from app.core.punch_cards import expiry_for
+from app.core.punch_cards import buy_card, expiry_for
 from app.core.reports import MonthReport, ReportRow, calculate
+from tests.conftest import use_launch_month
 
 OCT = Month(2026, 10)
 NOV = Month(2026, 11)
@@ -263,23 +264,17 @@ def test_a_card_with_entries_left_shows_zero_in_each_of_the_next_two_months(
 
 
 def test_a_pilot_card_has_no_row_in_the_launch_month(
-    db: Session, staff: StaffUser
+    db: Session, staff: StaffUser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Bought on 9 December 2026 before a January 2027 launch, it's stored as
-    # October's (decision 0060) and still has entries left at the year's end.
+    # Bought in December 2026 before a January 2027 launch (decision 0060),
+    # with entries left at the year's end.
+    use_launch_month(monkeypatch, "2027-01")
+    db.add(Price(plan=Plan.PUNCH_CARD, amount_agorot=CARD, valid_from_month=OCT))
     noa = add_customer(db)
-    card = PunchCard(
-        customer_id=noa.id,
-        price_agorot=CARD,
-        bought_month=OCT,
-        expires_on=expiry_for(OCT),
-        bought_at=at(DEC, 9),
-        bought_by=ChosenBy.CUSTOMER,
-    )
-    db.add(card)
-    db.flush()
+    card = buy_card(db, noa, DEC, date(2026, 12, 9), by=None)
     visit(db, noa, staff, at(DEC, 10), card)
 
+    assert card.bought_month == OCT
     assert calculate(db, JAN).rows == ()
 
 

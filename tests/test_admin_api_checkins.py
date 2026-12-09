@@ -381,21 +381,19 @@ def test_the_manager_sells_a_punch_card_with_the_check_in(
     assert choices(db) == []
 
 
-@pytest.fixture
-def pilot(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The pre-launch pilot (decision 0060), set before anyone logs in:
-    reloading the settings in dev makes a new CSRF signing key."""
-    use_launch_month(monkeypatch, "2027-01")
-
-
 def test_before_launch_the_desk_sells_a_card_until_the_31st(
-    pilot: None,
-    as_manager: Staff,
+    client: TestClient,
+    manager: StaffUser,
     db: Session,
     customer: Customer,
     valid_form: None,
     prices: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The pre-launch pilot (decision 0060). Logged in only after it's set:
+    # reloading the settings in dev makes a new CSRF signing key.
+    use_launch_month(monkeypatch, "2027-01")
+    as_manager = Staff(client, manager)
     card_price(db)
     refused = as_manager.check_in(customer.id)
     assert refused.json()["options"][-1]["valid_until"] == "2026-12-31"
