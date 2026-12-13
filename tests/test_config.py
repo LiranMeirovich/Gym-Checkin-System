@@ -466,3 +466,27 @@ def test_dev_keeps_relative_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.database_path == Path("gym.db")
     assert settings.reports_dir == Path("reports")
     assert settings.backups_dir == Path("backups")
+
+
+def test_launch_month_is_unset_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GYM_ENVIRONMENT", "dev")
+
+    assert Settings().launch_month is None
+
+
+def test_launch_month_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GYM_ENVIRONMENT", "dev")
+    monkeypatch.setenv("GYM_LAUNCH_MONTH", "2027-01")
+
+    assert Settings().launch_month == "2027-01"
+
+
+@pytest.mark.parametrize("month", ["2027-1", "2027-13", "2027-00", "01-2027", "x"])
+def test_launch_month_must_be_a_month(
+    month: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GYM_ENVIRONMENT", "dev")
+    monkeypatch.setenv("GYM_LAUNCH_MONTH", month)
+
+    with pytest.raises(ValidationError, match="YYYY-MM"):
+        Settings()

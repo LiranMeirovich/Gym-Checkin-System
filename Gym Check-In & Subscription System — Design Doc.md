@@ -207,7 +207,7 @@ Choices are never overwritten. Each one is a row with plan, months covered, pric
 A punch card is 15 entries bought for one price; each check-in uses one entry, and the customer pays again only when they buy a new card.
 
 - **Buying**: chosen like a plan, on the phone's plan page or by the manager at a manual check-in (an instructor's check-in falls back to single entry, decision 0017). The price at that moment is copied onto the card; a later price change never touches it.
-- **Expiry**: fixed by the month it was bought. Bought on any day of month X, it's valid until the end of month X+2 and expired on the 1st of month X+3 (bought on 1 or 28 January, it counts through 31 March). Unused entries are lost.
+- **Expiry**: fixed by the month it was bought. Bought on any day of month X, it's valid until the end of month X+2 and expired on the 1st of month X+3 (bought on 1 or 28 January, it counts through 31 March). Unused entries are lost. Before the launch (the pilot, decision 0060), a card stops counting at the end of the month before the launch month.
 - **One at a time**: no new card while one is active, and never a card alongside a monthly plan.
 - **Across months**: an active card covers the following months too; the check-in uses an entry with no plan page. When it runs out or expires mid-month, the next check-in shows the plan page, as at the start of a month.
 - **Storage**: its own table (`punch_cards`), not `plan_choices`, because a card isn't tied to calendar months. The remaining balance is never stored: it's 15 minus the check-ins charged to the card (`checkins.punch_card_id`), so history stays intact and reports stay reproducible.

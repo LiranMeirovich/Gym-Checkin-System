@@ -4,8 +4,11 @@ their card history (design doc: "Punch cards"; decision 0042).
 A card has ``CARD_ENTRIES`` entries for one price, copied from the price
 table when it's bought. Bought in month X, it counts until the end of month
 X+2: ``expires_on`` is the 1st of month X+3, an Israel-local date, and unused
-entries are lost then (decision 0059). Its balance is never stored: it's ``CARD_ENTRIES``
-minus the check-ins charged to it.
+entries are lost then (decision 0059). Before the gym's launch month
+(``GYM_LAUNCH_MONTH``, the pre-launch pilot, decision 0060) a card stops
+counting at the end of the month before it: see ``card_month()``. Its
+balance is never stored: it's ``CARD_ENTRIES`` minus the check-ins charged
+to it.
 
 A card is **active** on a day while it hasn't expired and has entries left.
 It counts for its buyer and for the partner linked to it, if any
@@ -35,6 +38,7 @@ from sqlalchemy.sql import ColumnElement
 
 from app.core.activity_log import Action, Target, record
 from app.core.clock import to_local, utc_now
+from app.core.config import get_settings
 from app.core.customers import CustomerInactiveError
 from app.core.models import (
     CARD_ENTRIES,
@@ -89,11 +93,29 @@ def expiry_for(bought: Month) -> date:
     return date(expired.year, expired.month, 1)
 
 
+def card_month(bought: Month) -> Month:
+    """The month stored as a card's ``bought_month`` when it's bought in
+    ``bought``: that month, unless its card would count past the start of
+    the launch month (``GYM_LAUNCH_MONTH``, decision 0060). Then it's three
+    months before the launch month, so the card expires on the launch
+    month's 1st, as the ``expires_on`` CHECK requires. Never lengthens a
+    card. Temporary, for the pre-launch pilot: remove after the launch."""
+    launch_text = get_settings().launch_month
+    if launch_text is None:
+        return bought
+    pilot_month = Month.parse(launch_text).plus(-3)
+    # Bought in the two months before launch: its card would carry into it.
+    if pilot_month < bought < pilot_month.plus(3):
+        return pilot_month
+    return bought
+
+
 def valid_until_for(bought: Month) -> date:
     """The last day a card bought in ``bought`` counts: the end of the
-    second month after it. What the plan page promises before the card is
-    bought."""
-    return expiry_for(bought) - timedelta(days=1)
+    second month after it, or the end of the month before the launch month
+    in the pilot (``card_month()``). What the plan page promises before the
+    card is bought."""
+    return expiry_for(card_month(bought)) - timedelta(days=1)
 
 
 def card_balance(db: Session, card: PunchCard) -> CardBalance:
@@ -167,7 +189,8 @@ def buy_card(
     *,
     by: StaffUser | None,
 ) -> PunchCard:
-    """``customer`` buys a card in ``month``, at that month's price: on
+    """``customer`` buys a card in ``month``, at that month's price (its
+    stored month and expiry may be earlier in the pilot, ``card_month()``): on
     their phone when ``by`` is ``None``, or from staff member ``by`` at a
     manual check-in (logged).
 
@@ -186,11 +209,12 @@ def buy_card(
     price = price_for(db, Plan.PUNCH_CARD, month)
     if price is None:
         raise PriceNotSetError(Plan.PUNCH_CARD)
+    stored = card_month(month)
     card = PunchCard(
         customer_id=customer.id,
         price_agorot=price.amount_agorot,
-        bought_month=month,
-        expires_on=expiry_for(month),
+        bought_month=stored,
+        expires_on=expiry_for(stored),
         bought_by=ChosenBy.STAFF if by is not None else ChosenBy.CUSTOMER,
         staff_user_id=None if by is None else by.id,
     )
