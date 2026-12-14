@@ -18,6 +18,12 @@
   min-width: 3rem;
 }
 
+/* The logo alone, without the name beside it. */
+.phoneHeader {
+  height: 5.5rem;
+  min-width: 5.5rem;
+}
+
 .hero {
   height: 9rem;
   min-width: 9rem;
@@ -25,8 +31,8 @@
 }
 
 .result {
-  height: 11rem;
-  min-width: 11rem;
+  height: 13rem;
+  min-width: 13rem;
   justify-content: center;
 }
 
@@ -45,7 +51,8 @@
   color: var(--navy);
 }
 
-.header .wordmark {
+.header .wordmark,
+.phoneHeader .wordmark {
   font-size: var(--text-l);
 }
 
