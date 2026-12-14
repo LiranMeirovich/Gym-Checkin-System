@@ -90,6 +90,31 @@ Decided, to build after milestone 6's server work and before launch (protected a
 
 - Backdated check-in (decision 0054): a check-in with an earlier date and time, for visits during an internet outage (today they land on the day they're entered, and across a month's end in the next month's plan, punch card and report). Its own feature, protected area (check-in and report rules): who may use it (likely managers only), how far back, logging, the 10-minute repeat guard, plans, punch cards and already generated reports.
 
+## After launch: requested changes
+Asked for by the manager after the launch (decided 2026-12-14). One feature each, in this order; each starts with `/start-feature`.
+1. **Wording and the phone's first screen.**
+   - A new phone opens on sign-up; "already a customer? scan a code" becomes the second option.
+   - Plan names: חודשי becomes "חופשי חודשי" and כניסה בודדת becomes "כניסה חד פעמית", on every screen (`frontend/src/shared/plans.ts`) and in the report files (`app/core/report_files.py`).
+   - Past reports regenerated later show the new names too; only the labels change, never the figures. Record that as a decision, since it bends "past reports regenerate identically".
+2. **The phone's look** (use the frontend-design skill).
+   - A date-of-birth picker that behaves the same on every phone (recommended: day, month and year dropdowns instead of the browser's date input).
+   - A new logo and a background image. Both are gym-specific, so they go in the git-ignored `branding/` folder like the current logo, never in the repo or `frontend/`.
+3. **Parent approval by email** (protected areas: customer sign-up, health form; new public route; schema, needs `/migration`).
+   - **First:** the manager confirms with the insurer that a parent's approval by email counts instead of the parent's consent signed on the health form. The answer decides whether the form's parent section can go.
+   - A customer under 18 gives a parent's email at sign-up. The parent gets an email with a one-time link to approve; its token is stored only as a hash (like link codes).
+   - The parent has 2 days. Unanswered, the customer is marked on the dashboard, and the manager can send the email again or mark the customer as declined (both logged).
+   - It never blocks check-in: the customer checks in while it's pending, and after a decline it's the manager's to deal with at the gym.
+   - It replaces the parent's consent on the health form, since bringing a parent to every sign-up isn't practical.
+4. **Special groups** (אוכלוסיות מיוחדות; protected areas: prices, plans, report; schema, needs `/migration`).
+   - Groups are data, not code: two to start (קומונרים, שמוץ), names managed in the app. The manager tags a customer with at most one group (logged).
+   - Every group pays the same group prices, set in settings and changing from a given month like today's prices. **Still open:** a separate price table or a % reduction off the normal prices; the developer settles it with the manager before planning, since it decides the schema.
+   - Groups have no single-entry option. The report shows group members in their own section.
+   - Replaces the "one price per plan" part of decision 0036 (the under-18 price it dropped was a separate case); record a new decision.
+
+Not now:
+- Editing name and date of birth on the health form: left as is (staff can already correct the date of birth on the customer page). Revisit if it keeps coming up.
+- Editing plan names in settings: maybe later, not a priority.
+
 ## Before launch: confirm with the manager
 - During an internet outage nobody can check in (decision 0054): a paper list at the desk for the visits, entered in the admin app once it's back, the same day if possible.
 - Staff stay with a customer filling in the health form on the desk PC: the form runs in a logged-in staff session, so a customer left alone could leave it for the admin app, and a manager's 5-minute lock can wipe a slow customer's form (no customer mode, decision 0037). A customer tablet with its own screen may come later.
