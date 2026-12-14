@@ -93,9 +93,10 @@ Decided, to build after milestone 6's server work and before launch (protected a
 ## After launch: requested changes
 Asked for by the manager after the launch (decided 2026-12-14). One feature each, in this order; each starts with `/start-feature`.
 1. ~~Wording and the phone's first screen~~: done (decision 0061). The link page's lead ("בפעם הראשונה צריך לקשר את הטלפון…") was written when it was the first screen; reword it if the manager wants.
-2. **The phone's look** (use the frontend-design skill).
-   - A date-of-birth picker that behaves the same on every phone (recommended: day, month and year dropdowns instead of the browser's date input).
-   - A new logo and a background image. Both are gym-specific, so they go in the git-ignored `branding/` folder like the current logo, never in the repo or `frontend/`.
+2. ~~The phone's look: logo and background~~: done. The logo replaces the drawn kettlebell on the check-in result, stands alone in the phone's top bar and is the tab icon in both apps; `branding/background.jpg` repeats faintly behind the phone pages (both git-ignored; copy them to the server's `branding/` folder).
+   - The health form's long text sits straight on the background; put it on a white panel, or raise `--background-veil`, if it reads as too busy on real phones.
+   - The background on the admin screens too, later (the developer's call; `/api/branding` already reports `has_background` there).
+2b. **Date-of-birth picker** (its own feature, split from change 2): one that behaves the same on every phone (recommended: day, month and year dropdowns instead of the browser's date input).
 3. **Parent approval by email** (protected areas: customer sign-up, health form; new public route; schema, needs `/migration`).
    - **First:** the manager confirms with the insurer that a parent's approval by email counts instead of the parent's consent signed on the health form. The answer decides whether the form's parent section can go.
    - A customer under 18 gives a parent's email at sign-up. The parent gets an email with a one-time link to approve; its token is stored only as a hash (like link codes).
