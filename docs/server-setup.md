@@ -8,7 +8,8 @@ Work through it in order. Every secret you create along the way goes on the list
 
 - A dedicated machine (64-bit, a few GB of RAM and disk are plenty) with a keyboard and screen for the install.
 - A domain on Cloudflare (step 4), and a Cloudflare account.
-- The gym's Google account: it sends the monthly report and holds the off-site backups.
+- The gym's Google account: it sends the monthly report.
+- A Google account for the off-site backups (the **backup account**). It can be the gym's account or one used only for backups; either way the gym owns it. This installation uses a backups-only one.
 - A password manager or a printed sheet in the manager's office, for the keys.
 - A PC to run the server from, with Tailscale on it, and a Tailscale account (the developer's own for now): step 9.
 
@@ -83,7 +84,7 @@ Follow [Running with Docker](docker.md), "First install", from step 1: it covers
 
 ## 6. Off-site backups
 
-The admin app makes an encrypted backup every night at 22:00 in `data/backups/`. A fourth compose service, `offsite`, copies each finished backup to a `gym-backups` folder on the gym's Google Drive, and a systemd timer runs it every night at midnight ([decision 0053](decisions/0053-server-setup-os-domain-tunnel-and-off-site-backups.md)).
+The admin app makes an encrypted backup every night at 22:00 in `data/backups/`. A fourth compose service, `offsite`, copies each finished backup to a `gym-backups` folder on the backup account's Google Drive, and a systemd timer runs it every night at midnight ([decision 0053](decisions/0053-server-setup-os-domain-tunnel-and-off-site-backups.md)).
 
 - It **only adds files**: it never deletes or overwrites anything on the Drive, so a wiped or tampered backups folder can't reach the off-site copies. The Drive grows by about 0.5 MB a night; delete old files there by hand if it ever matters.
 - Google holds only the encrypted zips: without the backup password they're unreadable.
@@ -91,15 +92,17 @@ The admin app makes an encrypted backup every night at 22:00 in `data/backups/`.
 
 ### 6a. The gym's own Google client
 
-rclone signs in to Google through an "app" that the gym's Google account owns (rclone's shared one is being retired). One time, signed in to the gym's Google account:
+rclone signs in to Google through an "app" that the backup account owns (rclone's shared one is being retired). One time, in a private window signed in to the backup account only, so nothing lands in another account:
 
 1. At **console.cloud.google.com/projectcreate**, create a project, e.g. `gym-backups` (Location: *No organization*). Make sure it's the selected project for the next steps.
 2. Enable the Drive API: **console.cloud.google.com/apis/library/drive.googleapis.com** → **Enable**.
-3. The consent screen: **console.cloud.google.com/auth/overview** → **Get started**. App name `rclone`, the gym's email as support email; Audience **External**; contact email; agree → **Create**.
+3. The consent screen: **console.cloud.google.com/auth/overview** → **Get started**. App name `rclone`, the backup account's address as support email; Audience **External**; contact email; agree → **Create**.
 4. The scope: **console.cloud.google.com/auth/scopes** → **Add or remove scopes** → under *Manually add scopes* paste `https://www.googleapis.com/auth/drive.file` → **Add to table** → **Update** → **Save**. Add nothing else: other scopes reach the whole Drive.
 5. Branding: **console.cloud.google.com/auth/branding**. Application home page `https://<domain>`, privacy policy `https://<domain>/privacy` (neither has to exist: Google checks them only for verification, which this app never asks for), authorized domain `<domain>`, developer contact email. No logo (a logo makes Google require a review). **Save**.
 6. Publish: **console.cloud.google.com/auth/audience** → **Publish app** → **Confirm**, until it says *In production*. In *Testing*, Google ends the sign-in every 7 days and the copies stop.
 7. The client: **console.cloud.google.com/auth/clients** → **Create client**, type **Desktop app**, name `rclone` → **Create**. Keep the **client ID** and **client secret** with the keys.
+
+The sign-in needs the account's password (and its second factor) only here, in 6b and when reconnecting; the nightly copies don't. If 2-Step Verification is on, keep a way in that doesn't depend on one phone: its backup codes with the keys, and a second method.
 
 Keep this client for good. With `drive.file`, a client sees only the files it uploaded itself: a new client (or a new project) can't see the existing `gym-backups` folder, and would quietly start a second folder with the same name. If you ever have to make a new one, rename the old folder on the Drive first (e.g. `gym-backups-old`) and keep it until the new folder holds a month of backups.
 
@@ -115,8 +118,13 @@ Keep this client for good. With `drive.file`, a client sees only the files it up
     docker compose run --rm offsite config create gdrive drive scope=drive.file client_id=<client ID> client_secret=<client secret>
    ```
    It prints a link ending in `please go to the following link: http://127.0.0.1:53682/auth?state=...` and waits. (The `ERROR : Failed to open browser automatically` before it is harmless.)
-   - On the server's own desktop: open a **private window**, paste the **whole** link, sign in with the gym's Google account.
+   - On the server's own desktop: open a **private window**, paste the **whole** link, sign in with the backup account.
    - From another computer: first open an SSH tunnel to the server, `ssh -L 53682:127.0.0.1:53682 <user>@<server>`, then open the link in that computer's browser.
+
+   From a Windows PC with step 9 done, one PowerShell command does the tunnel and the connect together. It asks for the client ID and secret (the secret doesn't show), so neither lands in a shell history:
+   ```powershell
+   ssh -t -L 53682:127.0.0.1:53682 gym-server 'cd <checkout> && read -p ID: id && read -rsp SECRET: s && echo && docker compose run --rm offsite config create gdrive drive scope=drive.file client_id=$id client_secret=$s'
+   ```
 
    Google warns *"Google hasn't verified this app"*: it's the gym's own app, so choose **Advanced → Go to rclone (unsafe)** and allow access. The page says **Success!** and the command ends. A *state did not match* error means the link came from an older attempt: use the newest one, in a fresh private window.
 3. A first copy by hand. It lists each backup it copies:
@@ -143,7 +151,9 @@ The first command prints the service: its `WorkingDirectory=` must be this folde
 - `journalctl -u gym-offsite.service -n 20`: the last run. `Copied (new)` or `There was nothing to transfer` is fine; `Failed` or `ERROR` isn't. rclone's own lines carry UTC times.
 - **A failed copy shows nowhere else**: the dashboard's backup card shows the server's backups only. Look at the log now and then, and at the Drive folder.
 
-If the log shows an authorisation error (the sign-in revoked, the client deleted, or the gym's Google password changed), connect again: `docker compose run --rm offsite config reconnect gdrive:`, and sign in as in 6b. If someone removes `rclone` from the gym account's third-party access, the same applies.
+If the log shows an authorisation error (the sign-in revoked, the client deleted, or the backup account's password changed), connect again: `docker compose run --rm offsite config reconnect gdrive:`, and sign in as in 6b. If someone removes `rclone` from the backup account's third-party access, the same applies.
+
+**Moving to another Google account:** do 6a in the new account, then 6b's connect (it replaces the old connection) and `docker compose run --rm offsite`, which copies only the backups still on the server. Once the new Drive has its `gym-backups` folder, remove `rclone` from the old account at myaccount.google.com/permissions and delete the old folder when you no longer need its older backups.
 
 ## 7. Deploying updates
 
@@ -227,6 +237,20 @@ Claude runs on the server for operations only: deploys, logs, Docker, updates, d
 
 Remote access doesn't cover the boot: the disk stays locked, and Tailscale and SSH stay down, until someone types the LUKS passphrase at the server's own screen (step 1). Automatic reboots stay off.
 
+## 10. Moving the server
+
+The tunnel and Tailscale only connect out, so a new network needs no router or port settings. Take a screen, a keyboard, a network cable and the LUKS passphrase (not stored on or with the machine).
+
+1. **Before unplugging**, check how it's connected: `nmcli device status`. If it's on Wi-Fi only, take a cable, or save the new Wi-Fi now with `sudo nmtui` (**Edit a connection** → **Add** → **Wi-Fi**; don't activate it while out of range).
+2. Shut down: `sudo systemctl poweroff -i` (`-i`, because logged-in sessions otherwise block it).
+3. At the new place, plug in the network and power, and type the passphrase.
+4. **Check the network** with `ip -br addr`. An address starting `169.254.` means the cable is connected but nothing gave it an address: check the other end (a router's LAN port, or a live wall socket).
+5. **Check the clock.** `journalctl --list-boots` shows the time each boot started with. An old date means the motherboard's clock battery is likely flat: replace it. Until the time syncs, check-ins and backups carry the wrong date.
+6. Check `docker compose ps`, `tailscale status`, `systemctl list-timers gym-offsite.timer`, both hostnames from a phone on mobile data, SSH from another network and the dashboard's backup card.
+7. Whoever holds the key to the room should know that check-in stays down after a power cut until the passphrase is typed, and how to reach the person who has it.
+
+Setting **After Power Loss** to **Power On** in the BIOS, where the machine has it, makes it boot to the passphrase screen by itself.
+
 ## Keys to keep off the machine
 
 In a password manager or printed in the manager's office, never only on the server. Update the list when one changes.
@@ -242,7 +266,8 @@ In a password manager or printed in the manager's office, never only on the serv
 | The Google client ID and secret | `rclone/rclone.conf` | a new client can't see the existing off-site copies (step 6a) |
 | The owner's PIN | the admin app | reset on the server: `docker compose exec admin python -m app.reset_owner_pin` |
 | The Cloudflare account login | the domain, the tunnel and Access | the domain, the tunnel and the admin app's gate (who may sign in) can't be managed |
-| The gym's Google account login | email, the Drive, the Google client | the reports and the off-site backups can't be reached |
+| The gym's Google account login | the report email | the reports can't be sent once the app password needs replacing |
+| The backup account login (and its backup codes) | the Drive, the Google client | the off-site backups can't be reached |
 | The Tailscale account login | Tailscale on the server and the PCs (step 9) | no SSH from outside the local network (the server's own keyboard still works) |
 | Each device's SSH key | `~/.ssh` on that device | (replaceable: add a new device's key from the server's keyboard or another device, step 9c) |
 
