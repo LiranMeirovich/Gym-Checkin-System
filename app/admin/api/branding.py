@@ -3,7 +3,7 @@
 
 No login, like ``/api/lock-screen``: the lock screen and first-run setup
 show it before anyone is logged in. The logo itself is ``/branding/logo``
-(``app.core.branding.serve_logo``).
+(``app.core.branding.serve_branding``).
 """
 
 from fastapi import APIRouter, Request
@@ -18,4 +18,8 @@ router = APIRouter()
 @router.get("/branding")
 def branding(request: Request, db: ReadOnlyDbSession) -> Branding:
     found = load_branding(db, request.app.state.branding_dir)
-    return Branding(gym_name=found.gym_name, has_logo=found.has_logo)
+    return Branding(
+        gym_name=found.gym_name,
+        has_logo=found.has_logo,
+        has_background=found.has_background,
+    )

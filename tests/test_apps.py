@@ -88,6 +88,7 @@ def test_public_app_registers_only_expected_routes() -> None:
         "/health",
         "/api/branding",
         "/branding/logo",
+        "/branding/background",
         "/api/check-in",
         "/api/health-form",
         "/api/link",

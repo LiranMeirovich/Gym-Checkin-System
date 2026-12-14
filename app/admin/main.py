@@ -28,7 +28,7 @@ from app.admin.api import staff as api_staff
 from app.admin.api import wall_qr as api_wall_qr
 from app.admin.cloudflare_access import CloudflareAccessMiddleware
 from app.core import report_schedule
-from app.core.branding import BRANDING_DIR, serve_logo
+from app.core.branding import BRANDING_DIR, serve_branding
 from app.core.http import (
     API_PREFIX,
     AdminHostMiddleware,
@@ -95,7 +95,7 @@ def health() -> dict[str, str]:
 
 
 # The gym's logo, from the install's git-ignored branding/ folder.
-serve_logo(app, BRANDING_DIR)
+serve_branding(app, BRANDING_DIR)
 
 # Last: its catch-all answers every GET no route above claimed.
 serve_frontend(app, FRONTEND_DIST / "admin")

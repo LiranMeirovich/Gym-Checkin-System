@@ -3,7 +3,7 @@
 
 No device session needed: the link page shows it on a phone that isn't
 linked yet. Only what's on the gym's wall anyway, nothing about anyone.
-The logo itself is ``/branding/logo`` (``app.core.branding.serve_logo``).
+The logo itself is ``/branding/logo`` (``app.core.branding.serve_branding``).
 """
 
 from fastapi import APIRouter, Request
@@ -18,4 +18,8 @@ router = APIRouter()
 @router.get("/branding")
 def branding(request: Request, db: ReadOnlyDbSession) -> Branding:
     found = load_branding(db, request.app.state.branding_dir)
-    return Branding(gym_name=found.gym_name, has_logo=found.has_logo)
+    return Branding(
+        gym_name=found.gym_name,
+        has_logo=found.has_logo,
+        has_background=found.has_background,
+    )
