@@ -30,3 +30,4 @@ Decision [0003](0003-stack-additions.md) chose ruff, pytest and GitHub Actions, 
 - Security rule hits must be fixed, not silenced; a `# noqa` needs a short reason on the same line. Never write a security check as `assert` (it disappears under `python -O`).
 - Pinned SHAs don't update themselves. Updating an action means finding the new release's SHA; Dependabot can do this later (milestone 6).
 - CI and the format hook both check Python code blocks inside Markdown files, since this ruff version formats them.
+- **Docs-only PRs (2026-12-14):** a PR that changes only `docs/` and top-level Markdown files runs just the secrets scan; a first CI job (`changes`, a plain `git diff`, no extra action) skips lint and test, the frontend checks and the Docker build. Skipped jobs count as passing, so required checks still work; pushes to `main` run everything. Python code blocks in those Markdown files are then checked only by the local format hook and the run on `main`.
