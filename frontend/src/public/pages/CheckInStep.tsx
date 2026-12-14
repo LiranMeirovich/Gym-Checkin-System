@@ -21,6 +21,9 @@ import {
 } from "../../shared/plans";
 import { formatTime } from "../times";
 import { StatusBadge } from "../../shared/Status";
+import { Brand } from "../../shared/Brand";
+import { useBranding } from "../branding";
+import { useHideTopBar } from "../Layout";
 import styles from "./Phone.module.css";
 
 type CheckedIn = Schemas["CheckedIn"];
@@ -151,25 +154,35 @@ function CheckedInPage({
   formValidUntil: string | null;
 }) {
   const time = formatTime(answer.checked_in_at);
+  const branding = useBranding();
+  useHideTopBar();
+  const repeat = answer.outcome !== "checked_in";
   return (
     <>
-      {answer.outcome === "checked_in" ? (
-        <div role="status" className={styles.bell}>
-          <h1 className={styles.bellGreeting}>שלום, {firstName}</h1>
-          <p className={styles.bellWord}>אימון טוב!</p>
-          <p className={styles.bellTime}>
-            הכניסה נרשמה בשעה <bdi>{time}</bdi>
-          </p>
-        </div>
-      ) : (
-        <div role="status" className={styles.bellRepeat}>
-          <h1 className={styles.bellGreeting}>שלום, {firstName}</h1>
-          <p className={styles.bellWord}>כבר נרשמת</p>
-          <p className={styles.bellTime}>
-            בשעה <bdi>{time}</bdi>. אין צורך להירשם שוב.
-          </p>
-        </div>
-      )}
+      <div
+        role="status"
+        className={repeat ? styles.resultRepeat : styles.result}
+      >
+        <span className={styles.resultLogo}>
+          <Brand branding={branding} size="result" />
+        </span>
+        <h1 className={styles.resultGreeting}>שלום, {firstName}</h1>
+        {repeat ? (
+          <>
+            <p className={styles.resultWord}>כבר נרשמת</p>
+            <p className={styles.resultTime}>
+              בשעה <bdi>{time}</bdi>. אין צורך להירשם שוב.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className={styles.resultWord}>אימון טוב!</p>
+            <p className={styles.resultTime}>
+              הכניסה נרשמה בשעה <bdi>{time}</bdi>
+            </p>
+          </>
+        )}
+      </div>
       <ul className={styles.facts}>
         {answer.plan && (
           <li>

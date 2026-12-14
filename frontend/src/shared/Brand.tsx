@@ -8,13 +8,14 @@ export type Branding = { gym_name: string | null; has_logo: boolean };
 // Served by both apps from the install's git-ignored branding/ folder.
 const LOGO_ADDRESS = "/branding/logo";
 
-/** `size`: "header" in a top bar, "hero" at the top of a page. */
+/** `size`: "header" in a top bar, "hero" at the top of a page, "result"
+ * over the phone's check-in result. */
 export function Brand({
   branding,
   size,
 }: {
   branding: Branding | undefined;
-  size: "header" | "hero";
+  size: "header" | "hero" | "result";
 }) {
   // While the answer is on its way, keep the space so nothing jumps.
   if (!branding) return <span className={styles[size]} aria-hidden="true" />;
