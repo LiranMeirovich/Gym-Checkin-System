@@ -95,6 +95,7 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
 1. ~~Wording and the phone's first screen~~: done (decision 0061). The link page's lead ("בפעם הראשונה צריך לקשר את הטלפון…") was written when it was the first screen; reword it if the manager wants.
 2. ~~The phone's look: logo and background~~: done. The logo replaces the drawn kettlebell on the check-in result, stands alone in the phone's top bar and is the tab icon in both apps; `branding/background.jpg` repeats faintly behind the phone pages (both git-ignored; copy them to the server's `branding/` folder).
    - The health form's long text sits straight on the background; put it on a white panel, or raise `--background-veil`, if it reads as too busy on real phones.
+   - Without a logo file, the check-in result keeps the logo's 13rem height around the gym's name, leaving an empty band; size it to the name if an install ever runs without a logo.
    - The background on the admin screens too, later (the developer's call; `/api/branding` already reports `has_background` there).
 2b. **Date-of-birth picker** (its own feature, split from change 2): one that behaves the same on every phone (recommended: day, month and year dropdowns instead of the browser's date input).
 3. **Parent approval by email** (protected areas: customer sign-up, health form; new public route; schema, needs `/migration`).
