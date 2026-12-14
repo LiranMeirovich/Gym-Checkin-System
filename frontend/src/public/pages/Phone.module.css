@@ -40,7 +40,8 @@
   font-size: var(--text-l);
 }
 
-/* "New here? Sign up" under the link form, and the way back. */
+/* "Already a customer? Link…" under sign-up, and the way back under the
+   link form. */
 .switch {
   margin-block-start: var(--space-5);
   text-align: center;

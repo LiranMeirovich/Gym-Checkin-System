@@ -44,8 +44,8 @@ def test_the_title_names_the_month_in_hebrew() -> None:
 
 
 def test_two_plans_are_joined_in_order() -> None:
-    assert plan_names(ROWS[2]) == "כרטיסייה + חודשי"
-    assert plan_names(ROWS[0]) == "חודשי"
+    assert plan_names(ROWS[2]) == "כרטיסייה + חופשי חודשי"
+    assert plan_names(ROWS[0]) == "חופשי חודשי"
 
 
 def test_a_shared_card_names_its_buyer() -> None:  # decision 0057
@@ -59,7 +59,7 @@ def test_a_shared_card_names_its_buyer() -> None:  # decision 0057
         shared_card_of=(None, "Maya Katz"),
     )
 
-    assert plan_names(row) == "כניסה בודדת + כרטיסייה (משותפת עם Maya Katz)"
+    assert plan_names(row) == "כניסה חד פעמית + כרטיסייה (משותפת עם Maya Katz)"
 
 
 # --- Excel ---------------------------------------------------------------
@@ -83,9 +83,9 @@ def test_each_row_has_exact_amounts_and_real_dates() -> None:
 
     rows = [tuple(cell.value for cell in sheet[n]) for n in (4, 5, 6)]
     assert rows == [
-        ("דנה", "לוי", "חודשי", 250, datetime(2026, 11, 30)),
-        ("יוסי", "כהן", "כניסה בודדת", 120, None),
-        ("מאיה", "כץ", "כרטיסייה + חודשי", 750.5, datetime(2026, 11, 30)),
+        ("דנה", "לוי", "חופשי חודשי", 250, datetime(2026, 11, 30)),
+        ("יוסי", "כהן", "כניסה חד פעמית", 120, None),
+        ("מאיה", "כץ", "כרטיסייה + חופשי חודשי", 750.5, datetime(2026, 11, 30)),
     ]
     assert sheet["D4"].number_format == "#,##0.00"
     assert sheet["E4"].number_format == "dd/mm/yyyy"

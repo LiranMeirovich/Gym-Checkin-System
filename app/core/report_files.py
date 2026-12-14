@@ -32,8 +32,8 @@ from app.core.reports import MonthReport, ReportRow
 # The same names as the screens' ``PLAN_NAMES`` (frontend/src/shared/plans.ts):
 # change both together.
 PLAN_NAMES = {
-    Plan.MONTHLY: "חודשי",
-    Plan.SINGLE_ENTRY: "כניסה בודדת",
+    Plan.MONTHLY: "חופשי חודשי",
+    Plan.SINGLE_ENTRY: "כניסה חד פעמית",
     Plan.PUNCH_CARD: "כרטיסייה",
 }
 
@@ -68,7 +68,7 @@ def title(month: Month) -> str:
 
 
 def plan_names(row: ReportRow) -> str:
-    """The row's plans in Hebrew, in order: "כרטיסייה + חודשי". A shared
+    """The row's plans in Hebrew, in order: "כרטיסייה + חופשי חודשי". A shared
     card names its buyer: "כרטיסייה (משותפת עם מאיה כץ)" (decision 0057).
     The report preview (``Reports.tsx``) words it the same: change both
     together."""

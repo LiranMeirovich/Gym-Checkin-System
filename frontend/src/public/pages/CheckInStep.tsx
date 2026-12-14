@@ -207,7 +207,7 @@ function planLine(plan: Schemas["CoveringPlan"]): string {
     case "monthly":
       return `מסלול חודשי ל־${formatMonth(plan.start_month)}.`;
     case "single_entry":
-      return `כניסה בודדת: כל כניסה החודש נספרת בנפרד.`;
+      return `כניסה חד פעמית: כל כניסה החודש נספרת בנפרד.`;
   }
 }
 
