@@ -116,7 +116,7 @@ export function CheckInStep({
   }
   const result = checkIn.data;
   if (checkIn.isPending || result === undefined) {
-    return <p className={styles.waiting}>רושמים כניסה…</p>;
+    return <Waiting />;
   }
   if (result.kind === "checked_in") {
     return (
@@ -142,6 +142,13 @@ export function CheckInStep({
   }
   // The other answers hand over to CheckIn (the form, or the link form).
   return null;
+}
+
+/** While the check-in is on its way. The top bar is already hidden, as
+ * on the result, so the page doesn't jump when the answer comes. */
+function Waiting() {
+  useHideTopBar();
+  return <p className={styles.waiting}>רושמים כניסה…</p>;
 }
 
 function CheckedInPage({

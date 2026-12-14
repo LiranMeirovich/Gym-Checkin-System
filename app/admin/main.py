@@ -94,7 +94,8 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-# The gym's logo, from the install's git-ignored branding/ folder.
+# The gym's logo and background, from the install's git-ignored branding/
+# folder.
 serve_branding(app, BRANDING_DIR)
 
 # Last: its catch-all answers every GET no route above claimed.
