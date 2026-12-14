@@ -140,9 +140,9 @@ export function SignUpForm({
         </button>
       </form>
       <p className={styles.switch}>
-        קיבלתם קוד בדלפק?{" "}
+        כבר לקוחות?{" "}
         <button type="button" onClick={onHaveCode}>
-          קישור עם קוד
+          קשרו את הטלפון עם קוד מהדלפק
         </button>
       </p>
     </>
