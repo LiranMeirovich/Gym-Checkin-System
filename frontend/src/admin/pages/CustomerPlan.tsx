@@ -190,7 +190,7 @@ function PersonLink({ person }: { person: Schemas["CustomerName"] }) {
   );
 }
 
-/** "חודשי, ₪250". */
+/** "חופשי חודשי, ₪250". */
 export function describe(choice: PlanChoice): string {
   if (choice.plan === null || choice.unit_price_agorot === null) {
     return "ללא מסלול";

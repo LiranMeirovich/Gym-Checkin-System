@@ -471,7 +471,7 @@ function Rows({ report }: { report: Report }) {
   );
 }
 
-/** The row's plans in order, a shared card naming its buyer: "כניסה בודדת
+/** The row's plans in order, a shared card naming its buyer: "כניסה חד פעמית
  * + כרטיסייה (משותפת עם מאיה כץ)". The same wording as the files
  * (``plan_names`` in app/core/report_files.py): change both together. */
 function planNames(row: Schemas["ReportRowAnswer"]): string {
