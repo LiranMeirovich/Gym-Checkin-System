@@ -46,7 +46,8 @@ class HealthForm(Base):
     __table_args__ = (
         CheckConstraint(_is_a_date("signed_on"), name="signed_on_is_a_date"),
         CheckConstraint(_is_a_date("expires_on"), name="expires_on_is_a_date"),
-        CheckConstraint("expires_on > signed_on", name="expires_after_signed"),
+        # A form signed on 31 December lasts that one day (decision 0062).
+        CheckConstraint("expires_on >= signed_on", name="expires_on_or_after_signed"),
         CheckConstraint("json_valid(answers_json)", name="answers_json_is_json"),
         CheckConstraint(
             "length(signer_name) BETWEEN 1 AND 100", name="signer_name_length"

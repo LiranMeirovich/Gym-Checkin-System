@@ -11,7 +11,6 @@ A form with any "yes" answer is saved but doesn't count until staff add a
 doctor's note (feature 4), so it blocks check-in like a missing form.
 """
 
-import calendar
 import json
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -42,10 +41,6 @@ from app.core.permissions import Permission, Role, has_permission
 
 # Under this age on the signing day, a parent or guardian signs.
 ADULT_AGE = 18
-
-# How long a form lasts, counted from the day it's signed. Each form keeps
-# its own ``expires_on``, so changing this never touches old forms.
-VALIDITY_MONTHS = 12
 
 SIGNER_NAME_MAX_LENGTH = 100
 # The dashboard lists forms ending this many days from today or sooner
@@ -253,18 +248,12 @@ class HealthFormStatus:
 
 
 def expires_on(signed_on: date) -> date:
-    """A form's last valid day: the day before its anniversary
-    ``VALIDITY_MONTHS`` later. When that date doesn't exist (29 February in
-    a common year), the anniversary is the 1st of the next month, so the
-    form still lasts the full period and ends on the month's last day."""
-    months = signed_on.month - 1 + VALIDITY_MONTHS
-    year, month = signed_on.year + months // 12, months % 12 + 1
-    if signed_on.day <= calendar.monthrange(year, month)[1]:
-        anniversary = date(year, month, signed_on.day)
-    else:
-        next_year, next_month = (year + 1, 1) if month == 12 else (year, month + 1)
-        anniversary = date(next_year, next_month, 1)
-    return anniversary - timedelta(days=1)
+    """A form's last valid day: 31 December of the year it's signed, like
+    the official form's "valid for <year>" (decision 0062). There's no
+    carry-over: a form signed on 31 December lasts that one day. Each form
+    stores its own ``expires_on``, so changing this never touches old
+    forms."""
+    return date(signed_on.year, 12, 31)
 
 
 def signed_by_guardian(customer: Customer, signed_on: date) -> bool:

@@ -193,7 +193,7 @@ def test_an_instructor_sees_the_status(
     assert response.status_code == 200
     assert response.json() == {
         "state": "valid",
-        "valid_until": "2027-11-03",
+        "valid_until": "2026-12-31",
         "allows_check_in": True,
     }
 
@@ -206,7 +206,7 @@ def test_a_yes_answer_shows_the_manager_its_waiting(
     # Waiting, and still lets the customer in.
     assert as_manager.status(customer.id).json() == {
         "state": "needs_doctor_note",
-        "valid_until": "2027-11-03",
+        "valid_until": "2026-12-31",
         "allows_check_in": True,
     }
 
@@ -219,7 +219,7 @@ def test_a_yes_answer_shows_an_instructor_valid(
 
     assert as_instructor.status(customer.id).json() == {
         "state": "valid",
-        "valid_until": "2027-11-03",
+        "valid_until": "2026-12-31",
         "allows_check_in": True,
     }
 
@@ -265,7 +265,7 @@ def test_the_manager_lists_forms_newest_first(
         "id": newer.id,
         "form_version": CURRENT_VERSION,
         "signed_on": "2026-06-01",
-        "expires_on": "2027-05-31",
+        "expires_on": "2026-12-31",
         "signer_name": "Noa Levi",
         "signed_by_guardian": False,
         "needs_doctor_note": True,
@@ -363,7 +363,7 @@ def test_an_instructor_adds_a_note_and_the_form_counts(
     assert response.status_code == 200
     assert response.json() == {
         "state": "valid",
-        "valid_until": "2027-11-03",
+        "valid_until": "2026-12-31",
         "allows_check_in": True,
     }
     [note] = notes(db)
@@ -483,7 +483,7 @@ def test_the_manager_accepts_a_form_and_it_counts(
     assert response.status_code == 200
     assert response.json() == {
         "state": "valid",
-        "valid_until": "2027-11-03",
+        "valid_until": "2026-12-31",
         "allows_check_in": True,
     }
     [accepted] = acceptances(db)

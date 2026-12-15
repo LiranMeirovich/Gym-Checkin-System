@@ -75,7 +75,6 @@ def test_the_document_loads_only_when_asked_for(db: Session) -> None:
         {"signer_name": ""},
         {"signer_name": "x" * 101},
         {"form_version": ""},
-        {"expires_on": date(2026, 11, 4)},
         {"expires_on": date(2026, 11, 3)},
         {"document": b"not a pdf"},
         {"document": b""},
@@ -87,7 +86,6 @@ def test_the_document_loads_only_when_asked_for(db: Session) -> None:
         "empty signer",
         "long signer",
         "empty version",
-        "expires the day it was signed",
         "expires before it was signed",
         "not a pdf",
         "empty document",
@@ -98,6 +96,13 @@ def test_the_document_loads_only_when_asked_for(db: Session) -> None:
 def test_the_database_refuses_a_bad_row(db: Session, values: dict[str, object]) -> None:
     with pytest.raises(IntegrityError):
         add_form(db, **values)
+
+
+def test_a_form_may_end_on_the_day_it_was_signed(db: Session) -> None:
+    # Signed on 31 December, it counts that one day (decision 0062).
+    form = add_form(db, signed_on=date(2026, 12, 31), expires_on=date(2026, 12, 31))
+
+    assert form.expires_on == form.signed_on
 
 
 @pytest.mark.parametrize(
