@@ -40,7 +40,8 @@
   font-size: var(--text-l);
 }
 
-/* "New here? Sign up" under the link form, and the way back. */
+/* "Already a customer? Link…" under sign-up, and the way back under the
+   link form. */
 .switch {
   margin-block-start: var(--space-5);
   text-align: center;
@@ -64,71 +65,69 @@
 }
 
 /* ── The check-in result: the one bold moment ────────────────────────── */
-/* A kettlebell, after the logo: a rounded body with the handle's opening
-   cut out of its top. The greeting and the time sit in the body. */
+/* The gym's logo, large, over the greeting; the top bar is hidden here
+   so it shows once. A new check-in comes in with a small bounce; a repeat
+   is the same layout, quieter. */
 
-.bell {
-  position: relative;
+.result {
   margin: var(--space-2) auto var(--space-5);
-  width: min(100%, 22rem);
-  aspect-ratio: 1 / 1.08;
-  padding: 44% var(--space-5) var(--space-5);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   text-align: center;
-  color: var(--paper);
-  background: linear-gradient(170deg, var(--steel) 0%, var(--navy) 70%);
-  border: none;
-  border-radius: 42% 42% 46% 46% / 30% 30% 52% 52%;
-  animation: bell-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-}
-
-/* The handle's opening, in the page's own colour. */
-.bell::before {
-  content: "";
-  position: absolute;
-  inset-block-start: 8%;
-  inset-inline-start: 26%;
-  width: 48%;
-  height: 23%;
-  border-radius: 40% 40% 24% 24% / 55% 55% 32% 32%;
-  background: var(--mist);
-}
-
-.bellRepeat {
-  composes: bell;
   color: var(--navy-deep);
-  /* Quieter than a new check-in, but the handle still shows. The first
-     line is for browsers without color-mix() (Safari before 16.2). */
-  background: var(--line);
-  background: color-mix(in srgb, var(--steel) 32%, var(--paper));
-  animation: none;
+  font-weight: normal;
+  /* On the plain page, not in base.css's role="status" box. */
+  padding: 0;
+  border: none;
+  background: none;
 }
 
-.bellGreeting {
+.resultLogo {
+  display: block;
+  margin-block-end: var(--space-4);
+  animation: result-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.resultGreeting {
   margin: 0;
   font-size: var(--text-l);
   font-weight: 600;
   color: inherit;
 }
 
-.bellWord {
+.resultWord {
   margin: var(--space-1) 0;
   font-size: 2.75rem;
   font-weight: 900;
   line-height: 1.05;
   letter-spacing: -0.02em;
+  color: var(--navy);
+  animation: result-in 420ms 120ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
 
-.bellTime {
+.resultTime {
   margin: 0;
   font-size: var(--text-m);
-  opacity: 0.9;
+  color: var(--muted);
 }
 
-@keyframes bell-in {
+.resultRepeat {
+  composes: result;
+}
+
+.resultRepeat .resultLogo,
+.resultRepeat .resultWord {
+  animation: none;
+}
+
+.resultRepeat .resultWord {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--steel);
+}
+
+@keyframes result-in {
   from {
     opacity: 0;
     transform: translateY(12px) scale(0.92);

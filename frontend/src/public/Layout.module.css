@@ -5,6 +5,20 @@
   font-size: 1.0625rem;
 }
 
+/* The install's tile (branding/background.jpg, served at
+   /branding/background), repeated under a veil of the page colour so it
+   stays faint. The tile is drawn at twice its shown size, for sharp
+   phone screens. */
+.withBackground {
+  background-color: var(--mist);
+  background-image:
+    linear-gradient(var(--background-veil), var(--background-veil)),
+    url("/branding/background");
+  background-size:
+    auto,
+    660px 160px;
+}
+
 .top {
   display: flex;
   justify-content: center;

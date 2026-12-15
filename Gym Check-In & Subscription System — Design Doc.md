@@ -136,7 +136,7 @@ A customer can have up to 3 linked phones; linking a 4th unlinks the least recen
 
 **Signing up on the phone (a new customer, decision 0035)**
 
-1. On the link page, a new customer taps "New here? Sign up" and enters their first name, last name, phone number and date of birth (the same rules as at the desk).
+1. A phone that isn't linked opens on sign-up; a customer who already has an account taps "Already a customer? Link the phone with a code from the desk" for the link page. A new customer enters their first name, last name, phone number and date of birth (the same rules as at the desk).
 2. The server creates the customer and a device session and sets the login cookie, all at once. The phone then continues as a linked phone: health form, plan, check-in.
 3. A number that already belongs to a customer, active or not, is refused with "go to the desk", where staff link the phone with a code. Only staff bring back an inactive customer.
 
@@ -361,13 +361,13 @@ Decision 0049 has the details.
 
 Five views cover the whole system: the customer's phone pages, the admin dashboard, the customer page, the prices screen, and the report preview. Names and numbers below are sample data.
 
-The built screens share one look (decision 0034): the gym's logo (kept outside the repo, in each install's `branding/` folder, served at `/branding/logo`; the gym's name from settings stands in when it's missing, via `GET /api/branding`), colours taken from it as theme tokens, the Heebo font, Hebrew right-to-left, and mobile-first phone pages. The demos below show content and layout, not the final look.
+The built screens share one look (decision 0034): the gym's logo (kept outside the repo, in each install's `branding/` folder, served at `/branding/logo`; the gym's name from settings stands in when it's missing, via `GET /api/branding`), colours taken from it as theme tokens, the Heebo font, Hebrew right-to-left, and mobile-first phone pages. The logo is also the browser tab's icon in both apps. On the phone it stands alone in the top bar and large over the check-in result (the top bar is hidden there, so it shows once). An optional background picture, `branding/background.jpg` (a tile served at `/branding/background`, reported by `GET /api/branding`), repeats faintly behind the phone pages; the admin screens don't use it yet. The demos below show content and layout, not the final look.
 
 ### Customer: phone pages
 
 &#91;embedded content: customer phone pages · link, choose a plan, status, sample prices\]
 
-The link page (with sign-up for a new customer) appears only on a phone that isn't linked yet; the plan page only at the first check-in of a month with no plan. Every other scan goes straight to the status page (or "Already checked in"). Pages are mobile-first, with large text and no login form.
+Sign-up (with the link page as the second option, for a customer with a code from the desk) appears only on a phone that isn't linked yet; the plan page only at the first check-in of a month with no plan. Every other scan goes straight to the status page (or "Already checked in"). Pages are mobile-first, with large text and no login form.
 
 ### Admin: dashboard
 
@@ -397,7 +397,7 @@ Editing a price asks which month it applies from and keeps the old row, so past 
 
 &#91;embedded content: monthly report preview · sample prices\]
 
-The Reports screen opens on the latest month with its status line. "Regenerate" rebuilds it after a data fix; "Approve and send" emails it to the recipients in Settings. Any past month can be opened and regenerated with the same result.
+The Reports screen opens on the latest month with its status line. "Regenerate" rebuilds it after a data fix; "Approve and send" emails it to the recipients in Settings. Any past month can be opened and regenerated with the same figures (plan names follow the current names, decision 0061).
 
 ## Open questions
 

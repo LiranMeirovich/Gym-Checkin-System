@@ -1,6 +1,7 @@
-// The page the wall QR opens. A phone that isn't linked gets the link
-// form (its phone number and the code from the desk), or a new customer
-// signs up on it (SignUpForm, decision 0035). A linked phone with
+// The page the wall QR opens. A phone that isn't linked opens on sign-up
+// (SignUpForm, decision 0035); a customer who already has an account
+// switches to the link form (its phone number and the code from the desk).
+// A linked phone with
 // no valid health form gets the form first (decision 0004). Otherwise the
 // phone checks in straight away (a form waiting for a doctor's note is
 // "valid" here: the manager reviews it, decision 0041) (CheckInStep), right after linking or signing
@@ -64,12 +65,12 @@ function Linked({ me }: { me: Me }) {
   );
 }
 
-/** Linking with a code from the desk, or signing up as a new customer.
- * Either way the answer is the customer, and the page carries on as a
- * linked phone. */
+/** Signing up as a new customer (the first screen), or linking with a code
+ * from the desk. Either way the answer is the customer, and the page
+ * carries on as a linked phone. */
 function NotLinked() {
   const queryClient = useQueryClient();
-  const [signingUp, setSigningUp] = useState(false);
+  const [signingUp, setSigningUp] = useState(true);
   const linked = (me: Me) => queryClient.setQueryData(ME_KEY, me);
 
   if (signingUp) {

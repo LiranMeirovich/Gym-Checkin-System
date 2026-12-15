@@ -17,7 +17,7 @@ Every command below runs in the checkout's folder, next to `compose.yaml`.
 | The tunnel's token | `cloudflared/token` | `/etc/cloudflared/token`, `cloudflared` only |
 | The off-site copy's config (Google Drive access) | `rclone/` (or `RCLONE_CONFIG_DIR`) | `/config/rclone`, `offsite` only |
 | Database, `reports/`, `backups/` | `./data` (or `DATA_DIR`) | `/data` |
-| The logo | `./branding` (or `BRANDING_DIR`) | `/app/branding`, read-only |
+| The logo and background | `./branding` (or `BRANDING_DIR`) | `/app/branding`, read-only |
 
 Rebuilding or replacing the image never touches the data. Compose sets the three data paths itself (`/data/gym.db`, `/data/reports`, `/data/backups`); `.env` must not set `GYM_DATABASE_PATH`, `GYM_REPORTS_DIR` or `GYM_BACKUPS_DIR` (compose's values win anyway).
 
@@ -35,7 +35,7 @@ The app runs as uid **10001**, not root, and can write only to `/data`.
    mkdir -p data branding && sudo chown 10001:10001 data
    ```
    To keep the data elsewhere (another disk), put `DATA_DIR=/srv/gym/data` in `.env` (and `BRANDING_DIR` for the logo); the apps ignore those two names.
-3. Put the logo in `branding/` if the gym has one (decision 0034).
+3. Put the logo in `branding/` as `logo.jpg` if the gym has one, and the phone pages' background tile as `background.jpg` (decision 0034). Both are optional.
 4. Create `.env` from `.env.example` with prod values: `GYM_ENVIRONMENT=prod`, `GYM_DATABASE_KEY`, `GYM_BACKUP_PASSWORD`, `GYM_SECRET_KEY`, `GYM_PUBLIC_HOSTNAME`, `GYM_ADMIN_HOSTNAME`, `GYM_ACCESS_TEAM_DOMAIN`, `GYM_ACCESS_AUD` and `GYM_SMTP_*`. The two Access values come from the admin app's Access application: make it first ("The admin app" below, step 1). Leave out the three data paths. Keep a copy of the database key and the backup password off the machine: a restore needs both.
    ```bash
    chmod 600 .env

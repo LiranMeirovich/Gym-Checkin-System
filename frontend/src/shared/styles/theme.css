@@ -17,6 +17,11 @@
   --line-strong: #9fb2c2;
   --ink: #17304a;
   --muted: #566a7c;
+  /* Laid over the phone's background picture (branding/background.jpg),
+     so the pattern stays faint behind the page: the mist at this strength
+     (a higher % is fainter). Browsers without color-mix() (Safari before
+     16.2) show the plain mist instead of the pattern. */
+  --background-veil: color-mix(in srgb, var(--mist) 60%, transparent);
 
   /* Status: the health form, the plan, refusals */
   --ok: #2b6e47;

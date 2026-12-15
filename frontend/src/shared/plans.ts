@@ -9,8 +9,8 @@ export type Plan = "monthly" | "single_entry" | "punch_card";
 // The report's Excel and PDF files use the same names, written in Python
 // (app/core/report_files.py `PLAN_NAMES`): change both together.
 export const PLAN_NAMES: Record<Plan, string> = {
-  monthly: "חודשי",
-  single_entry: "כניסה בודדת",
+  monthly: "חופשי חודשי",
+  single_entry: "כניסה חד פעמית",
   punch_card: "כרטיסייה",
 };
 

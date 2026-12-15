@@ -3,25 +3,32 @@
 // passes the answer in: shared code imports neither app.
 import styles from "./Brand.module.css";
 
-export type Branding = { gym_name: string | null; has_logo: boolean };
+export type Branding = {
+  gym_name: string | null;
+  has_logo: boolean;
+  has_background: boolean;
+};
 
 // Served by both apps from the install's git-ignored branding/ folder.
 const LOGO_ADDRESS = "/branding/logo";
 
-/** `size`: "header" in a top bar, "hero" at the top of a page. */
+/** `size`: "header" in a top bar (the admin app's), "phoneHeader" in the
+ * phone pages' top bar, "hero" at the top of a page, "result" over the
+ * phone's check-in result. */
 export function Brand({
   branding,
   size,
 }: {
   branding: Branding | undefined;
-  size: "header" | "hero";
+  size: "header" | "phoneHeader" | "hero" | "result";
 }) {
   // While the answer is on its way, keep the space so nothing jumps.
   if (!branding) return <span className={styles[size]} aria-hidden="true" />;
   const name = branding.gym_name ?? "";
   if (branding.has_logo) {
     // The name is read once: from the text beside the logo when it's
-    // there, otherwise from the logo (a generic name before setup).
+    // there (the admin header), otherwise from the logo (a generic name
+    // before setup).
     const nameBeside = size === "header" && name !== "";
     return (
       <span className={`${styles.brand} ${styles[size]}`}>
