@@ -1,0 +1,207 @@
+/* The date-of-birth picker: three boxes that look like the other phone
+   fields, and one sheet that slides up from the bottom with a grid of
+   large targets for the part being picked. */
+
+.field {
+  margin-block-end: var(--space-4);
+}
+
+/* Day, month, year from the right; the month's names need the most room. */
+.boxes {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 1.2fr;
+  gap: var(--space-2);
+  max-width: 24rem;
+}
+
+/* Styled as an input (base.css), not as a button. */
+.box {
+  min-height: 3.25rem;
+  padding: 0 var(--space-3);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 400;
+  text-align: start;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.box:hover {
+  background: var(--paper);
+  border-color: var(--steel);
+}
+
+/* A small chevron at the inline end, pointing down: this box opens
+   something. Physical sides, so RTL doesn't turn it sideways. */
+.box::after {
+  content: "";
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: translateY(-0.15rem) rotate(45deg);
+  flex-shrink: 0;
+}
+
+.box[aria-invalid="true"] {
+  border-color: var(--stop);
+}
+
+.placeholder {
+  color: var(--muted);
+}
+
+.error {
+  margin-block-start: var(--space-1);
+}
+
+/* ── The sheet ────────────────────────────────────────────────────────── */
+
+.sheet {
+  inline-size: 100%;
+  max-inline-size: 32rem;
+  max-block-size: 90dvh;
+  margin: auto auto 0;
+  padding: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.sheet[open] {
+  animation: slide-up 200ms ease-out;
+}
+
+@keyframes slide-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.inner {
+  padding: var(--space-3) var(--space-3) var(--space-5);
+}
+
+.header {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+
+.tabs {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 1.2fr;
+  gap: var(--space-2);
+}
+
+/* Each tab names its part and shows what's picked; the open one is
+   underlined in navy. */
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  min-height: 3.25rem;
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-block-end: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+}
+
+.tab:hover {
+  background: none;
+}
+
+.tab[aria-current="step"] {
+  border-block-end-color: var(--navy);
+}
+
+.tabName {
+  font-size: var(--text-s);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.tabValue {
+  font-weight: 700;
+  color: var(--navy-deep);
+}
+
+.close {
+  min-height: auto;
+  inline-size: 2.75rem;
+  padding: 0;
+  border: none;
+  font-size: var(--text-l);
+  color: var(--muted);
+}
+
+/* One height for every part, so the sheet doesn't jump between them; the
+   year list scrolls inside it. */
+.panel {
+  block-size: min(19rem, 55dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+  /* The options' offsetTop is measured from here. */
+  position: relative;
+}
+
+.grid {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.grid[data-part="day"] {
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.grid[data-part="month"] {
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+
+.grid[data-part="year"] {
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+}
+
+.option {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* A touch screen keeps the last tapped spot "hovered"; once the sheet
+   moves on, the option now under the finger would look tinted. */
+@media (hover: none) {
+  .option:hover {
+    background: var(--paper);
+  }
+}
+
+.grid[data-part="month"] .option {
+  min-height: 3.25rem;
+}
+
+.option[aria-pressed="true"],
+.option[aria-pressed="true"]:hover {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--paper);
+}
+
+/* A day the picked month doesn't have. */
+.option:disabled {
+  opacity: 0.3;
+  border-style: dashed;
+}
