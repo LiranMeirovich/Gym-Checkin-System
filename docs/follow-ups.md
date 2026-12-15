@@ -125,6 +125,7 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
 7. **Accidental check-ins** (protected areas: check-in logic, report; schema, needs `/migration`). Decided 2026-12-15.
    - **A confirm tap on the phone:** opening the check-in page no longer checks in by itself; a large "כניסה" button records the visit. Stops check-ins from an old tab opened at home.
    - **Cancelling a check-in:** the manager cancels a visit from the customer's check-in history. Check-ins are never edited: a cancellation is its own row (like a plan correction), logged, the punch-card entry comes back, and the report doesn't count the visit. Decide in planning who may cancel (manager only?) and how far back.
+
 Not now:
 - Editing name and date of birth on the health form: left as is (staff can already correct the date of birth on the customer page). Revisit if it keeps coming up.
 - Editing plan names in settings: maybe later, not a priority.
