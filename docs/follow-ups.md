@@ -40,7 +40,7 @@ Decided, to build after milestone 6's server work and before launch (protected a
 - Before deploying this to the server: its test `data/` has tri-monthly rows and cards on the old terms, which the two migrations refuse (`scripts/deploy.sh` then stops with the apps down). Wipe `data/`, migrate, and recreate the demo data instead of restoring the pre-deploy backup (it holds the same rows).
 - Pilot punch cards (decision 0060), before pilot customers buy cards: add `GYM_LAUNCH_MONTH=2027-01` to the server's `.env` and restart the apps (`docker compose up -d`). Without it, a card bought in the pilot gets the normal terms and carries into the launch.
 - Pilot punch cards (decision 0060), before 1 January 2027: tell the manager that December's report, which the scheduled job emails in early January, shows each card bought in the pilot as a 0 row (its price counts in October's report). Approve it knowing that.
-- Pilot punch cards (decision 0060), after the launch (from January 2027): remove `card_month()` and its callers in `app/core/punch_cards.py`, `launch_month` in `app/core/config.py`, its `.env.example` lines, `use_launch_month()` and the tests that use it, and the server's `.env` line. Pilot cards keep their stored rows; nothing in the database changes.
+- Pilot punch cards (decision 0060), after the launch (from January 2027): remove `card_month()` and its callers in `app/core/punch_cards.py`, `launch_month` in `app/core/config.py`, its `.env.example` lines, `use_launch_month()` and the tests that use it, and the server's `.env` line; also the health form's pre-launch cut-off (change 2c), which uses the same setting. Pilot cards and forms keep their stored rows; nothing in the database changes.
 
 ## Punch cards: later
 - Shared cards (decision 0057): if the buyer is archived, the partner keeps using the card until it ends (not refused), and `link_partner()` still accepts a link to an archived buyer's card (only the screen hides the button). Decide with the manager; refusing it belongs in `app/core/card_partners.py`. The activity log shows the partner as a customer number, not a link to their page. A partner's page shows the shared card while it's active, but the card isn't in their card history.
@@ -99,6 +99,11 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - The background on the admin screens too, later (the developer's call; `/api/branding` already reports `has_background` there).
 2b. ~~Date-of-birth picker~~: done. The phone's sign-up form has three boxes (day, month, year) that open one sheet of our own, the same on every phone; a day that doesn't exist can't be picked. The birthday is no longer autofilled.
    - The desk's date-of-birth fields (new customer, the correction on the customer page) still use the browser's date input; move them to the picker if the staff ask.
+2c. **Health forms end on 31 December** (protected area: health form; no schema change, each form stores its own `expires_on`). Decided 2026-12-15.
+   - A new form expires on 31 December of the year it's signed, wherever in the year that is (no carry-over for late-year forms), matching the official form's "valid for <year>". Change `expires_on()` in `app/core/health_forms.py`; the phone's "valid until" promise and the dashboard's "expiring soon" list follow it.
+   - Forms signed before the launch (stored as a year from signing) stop counting on 31 December 2026 through the pilot's `GYM_LAUNCH_MONTH` (decision 0060): a form signed before the launch month counts only until the launch. One-off, nothing to press on 1 January; the rows aren't changed.
+   - Expect the rush: every form expires on the same day, so on 1 January every customer signs again before checking in, and from 1 December everyone is on the "expiring soon" list.
+   - Record a decision (amends 0031's 12 months) and update the design doc's health form section with the developer's OK.
 3. **Parent approval by email** (protected areas: customer sign-up, health form; new public route; schema, needs `/migration`).
    - **First:** the manager confirms with the insurer that a parent's approval by email counts instead of the parent's consent signed on the health form. The answer decides whether the form's parent section can go.
    - A customer under 18 gives a parent's email at sign-up. The parent gets an email with a one-time link to approve; its token is stored only as a hash (like link codes).
@@ -110,6 +115,17 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - Every group pays the same group prices, set in settings and changing from a given month like today's prices. **Still open:** a separate price table or a % reduction off the normal prices; the developer settles it with the manager before planning, since it decides the schema.
    - Groups have no single-entry option. The report shows group members in their own section.
    - Replaces the "one price per plan" part of decision 0036 (the under-18 price it dropped was a separate case); record a new decision.
+5. **The repeat window becomes 4 hours** (protected area: check-in logic; no schema change). Decided 2026-12-15.
+   - `REPEAT_WINDOW` in `app/core/checkins.py` goes from 10 minutes to 4 hours: leaving and coming back within 4 hours is one visit (one punch-card entry, one single entry); visits further apart still count twice. The first visit of a month still always counts.
+   - The desk dialog's "less than 10 minutes ago" message (`CheckInDialog.tsx`) changes to match; the phone's "כבר נרשמת" doesn't. Update the design doc's check-in rule (with the developer's OK), `CLAUDE.md`'s module line and the activity log comment; a short decision amending 0032.
+6. **Opening hours; check-ins refused while closed** (protected area: check-in logic; schema, needs `/migration`). Decided 2026-12-15.
+   - **Regular hours** in settings: a weekly table, Sunday to Saturday, each with a morning and an evening shift: opening hour, closing hour and an "open" checkbox (e.g. Saturday morning off). Changes are logged.
+   - **This week's hours:** a screen with this week's and next week's dates, filled in from the regular table; the manager changes only what's different (a holiday, a shorter evening). A change is saved against its date, so after that date the regular table applies again by itself: nothing to reset, no background job. The check-in looks for a change on today's date first, then the regular table. Logged; can be undone before its date.
+   - A check-in counts from 15 minutes before a shift opens until it closes. Outside that, phone and desk check-ins are both refused (no staff override; private sessions may come later).
+   - The phone shows "the gym is closed" with the next opening time, and later a link to a general information page with the hours (not built yet).
+7. **Accidental check-ins** (protected areas: check-in logic, report; schema, needs `/migration`). Decided 2026-12-15.
+   - **A confirm tap on the phone:** opening the check-in page no longer checks in by itself; a large "כניסה" button records the visit. Stops check-ins from an old tab opened at home.
+   - **Cancelling a check-in:** the manager cancels a visit from the customer's check-in history. Check-ins are never edited: a cancellation is its own row (like a plan correction), logged, the punch-card entry comes back, and the report doesn't count the visit. Decide in planning who may cancel (manager only?) and how far back.
 
 Not now:
 - Editing name and date of birth on the health form: left as is (staff can already correct the date of birth on the customer page). Revisit if it keeps coming up.
@@ -123,7 +139,7 @@ Not now:
 - The instructor/manager permission split, still the design doc's proposal (one-line change in `ROLE_PERMISSIONS` plus its test). That now includes instructors seeing prices and their history (`prices.view`).
 - Enter the real prices on the Prices screen; none ship with the system.
 - Insurance with a "yes" on the health form (decision 0041): a customer whose form has a "yes" now trains before the manager reviews it. Confirm with the insurer that a signed form with a "yes" covers them, or go back to blocking until a doctor's note.
-- Health form: 12 months from signing (the paper form says "valid for <year>"), the confirmation checkbox's wording, whether the doctor's note must be at most 3 months old, and that names on the form must be in Hebrew or Latin letters (decision 0031).
+- Health form: the confirmation checkbox's wording, whether the doctor's note must be at most 3 months old, and that names on the form must be in Hebrew or Latin letters (decision 0031).
 
 ## Code review leftovers (low priority)
 - Forms waiting for review (decision 0041): the public API's health form state still lists `needs_doctor_note`, which the phone can no longer receive; `FormState.NEEDS_DOCTOR_NOTE`, `forms_needing_doctor_note()` and `/api/health-forms/needing-note` now mean "waiting for the manager's review" (a note or an acceptance). Rename them (API contract changes) before more screens use them. `AcceptForm` and `DoctorNoteUpload` on the customer page repeat the same answer handling; share it if a third review action comes.
