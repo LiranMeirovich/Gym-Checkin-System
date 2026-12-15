@@ -8,7 +8,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, type Schemas } from "../backend/client";
 import { NO_CONNECTION_TRY_AGAIN } from "../../shared/NoConnection";
-import { todayInIsrael } from "../times";
+import { DateOfBirthPicker } from "./DateOfBirthPicker";
 import styles from "./Phone.module.css";
 
 type Details = Schemas["SignUpRequest"];
@@ -38,6 +38,10 @@ const FIELD_ERRORS: Record<SignUpField, ReactNode> = {
   date_of_birth: "תאריך הלידה לא נראה נכון.",
 };
 
+// The picker has no browser "required" check; the form asks for the
+// missing parts itself.
+const DATE_OF_BIRTH_MISSING = "יש לבחור יום, חודש ושנה.";
+
 export function SignUpForm({
   onSignedUp,
   onHaveCode,
@@ -54,6 +58,10 @@ export function SignUpForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!values.date_of_birth) {
+      setErrors({ date_of_birth: DATE_OF_BIRTH_MISSING });
+      return;
+    }
     setSending(true);
     setMessage(null);
     try {
@@ -129,12 +137,13 @@ export function SignUpForm({
           autoComplete: "tel",
           maxLength: 50,
         })}
-        {field("date_of_birth", "תאריך לידה", {
-          type: "date",
-          autoComplete: "bday",
-          // The picker offers no future dates; the server checks anyway.
-          max: todayInIsrael(),
-        })}
+        <DateOfBirthPicker
+          id="date_of_birth"
+          legend="תאריך לידה"
+          value={values.date_of_birth}
+          onChange={(date_of_birth) => setValues({ ...values, date_of_birth })}
+          error={errors.date_of_birth}
+        />
         <button type="submit" className={styles.wide} disabled={sending}>
           הרשמה
         </button>
