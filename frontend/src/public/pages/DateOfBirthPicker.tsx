@@ -60,6 +60,13 @@ function shown(part: Part, value: number): string {
   return part === "month" ? (MONTHS[value - 1] ?? "") : String(value);
 }
 
+/** A box's or tab's name for screen readers: "חודש: דצמבר", or "חודש". */
+function labelFor(part: Part, value: number | null): string {
+  return value === null
+    ? PART_NAMES[part]
+    : `${PART_NAMES[part]}: ${shown(part, value)}`;
+}
+
 export function DateOfBirthPicker({
   id,
   legend,
@@ -137,11 +144,7 @@ export function DateOfBirthPicker({
               data-part={part}
               onClick={() => open(part)}
               aria-haspopup="dialog"
-              aria-label={
-                picked === null
-                  ? PART_NAMES[part]
-                  : `${PART_NAMES[part]}: ${shown(part, picked)}`
-              }
+              aria-label={labelFor(part, picked)}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? errorId : undefined}
             >
@@ -177,15 +180,16 @@ export function DateOfBirthPicker({
       >
         <div className={styles.inner}>
           <div className={styles.header}>
-            <div role="tablist" className={styles.tabs}>
+            {/* Plain buttons, not ARIA tabs: the tabs pattern promises
+                arrow keys, and these are simply three ways to go back. */}
+            <div className={styles.tabs}>
               {ORDER.map((part) => (
                 <button
                   key={part}
                   type="button"
-                  role="tab"
                   id={`${id}-tab-${part}`}
-                  aria-selected={step === part}
-                  aria-controls={`${id}-panel`}
+                  aria-current={step === part ? "step" : undefined}
+                  aria-label={labelFor(part, picks[part])}
                   className={styles.tab}
                   onClick={() => setStep(part)}
                 >
@@ -208,9 +212,8 @@ export function DateOfBirthPicker({
           {step && (
             <div
               ref={panel}
-              role="tabpanel"
-              id={`${id}-panel`}
-              aria-labelledby={`${id}-tab-${step}`}
+              role="group"
+              aria-label={PART_NAMES[step]}
               className={styles.panel}
             >
               <div className={styles.grid} data-part={step}>

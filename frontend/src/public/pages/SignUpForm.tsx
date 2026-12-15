@@ -141,7 +141,16 @@ export function SignUpForm({
           id="date_of_birth"
           legend="תאריך לידה"
           value={values.date_of_birth}
-          onChange={(date_of_birth) => setValues({ ...values, date_of_birth })}
+          onChange={(date_of_birth) => {
+            setValues({ ...values, date_of_birth });
+            // The "pick all three" message goes once the date is whole.
+            if (
+              date_of_birth &&
+              errors.date_of_birth === DATE_OF_BIRTH_MISSING
+            ) {
+              setErrors({ ...errors, date_of_birth: undefined });
+            }
+          }}
           error={errors.date_of_birth}
         />
         <button type="submit" className={styles.wide} disabled={sending}>

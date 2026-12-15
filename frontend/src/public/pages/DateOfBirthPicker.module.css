@@ -119,7 +119,7 @@
   background: none;
 }
 
-.tab[aria-selected="true"] {
+.tab[aria-current="step"] {
   border-block-end-color: var(--navy);
 }
 
