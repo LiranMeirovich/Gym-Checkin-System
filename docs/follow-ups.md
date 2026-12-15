@@ -114,7 +114,17 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - Every group pays the same group prices, set in settings and changing from a given month like today's prices. **Still open:** a separate price table or a % reduction off the normal prices; the developer settles it with the manager before planning, since it decides the schema.
    - Groups have no single-entry option. The report shows group members in their own section.
    - Replaces the "one price per plan" part of decision 0036 (the under-18 price it dropped was a separate case); record a new decision.
-
+5. **The repeat window becomes 4 hours** (protected area: check-in logic; no schema change). Decided 2026-12-15.
+   - `REPEAT_WINDOW` in `app/core/checkins.py` goes from 10 minutes to 4 hours: leaving and coming back within 4 hours is one visit (one punch-card entry, one single entry); visits further apart still count twice. The first visit of a month still always counts.
+   - The desk dialog's "less than 10 minutes ago" message (`CheckInDialog.tsx`) changes to match; the phone's "כבר נרשמת" doesn't. Update the design doc's check-in rule (with the developer's OK), `CLAUDE.md`'s module line and the activity log comment; a short decision amending 0032.
+6. **Opening hours; check-ins refused while closed** (protected area: check-in logic; schema, needs `/migration`). Decided 2026-12-15.
+   - **Regular hours** in settings: a weekly table, Sunday to Saturday, each with a morning and an evening shift: opening hour, closing hour and an "open" checkbox (e.g. Saturday morning off). Changes are logged.
+   - **This week's hours:** a screen with this week's and next week's dates, filled in from the regular table; the manager changes only what's different (a holiday, a shorter evening). A change is saved against its date, so after that date the regular table applies again by itself: nothing to reset, no background job. The check-in looks for a change on today's date first, then the regular table. Logged; can be undone before its date.
+   - A check-in counts from 15 minutes before a shift opens until it closes. Outside that, phone and desk check-ins are both refused (no staff override; private sessions may come later).
+   - The phone shows "the gym is closed" with the next opening time, and later a link to a general information page with the hours (not built yet).
+7. **Accidental check-ins** (protected areas: check-in logic, report; schema, needs `/migration`). Decided 2026-12-15.
+   - **A confirm tap on the phone:** opening the check-in page no longer checks in by itself; a large "כניסה" button records the visit. Stops check-ins from an old tab opened at home.
+   - **Cancelling a check-in:** the manager cancels a visit from the customer's check-in history. Check-ins are never edited: a cancellation is its own row (like a plan correction), logged, the punch-card entry comes back, and the report doesn't count the visit. Decide in planning who may cancel (manager only?) and how far back.
 Not now:
 - Editing name and date of birth on the health form: left as is (staff can already correct the date of birth on the customer page). Revisit if it keeps coming up.
 - Editing plan names in settings: maybe later, not a priority.
