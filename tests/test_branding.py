@@ -1,7 +1,8 @@
-"""The gym's logo and name on both apps (app.core.branding, decision 0034).
+"""The gym's logo, background and name on both apps (app.core.branding,
+decision 0034).
 
 Each test points the app at a branding folder of its own, so the
-developer's real ``branding/logo.jpg`` is never read."""
+developer's real ``branding/`` files are never read."""
 
 from collections.abc import Iterator
 from pathlib import Path
@@ -96,13 +97,45 @@ def test_only_logo_jpg_is_served(client: TestClient, branding_dir: Path) -> None
 
 
 @both_apps
+def test_the_background_is_served_without_a_login(
+    client: TestClient, branding_dir: Path
+) -> None:
+    (branding_dir / "background.jpg").write_bytes(FAKE_JPEG)
+
+    response = client.get("/branding/background")
+
+    assert response.status_code == 200
+    assert response.content == FAKE_JPEG
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-cache"
+    assert "etag" in response.headers
+
+
+@both_apps
+def test_a_missing_background_is_a_404_not_the_react_page(
+    client: TestClient, branding_dir: Path
+) -> None:
+    (branding_dir / "logo.jpg").write_bytes(FAKE_JPEG)
+
+    response = client.get("/branding/background")
+
+    assert response.status_code == 404
+    assert response.headers["content-type"] == "application/json"
+
+
+@both_apps
 def test_branding_before_setup_has_no_name_and_no_logo(
     client: TestClient, branding_dir: Path
 ) -> None:
     response = client.get("/api/branding")
 
     assert response.status_code == 200
-    assert response.json() == {"gym_name": None, "has_logo": False}
+    assert response.json() == {
+        "gym_name": None,
+        "has_logo": False,
+        "has_background": False,
+    }
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -115,4 +148,23 @@ def test_branding_gives_the_gym_name_and_says_there_is_a_logo(
 
     response = client.get("/api/branding")
 
-    assert response.json() == {"gym_name": "מכון הדוגמה", "has_logo": True}
+    assert response.json() == {
+        "gym_name": "מכון הדוגמה",
+        "has_logo": True,
+        "has_background": False,
+    }
+
+
+@both_apps
+def test_branding_says_there_is_a_background(
+    client: TestClient, branding_dir: Path
+) -> None:
+    (branding_dir / "background.jpg").write_bytes(FAKE_JPEG)
+
+    response = client.get("/api/branding")
+
+    assert response.json() == {
+        "gym_name": None,
+        "has_logo": False,
+        "has_background": True,
+    }

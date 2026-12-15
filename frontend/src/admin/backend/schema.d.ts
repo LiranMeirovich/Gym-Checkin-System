@@ -922,14 +922,17 @@ export interface components {
         };
         /**
          * Branding
-         * @description The gym's name (null before first-run setup) and whether
-         *     ``/branding/logo`` has a logo to show.
+         * @description The gym's name (null before first-run setup), whether
+         *     ``/branding/logo`` has a logo to show and whether
+         *     ``/branding/background`` has a background.
          */
         Branding: {
             /** Gym Name */
             gym_name: string | null;
             /** Has Logo */
             has_logo: boolean;
+            /** Has Background */
+            has_background: boolean;
         };
         /**
          * CameIn

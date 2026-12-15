@@ -7,7 +7,7 @@ Run with: uvicorn app.public.main:app --host 127.0.0.1 --port 8001
 
 from fastapi import FastAPI
 
-from app.core.branding import BRANDING_DIR, serve_logo
+from app.core.branding import BRANDING_DIR, serve_branding
 from app.core.http import (
     API_PREFIX,
     LocalOnlyMiddleware,
@@ -55,8 +55,9 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-# The gym's logo, from the install's git-ignored branding/ folder.
-serve_logo(app, BRANDING_DIR)
+# The gym's logo and background, from the install's git-ignored branding/
+# folder.
+serve_branding(app, BRANDING_DIR)
 
 # Last: its catch-all answers every GET no route above claimed. The public
 # build only: vite.config.ts keeps admin code out of it.

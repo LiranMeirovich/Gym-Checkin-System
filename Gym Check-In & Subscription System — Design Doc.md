@@ -361,7 +361,7 @@ Decision 0049 has the details.
 
 Five views cover the whole system: the customer's phone pages, the admin dashboard, the customer page, the prices screen, and the report preview. Names and numbers below are sample data.
 
-The built screens share one look (decision 0034): the gym's logo (kept outside the repo, in each install's `branding/` folder, served at `/branding/logo`; the gym's name from settings stands in when it's missing, via `GET /api/branding`), colours taken from it as theme tokens, the Heebo font, Hebrew right-to-left, and mobile-first phone pages. The demos below show content and layout, not the final look.
+The built screens share one look (decision 0034): the gym's logo (kept outside the repo, in each install's `branding/` folder, served at `/branding/logo`; the gym's name from settings stands in when it's missing, via `GET /api/branding`), colours taken from it as theme tokens, the Heebo font, Hebrew right-to-left, and mobile-first phone pages. The logo is also the browser tab's icon in both apps. On the phone it stands alone in the top bar and large over the check-in result (the top bar is hidden there, so it shows once). An optional background picture, `branding/background.jpg` (a tile served at `/branding/background`, reported by `GET /api/branding`), repeats faintly behind the phone pages; the admin screens don't use it yet. The demos below show content and layout, not the final look.
 
 ### Customer: phone pages
 
