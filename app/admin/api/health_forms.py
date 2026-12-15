@@ -143,7 +143,7 @@ def customer_forms(found: list[health_forms.CustomerForm]) -> CustomerForms:
             CustomerFormEntry(
                 customer=CustomerName.of(entry.customer),
                 signed_on=entry.form.signed_on,
-                valid_until=entry.form.expires_on,
+                valid_until=health_forms.last_day(entry.form),
             )
             for entry in found
         ]
@@ -184,7 +184,7 @@ def health_form_list(
                 id=form.id,
                 form_version=form.form_version,
                 signed_on=form.signed_on,
-                expires_on=form.expires_on,
+                expires_on=health_forms.last_day(form),
                 signer_name=form.signer_name,
                 signed_by_guardian=form.signed_by_guardian,
                 needs_doctor_note=form.needs_doctor_note,
