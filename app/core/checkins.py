@@ -72,9 +72,11 @@ from app.core.plans import (
 )
 from app.core.punch_cards import CardBalance, active_card, buy_card, card_balance
 
-# A check-in this soon after the last one is "already checked in" (design
-# doc: "Rules the code and database enforce").
-REPEAT_WINDOW = timedelta(minutes=10)
+# A check-in this soon after the last recorded one is "already checked in":
+# leaving and coming back within 4 hours is one visit (design doc: "Rules
+# the code and database enforce"; decision 0032, amended by 0063). A repeat
+# records nothing, so it doesn't restart the window.
+REPEAT_WINDOW = timedelta(hours=4)
 # How many check-ins the customer page shows (decision 0037).
 HISTORY_LENGTH = 10
 
