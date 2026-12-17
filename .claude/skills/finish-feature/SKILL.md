@@ -11,7 +11,8 @@ This runs at the end of a feature, after its steps have been built, reviewed and
 ## 1. Check the starting point
 - Confirm we're on a `feature/...` or `fix/...` branch, not `main`.
 - Run `git status`. If there are uncommitted changes, list them and ask whether they belong to the last step (commit them first) or should be dropped. Don't continue until the working tree is clean.
-- Show what the branch contains: `git log --oneline main..HEAD` and `git diff --stat main...HEAD`.
+- **Catch up with `main`:** `git fetch origin`, and if `origin/main` has moved since the branch started (another feature merged), `git merge origin/main` and resolve any conflicts (usually CLAUDE.md's status lines, `docs/follow-ups.md` and the generated `schema.d.ts` files: regenerate those with `npm run api:types --prefix frontend` rather than merging them by hand). If both added a migration, `uv run alembic heads` shows two heads: point this branch's migration's `down_revision` at `main`'s newest one, so there is one head again, and run the migration tests. Commit the merge.
+- Show what the branch contains: `git log --oneline origin/main..HEAD` and `git diff --stat origin/main...HEAD`.
 
 ## 2. Check the whole branch
 Run each check and report the results plainly. Never hide a failure.
@@ -37,7 +38,7 @@ Then, in this session:
 Update the **Project status** section of CLAUDE.md so the next session (which won't remember this one) knows where things stand:
 - Add this feature to the **Done** line: its name and decision number only, no details (git history and the decision record hold those).
 - Add any new core module the next features will use to **Key modules**.
-- Update the current milestone and the next feature to build.
+- Update the current milestone and the next feature to build. With features running in parallel, take only this feature off the Next list and leave the others as they are.
 
 CLAUDE.md is loaded into every session, so keep it short: replace outdated lines instead of adding new ones. Also update the **Commands** section if this feature added any.
 
@@ -66,6 +67,7 @@ Only after the PR is open, and only when the developer says to merge. Ask once: 
 - **CI must be green.** Check the PR's checks once with `gh pr checks <number>`. If any are pending, stop and say so (don't poll or wait in a loop); the developer can ask again once they finish. If any failed, report which, and fix them like the findings in step 3 before merging. `main` has no branch protection yet, so this check is the only thing that stops a red PR going in.
 - **Merge** with a merge commit, as the earlier PRs were: `gh pr merge <number> --merge --delete-branch`.
 - **Tidy up:** switch to `main`, `git pull`, and delete the local feature branch (`git branch -d <branch>`). If `main` is checked out in another worktree, or the working tree isn't clean, skip the switch and tell the developer instead of forcing it.
+- **In a worktree** (a parallel feature): don't switch branches here. Update the main folder's `main` instead, so new sessions read the new CLAUDE.md: `git -C <main folder> pull --ff-only`, only if that folder is on `main` and clean (otherwise tell the developer).
 - If the merge fails (conflicts, a check turned red), stop and report it. Never force-merge or use `--admin`.
 
 ## 7. Close out

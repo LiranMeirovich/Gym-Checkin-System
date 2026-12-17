@@ -24,6 +24,30 @@
       "runtimeExecutable": "uv",
       "runtimeArgs": ["run", "--env-file", ".env.demo", "uvicorn", "app.admin.main:app", "--host", "127.0.0.1", "--port", "8010"],
       "port": 8010
+    },
+    {
+      "name": "public-demo-b",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--env-file", ".env.demo", "uvicorn", "app.public.main:app", "--host", "127.0.0.1", "--port", "8021"],
+      "port": 8021
+    },
+    {
+      "name": "admin-demo-b",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--env-file", ".env.demo", "uvicorn", "app.admin.main:app", "--host", "127.0.0.1", "--port", "8020"],
+      "port": 8020
+    },
+    {
+      "name": "public-demo-c",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--env-file", ".env.demo", "uvicorn", "app.public.main:app", "--host", "127.0.0.1", "--port", "8031"],
+      "port": 8031
+    },
+    {
+      "name": "admin-demo-c",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--env-file", ".env.demo", "uvicorn", "app.admin.main:app", "--host", "127.0.0.1", "--port", "8030"],
+      "port": 8030
     }
   ]
 }
