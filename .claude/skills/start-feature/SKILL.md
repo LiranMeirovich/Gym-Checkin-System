@@ -39,6 +39,11 @@ Then ask whether the plan looks right, and get an answer on each decision and an
 After approval:
 - Make sure the working tree is clean. If it isn't, ask what to do.
 - Create the branch from `main`: `feature/<short-kebab-name>` (or `fix/...` for a bug fix).
+- **In a worktree** (a parallel feature: `git rev-parse --git-dir` differs from `--git-common-dir`), create the branch here with `git switch -c feature/<name>`, never in the main folder (the first path in `git worktree list`). Then set the worktree up once:
+  - Copy the git-ignored local files from the main folder: `.env`, `.env.demo` and `branding/`, with `cp`. Never print or read them.
+  - `uv sync`, `npm ci --prefix frontend`, `npm run build --prefix frontend`.
+  - Make this worktree's own demo database (CLAUDE.md, Commands, "Demo data").
+  - Test in the browser only on the slot the brief names (CLAUDE.md, Workflow, "Parallel features"). The pre-commit hooks are shared with the main folder: don't run `pre-commit install`.
 - Track the steps in a todo list.
 
 ## 4. Work through the steps
