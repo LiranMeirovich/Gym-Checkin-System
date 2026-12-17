@@ -587,3 +587,27 @@ def test_a_generated_report_is_named_to_make_again(
     answer = as_manager.cancel(checkin_id).json()
 
     assert answer["report_to_regenerate"] == "2026-10"
+
+
+def history(staff: Staff, customer: Customer) -> dict[int, bool]:
+    answer = staff.client.get(f"/api/customers/{customer.id}/checkins").json()
+    return {row["id"]: row["cancellable"] for row in answer["checkins"]}
+
+
+def test_the_history_says_which_check_ins_the_manager_may_cancel(
+    as_manager: Staff, db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    now = desk_checkin(db, customer, manager, NOW)
+    old = desk_checkin(db, customer, manager, NOW - timedelta(days=60))
+    cancelled = desk_checkin(db, customer, manager, NOW - timedelta(hours=5))
+    as_manager.cancel(cancelled)
+
+    assert history(as_manager, customer) == {now: True, old: False, cancelled: False}
+
+
+def test_an_instructor_may_cancel_none(
+    as_instructor: Staff, db: Session, customer: Customer, instructor: StaffUser
+) -> None:
+    now = desk_checkin(db, customer, instructor, NOW)
+
+    assert history(as_instructor, customer) == {now: False}

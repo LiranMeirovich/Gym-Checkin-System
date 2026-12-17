@@ -56,6 +56,7 @@ A customer checking in on their own phone is not a staff change and isn't
 written to the activity log (decision 0021); a manual check-in is.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
@@ -269,15 +270,10 @@ def cancel_checkin(db: Session, check_in: CheckIn, *, by: StaffUser) -> Cancelle
     month, or from last month once its report was approved. Nothing is
     recorded when it raises.
     """
-    if check_in.cancellation is not None:
-        raise CancelRefusedError(CancelRefusal.ALREADY_CANCELLED)
-    month = Month.of(to_local(check_in.checked_in_at).date())
-    this_month = Month.current()
-    if month != this_month:
-        if month != this_month.plus(-1):
-            raise CancelRefusedError(CancelRefusal.TOO_OLD)
-        if was_approved(db, month):
-            raise CancelRefusedError(CancelRefusal.REPORT_SENT)
+    refusal = cancel_refusal(db, check_in)
+    if refusal is not None:
+        raise CancelRefusedError(refusal)
+    month = _local_month(check_in)
     cancellation = CheckInCancellation(checkin=check_in, staff_user_id=by.id)
     db.add(cancellation)
     db.flush()
@@ -293,6 +289,53 @@ def cancel_checkin(db: Session, check_in: CheckIn, *, by: StaffUser) -> Cancelle
         },
     )
     return Cancelled(check_in, was_generated(db, month))
+
+
+def cancel_refusal(db: Session, check_in: CheckIn) -> CancelRefusal | None:
+    """Why ``check_in`` can't be cancelled now, or ``None`` if it can. Only
+    reads. The rule ``cancel_checkin`` applies."""
+    return _refusal(check_in, Month.current(), lambda month: was_approved(db, month))
+
+
+def cancellable(db: Session, check_ins: list[CheckIn]) -> set[int]:
+    """The ids of ``check_ins`` that can be cancelled now, by the same rule
+    as ``cancel_refusal``, for the customer page's buttons. Reads last
+    month's approval once. Only reads."""
+    approved: dict[Month, bool] = {}
+
+    def was_approved_once(month: Month) -> bool:
+        if month not in approved:
+            approved[month] = was_approved(db, month)
+        return approved[month]
+
+    this_month = Month.current()
+    return {
+        check_in.id
+        for check_in in check_ins
+        if _refusal(check_in, this_month, was_approved_once) is None
+    }
+
+
+def _refusal(
+    check_in: CheckIn, this_month: Month, approved: Callable[[Month], bool]
+) -> CancelRefusal | None:
+    """The cancel rule: not cancelled yet, and from ``this_month``, or from
+    last month while ``approved`` says its report wasn't approved."""
+    if check_in.cancellation is not None:
+        return CancelRefusal.ALREADY_CANCELLED
+    month = _local_month(check_in)
+    if month == this_month:
+        return None
+    if month != this_month.plus(-1):
+        return CancelRefusal.TOO_OLD
+    if approved(month):
+        return CancelRefusal.REPORT_SENT
+    return None
+
+
+def _local_month(check_in: CheckIn) -> Month:
+    """The gym's month the check-in was made in."""
+    return Month.of(to_local(check_in.checked_in_at).date())
 
 
 def recent_checkins(

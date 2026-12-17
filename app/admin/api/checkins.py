@@ -28,7 +28,9 @@ choice"; decisions 0004, 0017, 0032).
   for the dashboard. A self-refreshing screen marks its repeats as
   background refreshes, so they don't hold off the auto-lock.
 
-Both lists include cancelled check-ins, with ``cancelled_at``.
+Both lists include cancelled check-ins, with ``cancelled_at``. The
+customer's history also says which ones the logged-in staff member may
+cancel now (``cancellable``), by core's rule (``cancellable()``).
 
 - ``POST /api/checkins/{id}/cancel`` (``checkins.cancel``, owner and
   managers; requested change 7): cancel a check-in made by mistake. It
@@ -57,6 +59,7 @@ from app.admin.api.schemas import (
     CheckedIn,
     CheckInCancelled,
     CheckInCancelRefused,
+    CheckInEntry,
     CheckInForbidden,
     CheckInGymClosed,
     CheckInHealthFormRequired,
@@ -81,6 +84,7 @@ from app.core.checkins import (
     PlanNotAllowedError,
     PlanRequiredError,
     cancel_checkin,
+    cancellable,
     check_in_manually,
     checkins_on,
     recent_checkins,
@@ -90,7 +94,7 @@ from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
 from app.core.models import CheckIn
 from app.core.months import Month
-from app.core.permissions import Permission
+from app.core.permissions import Permission, has_permission
 from app.core.plans import PriceNotSetError
 
 router = APIRouter(
@@ -116,9 +120,9 @@ CanCancel = Annotated[
 CheckInId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 
-def history_entry(checkin: CheckIn) -> CheckInHistoryEntry:
+def entry(checkin: CheckIn) -> CheckInEntry:
     cancellation = checkin.cancellation
-    return CheckInHistoryEntry(
+    return CheckInEntry(
         id=checkin.id,
         checked_in_at=to_local(checkin.checked_in_at),
         method=checkin.method,
@@ -129,10 +133,21 @@ def history_entry(checkin: CheckIn) -> CheckInHistoryEntry:
 
 
 @router.get("/checkins")
-def history(customer_id: CustomerId, db: DbSession, _login: CanView) -> CheckInHistory:
+def history(customer_id: CustomerId, db: DbSession, login: CanView) -> CheckInHistory:
     customer = customer_or_404(db, customer_id)
+    checkins = recent_checkins(db, customer)
+    may_cancel = (
+        cancellable(db, checkins)
+        if has_permission(login.staff.role, Permission.CHECKINS_CANCEL)
+        else set()
+    )
     return CheckInHistory(
-        checkins=[history_entry(checkin) for checkin in recent_checkins(db, customer)]
+        checkins=[
+            CheckInHistoryEntry(
+                **entry(checkin).model_dump(), cancellable=checkin.id in may_cancel
+            )
+            for checkin in checkins
+        ]
     )
 
 
@@ -141,7 +156,7 @@ def today(db: DbSession, _login: CanView) -> TodaysCheckIns:
     return TodaysCheckIns(
         checkins=[
             TodaysCheckIn(
-                **history_entry(checkin).model_dump(),
+                **entry(checkin).model_dump(),
                 customer=CustomerName.of(checkin.customer),
             )
             for checkin in checkins_on(db, local_today())
@@ -171,7 +186,7 @@ def cancel(
         return JSONResponse(answer.model_dump(), status.HTTP_409_CONFLICT)
     month = Month.of(to_local(checkin.checked_in_at).date())
     return CheckInCancelled(
-        checkin=history_entry(checkin),
+        checkin=CheckInHistoryEntry(**entry(checkin).model_dump(), cancellable=False),
         report_to_regenerate=str(month) if result.report_needs_regenerating else None,
     )
 

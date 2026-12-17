@@ -22,6 +22,8 @@ from app.core.checkins import (
     PlanNotAllowedError,
     PlanRequiredError,
     cancel_checkin,
+    cancel_refusal,
+    cancellable,
     check_in_by_phone,
     check_in_manually,
     checkins_on,
@@ -1157,3 +1159,20 @@ def test_the_history_shows_cancelled_check_ins(
     assert history[0].cancellation is not None
     assert history[1].cancellation is None
     assert today == [cancelled, kept]
+
+
+def test_cancellable_follows_the_cancel_rule(
+    db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    now = desk_checkin(db, customer, manager)
+    last_month = desk_checkin(db, customer, manager, LAST_MONTHS_LAST_EVENING)
+    too_old = desk_checkin(db, customer, manager, datetime(2026, 9, 30, 9, tzinfo=UTC))
+    cancelled = desk_checkin(db, customer, manager, START - timedelta(days=1))
+    cancel_checkin(db, cancelled, by=manager)
+    every = [now, last_month, too_old, cancelled]
+
+    assert cancellable(db, every) == {now.id, last_month.id}
+    assert cancel_refusal(db, too_old) is CancelRefusal.TOO_OLD
+    add_report(db, THIS_MONTH.plus(-1), approved_by=manager)
+    assert cancellable(db, every) == {now.id}
+    assert cancel_refusal(db, last_month) is CancelRefusal.REPORT_SENT

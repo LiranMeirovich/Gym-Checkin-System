@@ -136,6 +136,12 @@ function TodaysCheckins() {
                   </td>
                   <td>
                     <CustomerLink customer={checkin.customer} />
+                    {checkin.cancelled_at && (
+                      <>
+                        {" "}
+                        <StatusBadge tone="stop">בוטלה</StatusBadge>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -796,7 +796,7 @@ class CheckInForbidden(Answer):
     error: Literal["plan_not_allowed"] = "plan_not_allowed"
 
 
-class CheckInHistoryEntry(Answer):
+class CheckInEntry(Answer):
     """``checked_in_at`` is the gym's local time; ``method`` is ``phone``
     or ``manual`` (at the desk). ``cancelled_at`` (the gym's local time) is
     set once the check-in was cancelled: it then counts nowhere."""
@@ -805,6 +805,14 @@ class CheckInHistoryEntry(Answer):
     checked_in_at: datetime
     method: CheckInMethod
     cancelled_at: datetime | None
+
+
+class CheckInHistoryEntry(CheckInEntry):
+    """One of the customer's check-ins. ``cancellable``: the logged-in
+    staff member may cancel it now (``checkins.cancel``, and the server's
+    rule: this month, or last month until its report was approved)."""
+
+    cancellable: bool
 
 
 class CheckInCancelled(Answer):
@@ -830,7 +838,7 @@ class CheckInHistory(Answer):
     checkins: list[CheckInHistoryEntry]
 
 
-class TodaysCheckIn(CheckInHistoryEntry):
+class TodaysCheckIn(CheckInEntry):
     """One of today's check-ins, with who checked in."""
 
     customer: CustomerName

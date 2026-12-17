@@ -1089,9 +1089,9 @@ export interface components {
         };
         /**
          * CheckInHistoryEntry
-         * @description ``checked_in_at`` is the gym's local time; ``method`` is ``phone``
-         *     or ``manual`` (at the desk). ``cancelled_at`` (the gym's local time) is
-         *     set once the check-in was cancelled: it then counts nowhere.
+         * @description One of the customer's check-ins. ``cancellable``: the logged-in
+         *     staff member may cancel it now (``checkins.cancel``, and the server's
+         *     rule: this month, or last month until its report was approved).
          */
         CheckInHistoryEntry: {
             /** Id */
@@ -1104,6 +1104,8 @@ export interface components {
             method: components["schemas"]["CheckInMethod"];
             /** Cancelled At */
             cancelled_at: string | null;
+            /** Cancellable */
+            cancellable: boolean;
         };
         /**
          * CheckInMethod
