@@ -1,14 +1,14 @@
 """Health forms: the official declaration's wording, checking a filled-in
 form, how long a form lasts and whether a customer has a valid one (design
-doc: "Health form"; decisions 0004, 0031).
+doc: "Health form"; decisions 0004, 0031, 0041, 0062).
 
 The wording lives here, under a version, rather than in React: the server
 has to know exactly what was signed to build the PDF snapshot, and old
 versions stay here so their forms keep their meaning. A new official form
 is a new version; ``CURRENT_VERSION`` is the one customers fill in.
 
-A form with any "yes" answer is saved but doesn't count until staff add a
-doctor's note (feature 4), so it blocks check-in like a missing form.
+A form with any "yes" answer counts and lets the customer in; it waits for
+the manager's review, a doctor's note or their acceptance (decision 0041).
 """
 
 import json
@@ -45,8 +45,8 @@ from app.core.permissions import Permission, Role, has_permission
 ADULT_AGE = 18
 
 SIGNER_NAME_MAX_LENGTH = 100
-# The dashboard lists forms ending this many days from today or sooner
-# (design doc: "Validity and access").
+# The /expiring route lists forms ending this many days from today or
+# sooner; no screen shows that list (decision 0041).
 EXPIRING_WITHIN = timedelta(days=30)
 DETAILS_MAX_LENGTH = 200
 
