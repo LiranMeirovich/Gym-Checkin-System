@@ -176,8 +176,8 @@ def test_a_closed_shift_refuses_check_ins(db: Session) -> None:
 
 @pytest.mark.usefixtures("week")
 def test_the_local_day_decides_not_utc(db: Session) -> None:
-    # 23:30 UTC on Friday is 01:30 on Saturday in Israel: closed either way,
-    # but 04:00 UTC on Sunday is 06:00 there, open.
+    # 04:00 UTC on Sunday is 06:00 in Israel, when the morning opens;
+    # 03:00 UTC is 05:00 there, before the 15 minutes early.
     assert is_open(db, datetime(2027, 1, 3, 4, 0, tzinfo=UTC))
     assert not is_open(db, datetime(2027, 1, 3, 3, 0, tzinfo=UTC))
 

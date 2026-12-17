@@ -247,7 +247,7 @@ function ClosedPage({
       <p className={styles.lead}>שלום, {firstName}</p>
       <h1 className={styles.heading}>המכון סגור עכשיו</h1>
       <div role="alert" className={styles.closed}>
-        <p>הכניסה לא נרשמה: אפשר להירשם רק בשעות הפתיחה.</p>
+        <p>אפשר לרשום כניסה רק בשעות הפתיחה.</p>
         {nextOpening && (
           <p className={styles.closedNext}>
             נפתח שוב {nextOpeningText(nextOpening)}

@@ -209,10 +209,13 @@ def set_regular(
     closes one); a shift not in it keeps its hours. Logged by ``by``.
 
     Raises ``InvalidHoursError`` if the morning would end after the evening
-    starts; nothing is changed then."""
+    starts; nothing is changed then. Hours the weekday already has change
+    nothing and aren't logged."""
     current = regular_hours(db)[weekday]
     new = {**current, **shifts}
     _check_order(new)
+    if new == current:
+        return
     for shift, hours in shifts.items():
         row = db.get(OpeningHours, (weekday, shift))
         if hours is None:
@@ -254,13 +257,15 @@ def set_date(
 
     Raises ``InvalidHoursError`` for a date before ``today``, or if the
     morning would end after the evening starts that day; nothing is
-    changed then."""
+    changed then. A change the date already has isn't logged again."""
     if day < today:
         raise InvalidHoursError(f"{day.isoformat()} has passed")
     if not shifts:
         raise InvalidHoursError("name at least one shift to change")
     before = changes_from(db, day).get(day, {})
     _check_order({**hours_on(db, day), **shifts})
+    if {**before, **shifts} == before:
+        return
     for shift, hours in shifts.items():
         row = db.get(OpeningHoursChange, (day, shift))
         if row is None:

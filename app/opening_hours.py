@@ -64,7 +64,10 @@ def run(argv: Sequence[str]) -> list[str]:
     print. Raises ``InvalidHoursError`` (or ``NoOwnerError`` before
     first-run setup) for a change; nothing is changed then."""
     args = _parser().parse_args(argv)
-    engine = get_engine().execution_options(**{IMMEDIATE: True})
+    engine = get_engine()
+    if args.command != "show":
+        # A change takes the write lock at once, as a request does.
+        engine = engine.execution_options(**{IMMEDIATE: True})
     with Session(engine) as db, db.begin():
         today = local_today()
         if args.command == "show":

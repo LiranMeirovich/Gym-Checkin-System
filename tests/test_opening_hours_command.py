@@ -57,7 +57,7 @@ def entries(db: Session) -> list[ActivityLogEntry]:
     )
 
 
-def refused(argv: list[str], capsys: pytest.CaptureFixture[str]) -> str:
+def refused(argv: list[str]) -> str:
     with pytest.raises(SystemExit) as stopped:
         command.main(argv)
     return str(stopped.value.code)
@@ -146,7 +146,7 @@ def test_show_lists_the_week_and_the_changes_ahead(
 def test_a_change_that_makes_no_sense_changes_nothing(
     db: Session, argv: list[str], says: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    message = refused(argv, capsys)
+    message = refused(argv)
 
     assert says in message
     assert "Nothing was changed" in message
@@ -166,7 +166,7 @@ def test_clearing_a_date_without_changes_says_so(
 def test_changes_need_an_owner(
     migrated_db: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    message = refused(["regular", "sunday", "--morning", "closed"], capsys)
+    message = refused(["regular", "sunday", "--morning", "closed"])
 
     assert "no owner yet" in message
 
