@@ -798,11 +798,30 @@ class CheckInForbidden(Answer):
 
 class CheckInHistoryEntry(Answer):
     """``checked_in_at`` is the gym's local time; ``method`` is ``phone``
-    or ``manual`` (at the desk)."""
+    or ``manual`` (at the desk). ``cancelled_at`` (the gym's local time) is
+    set once the check-in was cancelled: it then counts nowhere."""
 
     id: int
     checked_in_at: datetime
     method: CheckInMethod
+    cancelled_at: datetime | None
+
+
+class CheckInCancelled(Answer):
+    """200: the check-in, now cancelled. ``report_to_regenerate``
+    (``YYYY-MM``) is set when that month's report was already generated,
+    before this cancellation: generate it again before sending."""
+
+    checkin: CheckInHistoryEntry
+    report_to_regenerate: str | None
+
+
+class CheckInCancelRefused(Answer):
+    """409: nothing was recorded. ``already_cancelled``; ``too_old`` (from
+    before last month); ``report_sent`` (from last month, whose report was
+    approved and sent)."""
+
+    error: Literal["already_cancelled", "too_old", "report_sent"]
 
 
 class CheckInHistory(Answer):

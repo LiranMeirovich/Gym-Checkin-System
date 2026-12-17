@@ -35,6 +35,7 @@ MANAGER_ONLY = {
     ("POST", "/api/prices"),
     ("POST", "/api/customers/{customer_id}/plan"),
     ("POST", "/api/customers/{customer_id}/plan/corrections"),
+    ("POST", "/api/checkins/{checkin_id}/cancel"),
     ("POST", "/api/punch-cards/{card_id}/partner"),
     ("POST", "/api/punch-cards/{card_id}/partner/removal"),
     ("GET", "/api/customers/{customer_id}/health-forms"),
@@ -131,7 +132,13 @@ def test_an_instructor_is_refused(
     # Ids of things that don't exist and an empty body: the permission
     # check comes first, so the answer is a 403, not a 404 or a 422.
     url = path.format(
-        customer_id=1, form_id=1, note_id=1, staff_id=1, card_id=1, month="2026-11"
+        customer_id=1,
+        form_id=1,
+        note_id=1,
+        staff_id=1,
+        card_id=1,
+        checkin_id=1,
+        month="2026-11",
     )
     answer = client.request(method, url, headers=headers, json={})
 
