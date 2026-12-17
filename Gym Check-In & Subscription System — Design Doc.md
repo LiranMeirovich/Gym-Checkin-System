@@ -115,7 +115,7 @@ A linked phone checks in with one scan of the wall QR; a new phone is linked onc
 
 &#91;embedded content: check-in flow · link once, choose a plan once a month\]
 
-Every check-in runs the same checks in order: **linked phone → valid health form → an active punch card, or else a plan for this month → checked in** (the card comes first, decision 0057). If the customer has no valid health form (never filled in, or expired), the phone shows the health form before anything else (see Health form).
+Every check-in runs the same checks in order: **linked phone → the gym is open → valid health form → an active punch card, or else a plan for this month → checked in** (the card comes first, decision 0057). The gym is open from 15 minutes before a shift opens until it closes, by the opening hours entered on the server; outside them the check-in is refused, phone and desk alike, with no staff override, and the phone shows when it opens next and the week's hours picture (decision 0064). If the customer has no valid health form (never filled in, or expired), the phone shows the health form before anything else (see Health form).
 
 The plan page lists the three plans with their prices; see Plans, prices and billing. A missing plan never blocks entry: a customer who backs out of the plan page can still talk to the instructor, who can check them in manually. **A missing health form always blocks entry**, by phone and manually.
 
@@ -155,7 +155,7 @@ A photo of the wall QR opens the page from anywhere, so a linked phone could che
 
 **Manual check-in**
 
-From the customer list or the customer's page, a staff member clicks "Check in". The dialog shows only the name, whether the health form is valid, and this month's plan. The check-in records who did it, is logged with method `manual`, and works even when the internet is down. It follows the phone's order: health form, the 10-minute repeat, then a plan. If the customer has no valid health form (missing or expired), there's no check-in button: the dialog links to the health form on the desk PC, and the customer is checked in after signing (decisions 0031, 0033, 0041). With no plan this month, the manager picks one in the dialog; an instructor's check-in records single entry, and is refused if the single-entry price isn't set.
+From the customer list or the customer's page, a staff member clicks "Check in". The dialog shows only the name, whether the health form is valid, and this month's plan. The check-in records who did it, is logged with method `manual`, and works even when the internet is down. It follows the phone's order: the opening hours, health form, the repeat window, then a plan. If the customer has no valid health form (missing or expired), there's no check-in button: the dialog links to the health form on the desk PC, and the customer is checked in after signing (decisions 0031, 0033, 0041). With no plan this month, the manager picks one in the dialog; an instructor's check-in records single entry, and is refused if the single-entry price isn't set.
 
 ## Plans, prices and billing
 
