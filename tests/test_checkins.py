@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session
 from app.core import checkins, months
 from app.core.activity_log import Action, Target
 from app.core.checkins import (
-    REPEAT_WINDOW,
     HealthFormRequiredError,
     Outcome,
     PlanNotAllowedError,
@@ -323,7 +322,7 @@ def test_an_inactive_customer_is_refused(
 # The repeat window
 
 
-def test_a_check_in_within_ten_minutes_is_already_checked_in(
+def test_a_check_in_within_four_hours_is_already_checked_in(
     db: Session,
     customer: Customer,
     phone: DeviceSession,
@@ -332,7 +331,7 @@ def test_a_check_in_within_ten_minutes_is_already_checked_in(
 ) -> None:
     plan = add_choice(db, customer, Plan.SINGLE_ENTRY, THIS_MONTH)
     first = check_in_by_phone(db, phone)
-    clock.advance(REPEAT_WINDOW - timedelta(seconds=1))
+    clock.advance(timedelta(hours=4) - timedelta(seconds=1))
 
     again = check_in_by_phone(db, phone)
 
@@ -344,7 +343,7 @@ def test_a_check_in_within_ten_minutes_is_already_checked_in(
     assert phone.last_seen_at == clock.now
 
 
-def test_a_check_in_ten_minutes_later_is_a_new_visit(
+def test_a_check_in_four_hours_later_is_a_new_visit(
     db: Session,
     customer: Customer,
     phone: DeviceSession,
@@ -353,7 +352,28 @@ def test_a_check_in_ten_minutes_later_is_a_new_visit(
 ) -> None:
     add_choice(db, customer, Plan.SINGLE_ENTRY, THIS_MONTH)
     check_in_by_phone(db, phone)
-    clock.advance(REPEAT_WINDOW)
+    clock.advance(timedelta(hours=4))
+
+    again = check_in_by_phone(db, phone)
+
+    assert again.outcome is Outcome.CHECKED_IN
+    assert len(recorded(db)) == 2
+
+
+def test_a_repeat_doesnt_restart_the_window(
+    db: Session,
+    customer: Customer,
+    phone: DeviceSession,
+    valid_form: None,
+    clock: Clock,
+) -> None:
+    """18:00 counts, 21:00 is a repeat, 22:00 counts again: the window
+    runs from the last recorded visit."""
+    add_choice(db, customer, Plan.SINGLE_ENTRY, THIS_MONTH)
+    check_in_by_phone(db, phone)
+    clock.advance(timedelta(hours=3))
+    assert check_in_by_phone(db, phone).outcome is Outcome.ALREADY_CHECKED_IN
+    clock.advance(timedelta(hours=1))
 
     again = check_in_by_phone(db, phone)
 

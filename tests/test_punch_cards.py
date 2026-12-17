@@ -228,7 +228,7 @@ def buy_on_phone(db: Session, phone: DeviceSession) -> PunchCard:
 
 
 def later(clock: Clock) -> None:
-    """Past the 10-minute repeat window."""
+    """Past the 4-hour repeat window."""
     clock.advance(REPEAT_WINDOW + timedelta(minutes=1))
 
 

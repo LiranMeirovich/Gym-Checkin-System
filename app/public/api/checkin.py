@@ -5,8 +5,8 @@ choice"; decisions 0004, 0017, 0025).
   it knows the phone is linked. A ``GET`` never checks anyone in, so a
   link preview or a prefetch can't record a visit.
 
-  - 200 ``checked_in`` or ``already_checked_in`` (within 10 minutes of
-    the last check-in), with the plan covering this month or the punch
+  - 200 ``checked_in`` or ``already_checked_in`` (within 4 hours of the
+    last check-in), with the plan covering this month or the punch
     card that paid (decision 0042).
   - 401 ``not_linked``: show the link form.
   - 409 ``health_form_required``: no form, or it has expired; show the
