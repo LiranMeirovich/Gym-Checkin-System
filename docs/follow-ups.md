@@ -90,7 +90,7 @@ Decided, to build after milestone 6's server work and before launch (protected a
 - Launch: whether to wipe the test `data/` as planned is undecided (last-minute changes; the developer is considering a "soft reset", which the system doesn't have). Decide in the launch checks.
 - Remote access to the server: put the developer's laptop's SSH key on the server as a second device (`docs/server-setup.md`, step 9c), so losing the PC doesn't lock them out.
 
-- Backdated check-in (decision 0054): a check-in with an earlier date and time, for visits during an internet outage (today they land on the day they're entered, and across a month's end in the next month's plan, punch card and report). Its own feature, protected area (check-in and report rules): who may use it (likely managers only), how far back, logging, the 10-minute repeat guard, plans, punch cards and already generated reports.
+- Backdated check-in (decision 0054): a check-in with an earlier date and time, for visits during an internet outage (today they land on the day they're entered, and across a month's end in the next month's plan, punch card and report). Its own feature, protected area (check-in and report rules): who may use it (likely managers only), how far back, logging, the 4-hour repeat guard, plans, punch cards and already generated reports.
 
 ## After launch: requested changes
 Asked for by the manager after the launch (decided 2026-12-14). One feature each, in this order; each starts with `/start-feature`.
@@ -117,9 +117,8 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - Every group pays the same group prices, set in settings and changing from a given month like today's prices. **Still open:** a separate price table or a % reduction off the normal prices; the developer settles it with the manager before planning, since it decides the schema.
    - Groups have no single-entry option. The report shows group members in their own section.
    - Replaces the "one price per plan" part of decision 0036 (the under-18 price it dropped was a separate case); record a new decision.
-5. **The repeat window becomes 4 hours** (protected area: check-in logic; no schema change). Decided 2026-12-15.
-   - `REPEAT_WINDOW` in `app/core/checkins.py` goes from 10 minutes to 4 hours: leaving and coming back within 4 hours is one visit (one punch-card entry, one single entry); visits further apart still count twice. The first visit of a month still always counts.
-   - The desk dialog's "less than 10 minutes ago" message (`CheckInDialog.tsx`) changes to match; the phone's "כבר נרשמת" doesn't. Update the design doc's check-in rule (with the developer's OK), `CLAUDE.md`'s module line and the activity log comment; a short decision amending 0032.
+5. ~~The repeat window becomes 4 hours~~: done (decision 0063). A check-in within 4 hours of the last recorded one is "already checked in"; the desk dialog says so, the phone's "כבר נרשמת" is unchanged.
+   - The desk check-in dialog's result line doesn't wrap (`white-space: nowrap`), so a long message (the repeat message with the plan) runs past the dialog's edge. It did with the 10-minute wording too; let it wrap.
 6. **Opening hours; check-ins refused while closed** (protected area: check-in logic; schema, needs `/migration`). Decided 2026-12-15, changed 2026-12-17: no settings screen.
    - **A table of hours, filled by a server command** (like the owner's PIN reset: `docker compose run --rm admin python -m app.<command>`), not a settings screen and not raw SQL. The command checks the hours make sense and writes to the activity log.
    - **Regular hours:** Sunday to Saturday, each with a morning and an evening shift: opening hour, closing hour, or closed (e.g. Saturday morning).
