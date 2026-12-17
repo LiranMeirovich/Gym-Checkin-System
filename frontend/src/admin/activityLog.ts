@@ -49,6 +49,9 @@ export const ACTION_NAMES: Record<string, string> = {
   "report.generate": "דוח חודשי הופק",
   "report.approve_and_send": "דוח חודשי אושר ונשלח לנמענים",
   "report.resend": "מייל של דוח חודשי נשלח שוב",
+  "opening_hours.set_regular": "שעות הפתיחה הקבועות שונו",
+  "opening_hours.set_date": "שעות הפתיחה לתאריך שונו",
+  "opening_hours.clear_date": "השינוי בשעות לתאריך בוטל",
 };
 
 /** The targets the filter offers, in the order it lists them. */
@@ -64,6 +67,7 @@ export const TARGET_NAMES: Record<string, string> = {
   device_session: "טלפון מחובר",
   settings: "הגדרות",
   report: "דוח חודשי",
+  opening_hours: "שעות פתיחה",
 };
 
 const FIELD_NAMES: Record<string, string> = {
@@ -103,6 +107,11 @@ const FIELD_NAMES: Record<string, string> = {
   recipients: "נמענים",
   // Which email of the report was sent again.
   resent: "נשלח שוב",
+  // Opening hours
+  weekday: "יום",
+  day: "תאריך",
+  morning: "בוקר",
+  evening: "ערב",
   // Links to other rows
   id: "מזהה",
   customer_id: "לקוח",
@@ -118,6 +127,19 @@ const AGE_GROUPS: Record<string, string> = {
   adult: "מבוגר",
   under_18: "מתחת ל־18",
 };
+
+// Opening hours: the weekday, as the server command names it.
+const WEEKDAYS: Record<string, string> = {
+  sunday: "ראשון",
+  monday: "שני",
+  tuesday: "שלישי",
+  wednesday: "רביעי",
+  thursday: "חמישי",
+  friday: "שישי",
+  saturday: "שבת",
+};
+
+const SHIFT_FIELDS = new Set(["morning", "evening"]);
 
 const REPORT_EMAILS: Record<string, string> = {
   manager_email: "למנהל",
@@ -139,6 +161,8 @@ export function fieldName(field: string): string {
 /** A before/after value as text. `null` is "—"; a value whose type isn't
  * the one this field usually has is shown as written. */
 export function formatValue(field: string, value: unknown): string {
+  // A date's shift without a change of its own keeps the regular hours.
+  if (value === null && SHIFT_FIELDS.has(field)) return "שעות קבועות";
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "כן" : "לא";
   if (typeof value === "number" && field.endsWith("_agorot")) {
@@ -153,9 +177,13 @@ export function formatValue(field: string, value: unknown): string {
     }
     if (field === "age_group") return AGE_GROUPS[value] ?? value;
     if (field === "resent") return REPORT_EMAILS[value] ?? value;
+    if (field === "weekday") return WEEKDAYS[value] ?? value;
+    if (SHIFT_FIELDS.has(field) && value === "closed") return "סגור";
     if (field === "phone") return formatPhone(value);
     if (
-      (field === "date_of_birth" || field === "expires_on") &&
+      (field === "date_of_birth" ||
+        field === "expires_on" ||
+        field === "day") &&
       /^\d{4}-\d{2}-\d{2}$/.test(value)
     ) {
       return formatDate(value);
@@ -186,6 +214,7 @@ export function isLtr(field: string): boolean {
     field === "report_recipients" ||
     field === "recipients" ||
     field === "id" ||
+    SHIFT_FIELDS.has(field) ||
     field.endsWith("_id")
   );
 }
