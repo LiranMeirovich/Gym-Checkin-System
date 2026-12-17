@@ -89,7 +89,7 @@ class Action(StrEnum):
     DOCTOR_NOTE_OPEN = "doctor_note.open"
 
     # A staff member checked a customer in at the desk. A repeat within
-    # the 10-minute window records nothing, so it isn't logged.
+    # the 4-hour window records nothing, so it isn't logged.
     CHECKIN_MANUAL = "checkin.manual"
 
     # Opening hours, from the server command (requested change 6): one

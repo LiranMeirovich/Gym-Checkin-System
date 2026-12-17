@@ -1100,7 +1100,7 @@ export interface components {
         /**
          * CheckedIn
          * @description ``checked_in``: a visit was recorded. ``already_checked_in``: the
-         *     customer checked in less than 10 minutes ago, by any method, and
+         *     customer checked in less than 4 hours ago, by any method, and
          *     ``checked_in_at`` (the gym's local time) is that visit; nothing new was
          *     recorded. Exactly one of ``plan`` and ``punch_card`` is set, except for
          *     a repeat whose month has since lost its plan (both null).

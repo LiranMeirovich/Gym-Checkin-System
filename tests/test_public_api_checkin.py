@@ -377,7 +377,7 @@ def test_buying_a_punch_card_checks_in_with_its_first_entry(
     assert visit.punch_card_id == card.id
     assert db.scalars(select(PlanChoice)).all() == []
 
-    # A repeat within 10 minutes shows the card again, no entry used.
+    # A repeat within 4 hours shows the card again, no entry used.
     again = check_in(linked)
     assert again.json()["outcome"] == "already_checked_in"
     assert again.json()["punch_card"] == answer["punch_card"]

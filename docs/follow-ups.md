@@ -91,7 +91,7 @@ Decided, to build after milestone 6's server work and before launch (protected a
 - Launch: whether to wipe the test `data/` as planned is undecided (last-minute changes; the developer is considering a "soft reset", which the system doesn't have). Decide in the launch checks.
 - Remote access to the server: put the developer's laptop's SSH key on the server as a second device (`docs/server-setup.md`, step 9c), so losing the PC doesn't lock them out.
 
-- Backdated check-in (decision 0054): a check-in with an earlier date and time, for visits during an internet outage (today they land on the day they're entered, and across a month's end in the next month's plan, punch card and report). Its own feature, protected area (check-in and report rules): who may use it (likely managers only), how far back, logging, the 10-minute repeat guard, plans, punch cards and already generated reports.
+- Backdated check-in (decision 0054): a check-in with an earlier date and time, for visits during an internet outage (today they land on the day they're entered, and across a month's end in the next month's plan, punch card and report). Its own feature, protected area (check-in and report rules): who may use it (likely managers only), how far back, logging, the 4-hour repeat guard, plans, punch cards and already generated reports.
 
 ## After launch: requested changes
 Asked for by the manager after the launch (decided 2026-12-14). One feature each, in this order; each starts with `/start-feature`.
@@ -103,10 +103,7 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
 2b. ~~Date-of-birth picker~~: done. The phone's sign-up form has three boxes (day, month, year) that open one sheet of our own, the same on every phone; a day that doesn't exist can't be picked. The birthday is no longer autofilled.
    - The desk's date-of-birth fields (new customer, the correction on the customer page) still use the browser's date input; move them to the picker if the staff ask.
 2c. ~~Health forms end on 31 December~~: done (decision 0062). A form counts until 31 December of the year it's signed; pilot forms stop at the launch through `GYM_LAUNCH_MONTH`. Deploy it before 1 January 2027 (back up first: its migration rebuilds `health_forms`), and expect every customer to sign again on their first visit in January. No screen lists forms about to expire (the dashboard's list went with decision 0041); add one only if the manager asks.
-2d. **Date of birth in one button, year first** (phone sign-up; changes 2b's picker). Decided 2026-12-17.
-   - Seen at the gym: people tap the boxes out of order (the month or the year before the day) and end up with the wrong date.
-   - The three boxes become one button ("תאריך לידה"). It opens the sheet on the year, then goes on to the month, then the day; the button then shows the whole date, and tapping it again starts over at the year.
-   - A day that doesn't exist still can't be picked (the days follow the chosen year and month). The desk's date fields stay as they are.
+2d. ~~Date of birth in one button, year first~~: done. The three boxes became one button ("תאריך לידה"); the sheet always goes year, month, day (a "חזרה" button steps back), and the button shows the date as 17.03.1990. Tapping it again starts over at the year; the date changes only when a new day is picked. The desk's date fields stay as they are.
 3. **Parent approval by email** (protected areas: customer sign-up, health form; new public route; schema, needs `/migration`).
    - **First:** the manager confirms with the insurer that a parent's approval by email counts instead of the parent's consent signed on the health form. The answer decides whether the form's parent section can go.
    - A customer under 18 gives a parent's email at sign-up. The parent gets an email with a one-time link to approve; its token is stored only as a hash (like link codes).
@@ -118,9 +115,8 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - Every group pays the same group prices, set in settings and changing from a given month like today's prices. **Still open:** a separate price table or a % reduction off the normal prices; the developer settles it with the manager before planning, since it decides the schema.
    - Groups have no single-entry option. The report shows group members in their own section.
    - Replaces the "one price per plan" part of decision 0036 (the under-18 price it dropped was a separate case); record a new decision.
-5. **The repeat window becomes 4 hours** (protected area: check-in logic; no schema change). Decided 2026-12-15.
-   - `REPEAT_WINDOW` in `app/core/checkins.py` goes from 10 minutes to 4 hours: leaving and coming back within 4 hours is one visit (one punch-card entry, one single entry); visits further apart still count twice. The first visit of a month still always counts.
-   - The desk dialog's "less than 10 minutes ago" message (`CheckInDialog.tsx`) changes to match; the phone's "כבר נרשמת" doesn't. Update the design doc's check-in rule (with the developer's OK), `CLAUDE.md`'s module line and the activity log comment; a short decision amending 0032.
+5. ~~The repeat window becomes 4 hours~~: done (decision 0063). A check-in within 4 hours of the last recorded one is "already checked in"; the desk dialog says so, the phone's "כבר נרשמת" is unchanged.
+   - The desk check-in dialog's result line doesn't wrap (`white-space: nowrap`), so a long message (the repeat message with the plan) runs past the dialog's edge. It did with the 10-minute wording too; let it wrap.
 6. ~~Opening hours; check-ins refused while closed~~: done (decision 0064). Entered with `python -m app.opening_hours` (`docs/docker.md`, "Maintenance commands"); the week's picture is uploaded on Settings.
    - **On the server, after deploying:** enter the whole week's regular hours (until then check-ins aren't limited), and each week's date changes with the week's picture.
    - The closed screen has no "try again" button: a customer who arrives just before the 15 minutes opens reloads or scans again. Add one if it comes up.

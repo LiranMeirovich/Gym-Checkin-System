@@ -3,7 +3,7 @@ choice"; decisions 0004, 0017, 0032).
 
 - ``POST /api/customers/{id}/check-in`` (``checkins.manual``, every role):
   check the customer in as the logged-in staff member. The same order as
-  the phone: health form, the 10-minute repeat, a plan for this month.
+  the phone: health form, the 4-hour repeat, a plan for this month.
 
   - 200 ``checked_in`` or ``already_checked_in``, with the plan covering
     this month or the punch card that paid (decision 0042). An active

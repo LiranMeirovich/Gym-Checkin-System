@@ -6,7 +6,7 @@ thing they had in the month is a **charge**:
 
 - **Monthly**: its price; it ends on the month's last day.
 - **Single entry**: the month's check-ins not charged to a punch card,
-  times its price; no end date. A 10-minute repeat is never stored, so it
+  times its price; no end date. A repeat within 4 hours is never stored, so it
   never counts.
 - **Punch card bought this month**: its price; it ends on its last valid
   day (the day before ``expires_on``, as the screens show it).

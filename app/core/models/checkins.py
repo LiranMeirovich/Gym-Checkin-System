@@ -17,7 +17,7 @@ A check-in that used a punch card entry names the card
 (decision 0042). Triggers refuse a card of another customer's and one
 entry more than the card has.
 
-The rules the database can't check (a valid health form, the 10-minute
+The rules the database can't check (a valid health form, the 4-hour
 repeat window, a plan for the month, a card that hasn't expired) live in
 ``app.core.checkins``.
 """

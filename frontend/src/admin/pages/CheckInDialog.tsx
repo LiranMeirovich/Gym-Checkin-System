@@ -218,7 +218,7 @@ function CheckInBody({
         <strong className={styles.resultTime}>{at}</strong>
         {result.outcome === "checked_in"
           ? "הכניסה נרשמה."
-          : "הלקוח כבר נרשם לפני פחות מ-10 דקות. לא נרשמה כניסה נוספת."}
+          : "הלקוח כבר נרשם לפני פחות מ-4 שעות. לא נרשמה כניסה נוספת."}
         {result.plan && ` מסלול: ${PLAN_NAMES[result.plan.plan]}.`}
         {result.punch_card &&
           (result.punch_card.entries_left === 0
