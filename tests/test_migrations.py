@@ -818,3 +818,65 @@ def test_the_check_downgrade_refuses_one_day_forms_again(
         add_form(connection, "2026-11-04", "2027-11-03")
         with pytest.raises(IntegrityError):
             add_form(connection, "2026-12-31", "2026-12-31")
+
+
+# --- Check-in cancellations (0f4d07f7ad5e, requested change 7) ---
+
+OPENING_HOURS = "a4a5fe7c79f3"
+CHECKIN_CANCELLATIONS = "0f4d07f7ad5e"
+
+SEED_CHECKIN = (
+    "INSERT INTO checkins (customer_id, checked_in_at, method, staff_user_id)"
+    " VALUES (1, '2026-11-05 09:00:00.000000', 'manual', 1)"
+)
+
+
+def trigger_sql(*names: str) -> dict[str, str]:
+    with get_engine().connect() as connection:
+        return {
+            name: connection.exec_driver_sql(
+                "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?",
+                (name,),
+            ).scalar_one()
+            for name in names
+        }
+
+
+# The two rewritten, and the one created again to keep its place first.
+REWRITTEN_TRIGGERS = (
+    "checkins_card_entries",
+    "checkins_same_customer_card",
+    "punch_card_partner_removals_before_use",
+)
+
+
+def test_the_cancellations_downgrade_restores_the_triggers(
+    alembic_config: Config,
+) -> None:
+    command.upgrade(alembic_config, OPENING_HOURS)
+    before = trigger_sql(*REWRITTEN_TRIGGERS)
+    command.upgrade(alembic_config, CHECKIN_CANCELLATIONS)
+    assert trigger_sql(*REWRITTEN_TRIGGERS) != before
+
+    command.downgrade(alembic_config, OPENING_HOURS)
+
+    assert trigger_sql(*REWRITTEN_TRIGGERS) == before
+    assert "checkin_cancellations" not in table_names()
+
+
+def test_a_cancellation_stops_the_cancellations_downgrade(
+    alembic_config: Config,
+) -> None:
+    command.upgrade(alembic_config, CHECKIN_CANCELLATIONS)
+    with get_engine().begin() as connection:
+        for statement in (SEED_CUSTOMER, SEED_STAFF_MEMBER, SEED_CHECKIN):
+            connection.exec_driver_sql(statement)
+        connection.exec_driver_sql(
+            "INSERT INTO checkin_cancellations (checkin_id, staff_user_id,"
+            " created_at) VALUES (1, 1, '2026-11-05 10:00:00.000000')"
+        )
+
+    with pytest.raises(RuntimeError, match="can't remove check-in cancellations"):
+        command.downgrade(alembic_config, OPENING_HOURS)
+
+    assert current_revision() == CHECKIN_CANCELLATIONS

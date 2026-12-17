@@ -17,9 +17,15 @@ A check-in that used a punch card entry names the card
 (decision 0042). Triggers refuse a card of another customer's and one
 entry more than the card has.
 
+A check-in made by mistake is cancelled by adding a row to
+``checkin_cancellations`` (requested change 7), never by changing the
+check-in. A cancelled check-in counts nowhere: not for single entry, a
+card's entries, the report or the repeat window. The card-entries trigger
+and the partner-removal trigger skip cancelled check-ins too.
+
 The rules the database can't check (a valid health form, the 4-hour
-repeat window, a plan for the month, a card that hasn't expired) live in
-``app.core.checkins``.
+repeat window, a plan for the month, a card that hasn't expired, which
+check-ins may still be cancelled) live in ``app.core.checkins``.
 """
 
 from datetime import datetime
@@ -90,3 +96,26 @@ class CheckIn(Base):
     device: Mapped[DeviceSession | None] = relationship()
     staff: Mapped[StaffUser | None] = relationship()
     punch_card: Mapped[PunchCard | None] = relationship()
+    # Set once the check-in was cancelled; it then counts nowhere.
+    cancellation: Mapped["CheckInCancellation | None"] = relationship(
+        back_populates="checkin"
+    )
+
+
+class CheckInCancellation(Base):
+    """A staff member cancelling a check-in made by mistake. A check-in is
+    cancelled at most once (unique). Rows are only ever added (triggers in
+    the migration refuse UPDATE and DELETE): who cancelled it, and when,
+    stays on record."""
+
+    __tablename__ = "checkin_cancellations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # No cascade: check-ins are never deleted.
+    checkin_id: Mapped[int] = mapped_column(ForeignKey("checkins.id"), unique=True)
+    # Who cancelled it.
+    staff_user_id: Mapped[int] = mapped_column(ForeignKey("staff_users.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+    checkin: Mapped[CheckIn] = relationship(back_populates="cancellation")
+    staff: Mapped[StaffUser] = relationship()
