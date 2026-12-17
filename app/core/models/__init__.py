@@ -9,6 +9,12 @@ from app.core.models.customers import Customer
 from app.core.models.doctor_notes import DoctorNote, ImageType
 from app.core.models.health_form_acceptances import HealthFormAcceptance
 from app.core.models.health_forms import HealthForm
+from app.core.models.opening_hours import (
+    OpeningHours,
+    OpeningHoursChange,
+    OpeningHoursPicture,
+    Shift,
+)
 from app.core.models.phone_links import DeviceSession, LinkCode
 from app.core.models.plan_choices import ChosenBy, PlanChoice
 from app.core.models.prices import Plan, Price
@@ -45,6 +51,9 @@ __all__ = [
     "ImageType",
     "LinkCode",
     "MonthColumn",
+    "OpeningHours",
+    "OpeningHoursChange",
+    "OpeningHoursPicture",
     "Plan",
     "PlanChoice",
     "Price",
@@ -54,6 +63,7 @@ __all__ = [
     "Report",
     "ReportDelivery",
     "Setting",
+    "Shift",
     "StaffSession",
     "StaffUser",
     "UTCDateTime",
