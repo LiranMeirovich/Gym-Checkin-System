@@ -146,7 +146,17 @@ Each service keeps at most 50 MB of logs (5 files of 10 MB, set in `compose.yaml
 
 ## Maintenance commands
 
-These are the same commands as without Docker (CLAUDE.md, "Commands"), run inside a container. They ask for passwords or PINs, so run them from a real terminal.
+These are the same commands as without Docker (CLAUDE.md, "Commands"), run inside a container. Most ask for passwords or PINs, so run them from a real terminal.
+
+- **Opening hours** (the apps may keep running; each change is logged as done by the owner). A check-in counts from 15 minutes before a shift opens until it closes; until regular hours are entered, check-ins aren't limited, and once they are, a weekday without hours is closed, so enter the whole week:
+  ```bash
+  docker compose exec admin python -m app.opening_hours show
+  docker compose exec admin python -m app.opening_hours regular sunday --morning 06:00-12:00 --evening 16:00-22:00
+  docker compose exec admin python -m app.opening_hours regular saturday --morning closed --evening 18:00-21:00
+  docker compose exec admin python -m app.opening_hours date 2027-04-12 --morning closed --evening 16:00-19:00
+  docker compose exec admin python -m app.opening_hours clear-date 2027-04-12
+  ```
+  A date's change applies on that date only; a shift it doesn't name keeps its hours. Enter each week's changes when the week's picture is uploaded, so check-ins are refused as the picture says.
 
 - **Reset the owner's forgotten PIN** (the apps may keep running):
   ```bash

@@ -9,6 +9,7 @@ choice"; decisions 0004, 0017, 0025).
     last check-in), with the plan covering this month or the punch
     card that paid (decision 0042).
   - 401 ``not_linked``: show the link form.
+  - 409 ``gym_closed``: outside the opening hours, with the next opening.
   - 409 ``health_form_required``: no form, or it has expired; show the
     form.
   - 409 ``plan_required``: show the plan page with ``options`` (the plans
@@ -26,6 +27,7 @@ from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from app.core.checkins import (
+    GymClosedError,
     HealthFormRequiredError,
     PlanRequiredError,
     check_in_by_phone,
@@ -42,6 +44,7 @@ from app.public.api.schemas import (
     CheckInRefused,
     CheckInRequest,
     CoveringPlan,
+    GymClosed,
     HealthFormRequired,
     NotLinked,
     PlanOffer,
@@ -78,6 +81,8 @@ def check_in(
     except CustomerInactiveError:
         # find_device() already refuses an inactive customer's phone.
         return refuse_not_linked(request)
+    except GymClosedError as refused:
+        return _conflict(GymClosed(next_opening=refused.next_opening))
     except HealthFormRequiredError as refused:
         return _conflict(HealthFormRequired(health_form=status_answer(refused.status)))
     except PlanRequiredError as refused:
@@ -135,5 +140,7 @@ def _card_terms(plan: Plan, month: Month) -> dict[str, int | date | None]:
     return {"entries": CARD_ENTRIES, "valid_until": valid_until_for(month)}
 
 
-def _conflict(answer: HealthFormRequired | PlanRequired | PriceNotSet) -> JSONResponse:
+def _conflict(
+    answer: GymClosed | HealthFormRequired | PlanRequired | PriceNotSet,
+) -> JSONResponse:
     return JSONResponse(answer.model_dump(mode="json"), status.HTTP_409_CONFLICT)

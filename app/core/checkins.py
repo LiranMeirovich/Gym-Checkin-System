@@ -3,6 +3,11 @@ choice"; decisions 0004, 0017, 0025, 0032).
 
 Every check-in runs the same checks in order:
 
+0. **The gym is open:** from 15 minutes before a shift opens until it
+   closes, by the opening hours (requested change 6). Outside them
+   nothing is recorded (``GymClosedError``, with the next opening), for
+   phone and desk alike; staff can't override it. Until regular hours are
+   entered, check-ins aren't limited.
 1. **A signed health form** that hasn't expired on the day, in Israel
    time. Without one, nothing is recorded (``HealthFormRequiredError``):
    the gym isn't insured (decision 0004). A form waiting for a doctor's
@@ -62,6 +67,7 @@ from app.core.models import (
     StaffUser,
 )
 from app.core.months import Month
+from app.core.opening_hours import is_open, next_opening
 from app.core.permissions import Permission, has_permission
 from app.core.plans import (
     PlanOption,
@@ -88,6 +94,16 @@ class HealthFormRequiredError(ValueError):
     def __init__(self, status: HealthFormStatus) -> None:
         super().__init__(f"health form is {status.state.value}")
         self.status = status
+
+
+class GymClosedError(ValueError):
+    """The gym is closed now. ``next_opening`` is when the next shift opens
+    (the gym's time zone), or None if nothing opens in the next two
+    weeks."""
+
+    def __init__(self, next_opening: datetime | None) -> None:
+        super().__init__("the gym is closed")
+        self.next_opening = next_opening
 
 
 class PlanRequiredError(ValueError):
@@ -132,9 +148,10 @@ def check_in_by_phone(
     """Check in the customer whose phone is ``device``, choosing ``plan``
     first if no plan covers this month.
 
-    Raises ``CustomerInactiveError``, ``HealthFormRequiredError``,
-    ``PlanRequiredError`` or ``PriceNotSetError`` (the chosen plan or card
-    has no price), checked in that order. Nothing is recorded when it
+    Raises ``CustomerInactiveError``, ``GymClosedError``,
+    ``HealthFormRequiredError``, ``PlanRequiredError`` or
+    ``PriceNotSetError`` (the chosen plan or card has no price), checked in
+    that order. Nothing is recorded when it
     raises.
     """
     customer = device.customer
@@ -168,7 +185,7 @@ def check_in_manually(
     customer is already covered is ignored, as on the phone.
 
     Raises ``PlanNotAllowedError`` (a plan sent by someone who may not
-    choose one), then ``CustomerInactiveError``,
+    choose one), then ``CustomerInactiveError``, ``GymClosedError``,
     ``HealthFormRequiredError``, ``PlanRequiredError`` or
     ``PriceNotSetError``, in that order. Nothing is recorded or logged
     when it raises, nor for a repeat.
@@ -317,9 +334,9 @@ def _repeat(
 
 
 def _first_checks(db: Session, customer: Customer) -> _Visit:
-    """Steps 1 and 2, shared by every way of checking in: an active
-    customer, a signed form that hasn't expired, and whether this is a
-    repeat.
+    """Steps 0 to 2, shared by every way of checking in: an active
+    customer, the gym open, a signed form that hasn't expired, and whether
+    this is a repeat.
 
     One reading of the clock for the whole check-in: the form's day, the
     month, the repeat window and the plan choice all follow from it, so a
@@ -328,6 +345,8 @@ def _first_checks(db: Session, customer: Customer) -> _Visit:
     if not customer.active:
         raise CustomerInactiveError("reactivate the customer first")
     now = utc_now()
+    if not is_open(db, now):
+        raise GymClosedError(next_opening(db, now))
     local_now = to_local(now)
     today = local_now.date()
     form = health_form_status(db, customer, today)

@@ -29,6 +29,12 @@ FAKE_PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$fake"
 FAKE_JPEG = b"\xff\xd8\xff\xe0 made-up logo bytes"
 
 
+def shared(answer: dict[str, object]) -> dict[str, object]:
+    """What both apps' branding says. The phone's also says whether there's
+    an opening hours picture (test_opening_hours_picture.py)."""
+    return {key: value for key, value in answer.items() if key != "has_hours_picture"}
+
+
 @pytest.fixture
 def branding_dir(tmp_path: Path) -> Iterator[Path]:
     folder = tmp_path / "branding"
@@ -131,7 +137,7 @@ def test_branding_before_setup_has_no_name_and_no_logo(
     response = client.get("/api/branding")
 
     assert response.status_code == 200
-    assert response.json() == {
+    assert shared(response.json()) == {
         "gym_name": None,
         "has_logo": False,
         "has_background": False,
@@ -148,7 +154,7 @@ def test_branding_gives_the_gym_name_and_says_there_is_a_logo(
 
     response = client.get("/api/branding")
 
-    assert response.json() == {
+    assert shared(response.json()) == {
         "gym_name": "מכון הדוגמה",
         "has_logo": True,
         "has_background": False,
@@ -163,7 +169,7 @@ def test_branding_says_there_is_a_background(
 
     response = client.get("/api/branding")
 
-    assert response.json() == {
+    assert shared(response.json()) == {
         "gym_name": None,
         "has_logo": False,
         "has_background": True,

@@ -18,6 +18,7 @@ from app.admin.api import card_partners as api_card_partners
 from app.admin.api import checkins as api_checkins
 from app.admin.api import customers as api_customers
 from app.admin.api import health_forms as api_health_forms
+from app.admin.api import opening_hours as api_opening_hours
 from app.admin.api import phones as api_phones
 from app.admin.api import plans as api_plans
 from app.admin.api import prices as api_prices
@@ -86,6 +87,7 @@ app.include_router(api_settings.router, prefix=API_PREFIX)
 app.include_router(api_reports.router, prefix=API_PREFIX)
 app.include_router(api_backups.router, prefix=API_PREFIX)
 app.include_router(api_wall_qr.router, prefix=API_PREFIX)
+app.include_router(api_opening_hours.router, prefix=API_PREFIX)
 
 
 @app.get("/health")

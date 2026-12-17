@@ -12,9 +12,9 @@ export const BRANDING_KEY = ["branding"] as const;
  * per page load; unlike the apps' other queries it retries, since it only
  * reads and a phone on a weak signal would otherwise keep an empty top
  * bar until a reload. */
-export function useBranding(
-  fetchBranding: () => Promise<Branding>,
-): Branding | undefined {
+export function useBranding<T extends Branding>(
+  fetchBranding: () => Promise<T>,
+): T | undefined {
   return useQuery({
     queryKey: BRANDING_KEY,
     queryFn: fetchBranding,

@@ -24,6 +24,7 @@ import {
 import { can } from "../roles";
 import { PLAN_NAMES, formatMonth, formatShekels, type Plan } from "../prices";
 import { LAST_CARD_ENTRY, entriesLeftText } from "../../shared/plans";
+import { nextOpeningText } from "../../shared/openingHours";
 import { useSession } from "../session";
 import { fetchStatus } from "./CustomerHealthForm";
 import { describe, fetchPlan } from "./CustomerPlan";
@@ -180,6 +181,15 @@ function CheckInBody({
               queryKey: planKey(customerId),
             });
             setMessage("אין מסלול לחודש הזה. יש לבחור מסלול.");
+            return;
+          case "gym_closed":
+            // Outside the opening hours: nobody can check in, the manager
+            // included (requested change 6).
+            setMessage(
+              error.next_opening === null
+                ? "המכון סגור עכשיו. אין כניסות מחוץ לשעות הפתיחה."
+                : `המכון סגור עכשיו. אין כניסות מחוץ לשעות הפתיחה. נפתח שוב ${nextOpeningText(error.next_opening)}.`,
+            );
             return;
           case "price_not_set":
             setMessage(PRICE_NOT_SET);

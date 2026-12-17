@@ -92,6 +92,16 @@ class Action(StrEnum):
     # the 4-hour window records nothing, so it isn't logged.
     CHECKIN_MANUAL = "checkin.manual"
 
+    # Opening hours, from the server command (requested change 6): one
+    # weekday's regular hours, a change for one date, or a date's change
+    # removed. The weekday or date and the shifts are in before / after.
+    OPENING_HOURS_SET_REGULAR = "opening_hours.set_regular"
+    OPENING_HOURS_SET_DATE = "opening_hours.set_date"
+    OPENING_HOURS_CLEAR_DATE = "opening_hours.clear_date"
+    # Staff uploaded the week's hours as a picture, replacing any earlier
+    # one (never the image; "picture" in before says if there was one).
+    OPENING_HOURS_UPLOAD_PICTURE = "opening_hours.upload_picture"
+
 
 class Target(StrEnum):
     """What kind of thing a change was made to; ``activity_log.target_type``.
@@ -110,6 +120,9 @@ class Target(StrEnum):
     DOCTOR_NOTE = "doctor_note"
     CHECKIN = "checkin"
     REPORT = "report"
+    # The gym's hours as a whole: no target id, the weekday or date is in
+    # before/after.
+    OPENING_HOURS = "opening_hours"
 
 
 def record(

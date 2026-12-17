@@ -82,6 +82,8 @@ The public app is reached only through a domain on Cloudflare, never by the serv
 
 Follow [Running with Docker](docker.md), "First install", from step 1: it covers the data folder, `.env` with its keys, the tunnel, the admin app behind Cloudflare Access, email and the first start. Come back here when `docker compose ps` shows the apps healthy and you've done the first-run setup in the admin app.
 
+Then enter the opening hours for the whole week (`python -m app.opening_hours`, [Running with Docker](docker.md), "Maintenance commands"): until they're entered, check-ins aren't limited to the hours.
+
 ## 6. Off-site backups
 
 The admin app makes an encrypted backup every night at 22:00 in `data/backups/`. A fourth compose service, `offsite`, copies each finished backup to a `gym-backups` folder on the backup account's Google Drive, and a systemd timer runs it every night at midnight ([decision 0053](decisions/0053-server-setup-os-domain-tunnel-and-off-site-backups.md)).

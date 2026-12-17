@@ -750,10 +750,44 @@ class CheckInRefusedOther(Answer):
     error: Literal["price_not_set", "customer_inactive"]
 
 
+class CheckInGymClosed(Answer):
+    """409: the gym is closed now, by its opening hours; nothing was
+    recorded, and staff can't override it. ``next_opening`` is when the
+    next shift opens (Israel time), null if nothing opens in the next two
+    weeks."""
+
+    error: Literal["gym_closed"] = "gym_closed"
+    next_opening: datetime | None
+
+
 CheckInRefused = Annotated[
-    CheckInHealthFormRequired | CheckInPlanRequired | CheckInRefusedOther,
+    CheckInGymClosed
+    | CheckInHealthFormRequired
+    | CheckInPlanRequired
+    | CheckInRefusedOther,
     Field(discriminator="error"),
 ]
+
+
+class HoursPictureRequest(BaseModel):
+    """The week's hours as a data URL (``data:image/jpeg;base64,...`` or
+    PNG), as the browser reads a file."""
+
+    image: str = Field(max_length=DOCTOR_NOTE_MAX_CHARS)
+
+
+class HoursPicture(Answer):
+    """The week's hours picture: when it was uploaded (Israel time), null
+    if there isn't one. The image is ``GET /api/opening-hours/picture``."""
+
+    uploaded_at: datetime | None
+
+
+class HoursPictureRefused(Answer):
+    """400. ``invalid_image``: not a JPEG or PNG, too large or too small.
+    Nothing was saved."""
+
+    error: Literal["invalid_image"] = "invalid_image"
 
 
 class CheckInForbidden(Answer):

@@ -11,6 +11,8 @@ choice"; decisions 0004, 0017, 0032).
   - 403 ``plan_not_allowed``: a plan was sent by staff who may not choose
     plans. Instructors send none: with no plan this month and no active
     card, their check-in records single entry (decision 0017).
+  - 409 ``gym_closed``: outside the opening hours, with the next opening;
+    no override.
   - 409 ``health_form_required``: show the form's status; nothing else
     can let the customer in (decision 0004).
   - 409 ``plan_required``: the manager picks one of ``options`` (the
@@ -41,6 +43,7 @@ from app.admin.api.plans import plan_offers
 from app.admin.api.schemas import (
     CheckedIn,
     CheckInForbidden,
+    CheckInGymClosed,
     CheckInHealthFormRequired,
     CheckInHistory,
     CheckInHistoryEntry,
@@ -57,6 +60,7 @@ from app.admin.api.schemas import (
 )
 from app.admin.security import StaffLogin, require_permission
 from app.core.checkins import (
+    GymClosedError,
     HealthFormRequiredError,
     PlanNotAllowedError,
     PlanRequiredError,
@@ -138,6 +142,8 @@ def check_in(
         result = check_in_manually(db, customer, by=login.staff, plan=body.plan)
     except PlanNotAllowedError:
         return JSONResponse(CheckInForbidden().model_dump(), status.HTTP_403_FORBIDDEN)
+    except GymClosedError as refused:
+        return _conflict(CheckInGymClosed(next_opening=refused.next_opening))
     except HealthFormRequiredError as refused:
         return _conflict(
             CheckInHealthFormRequired(health_form=status_answer(refused.status))
@@ -182,6 +188,9 @@ def check_in(
 
 
 def _conflict(
-    answer: CheckInHealthFormRequired | CheckInPlanRequired | CheckInRefusedOther,
+    answer: CheckInGymClosed
+    | CheckInHealthFormRequired
+    | CheckInPlanRequired
+    | CheckInRefusedOther,
 ) -> JSONResponse:
     return JSONResponse(answer.model_dump(mode="json"), status.HTTP_409_CONFLICT)

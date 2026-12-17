@@ -94,6 +94,7 @@ def test_public_app_registers_only_expected_routes() -> None:
         "/api/link",
         "/api/me",
         "/api/sign-up",
+        "/api/opening-hours/picture",
         "/assets",
         "/{path:path}",
     }

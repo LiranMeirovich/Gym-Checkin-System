@@ -22,6 +22,7 @@ from app.public.api import branding as api_branding
 from app.public.api import checkin as api_checkin
 from app.public.api import health_form as api_health_form
 from app.public.api import link as api_link
+from app.public.api import opening_hours as api_opening_hours
 
 # FastAPI adds /docs, /redoc and /openapi.json by default. On the public app
 # they would publish a map of every route to anyone, so they're turned off.
@@ -47,6 +48,7 @@ app.include_router(api_branding.router, prefix=API_PREFIX)
 app.include_router(api_link.router, prefix=API_PREFIX)
 app.include_router(api_health_form.router, prefix=API_PREFIX)
 app.include_router(api_checkin.router, prefix=API_PREFIX)
+app.include_router(api_opening_hours.router, prefix=API_PREFIX)
 
 
 @app.get("/health")

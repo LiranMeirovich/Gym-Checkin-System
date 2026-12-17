@@ -203,3 +203,24 @@
   gap: var(--space-3);
   margin-block-start: var(--space-4);
 }
+
+/* ── Closed: outside the opening hours ───────────────────────────────── */
+/* A refusal (role="alert"), but not an error: amber, not red. */
+.closed {
+  margin-block-end: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 4px solid var(--warn);
+  border-radius: var(--radius-control);
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+
+.closed p {
+  margin: 0;
+}
+
+.closedNext {
+  margin-block-start: var(--space-2);
+  font-size: var(--text-l);
+  font-weight: 600;
+}

@@ -19,11 +19,14 @@ SIGNATURE_DATA_URL_MAX_LENGTH = SIGNATURE_MAX_BYTES * 4 // 3 + 100
 class Branding(Answer):
     """The gym's name (null before first-run setup), whether
     ``/branding/logo`` has a logo to show and whether
-    ``/branding/background`` has a background."""
+    ``/branding/background`` has a background. ``has_hours_picture``:
+    whether ``/api/opening-hours/picture`` has the week's hours to show.
+    """
 
     gym_name: str | None
     has_logo: bool
     has_background: bool
+    has_hours_picture: bool
 
 
 class Me(Answer):
@@ -248,6 +251,16 @@ class PriceNotSet(Answer):
     detail: Literal["price_not_set"] = "price_not_set"
 
 
+class GymClosed(Answer):
+    """409: the gym is closed now, by its opening hours; nothing was
+    recorded. ``next_opening`` is when the next shift opens (Israel time),
+    null if nothing opens in the next two weeks."""
+
+    detail: Literal["gym_closed"] = "gym_closed"
+    next_opening: datetime | None
+
+
 CheckInRefused = Annotated[
-    HealthFormRequired | PlanRequired | PriceNotSet, Field(discriminator="detail")
+    GymClosed | HealthFormRequired | PlanRequired | PriceNotSet,
+    Field(discriminator="detail"),
 ]

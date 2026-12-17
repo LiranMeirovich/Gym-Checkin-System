@@ -61,6 +61,9 @@ MANAGER_ONLY = {
     ("GET", "/api/reports/latest"),
     ("GET", "/api/backups/latest"),
     ("GET", "/api/wall-qr"),
+    ("GET", "/api/opening-hours"),
+    ("GET", "/api/opening-hours/picture"),
+    ("PUT", "/api/opening-hours/picture"),
 }
 
 
