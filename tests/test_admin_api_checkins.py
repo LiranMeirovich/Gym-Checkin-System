@@ -21,10 +21,12 @@ from app.core.models import (
     ChosenBy,
     Customer,
     HealthForm,
+    OpeningHours,
     Plan,
     PlanChoice,
     Price,
     PunchCard,
+    Shift,
     StaffUser,
 )
 from app.core.months import Month
@@ -436,4 +438,34 @@ def test_an_instructor_uses_the_active_card(
         "valid_until": "2027-01-31",
     }
     # Not single entry: the card paid.
+    assert choices(db) == []
+
+
+def add_sunday_hours(db: Session) -> None:
+    """Sunday 06:00-12:00 and 16:00-22:00: NOW, 14:00, is between them."""
+    for shift, opens, closes in ((Shift.MORNING, 360, 720), (Shift.EVENING, 960, 1320)):
+        db.add(
+            OpeningHours(
+                weekday=NOW.date().weekday(),
+                shift=shift,
+                opens_minute=opens,
+                closes_minute=closes,
+            )
+        )
+    db.commit()
+
+
+def test_a_check_in_while_closed_is_409_with_the_next_opening(
+    as_manager: Staff, db: Session, customer: Customer, valid_form: None, prices: None
+) -> None:
+    add_sunday_hours(db)
+
+    response = as_manager.check_in(customer.id, {"plan": "single_entry"})
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "error": "gym_closed",
+        "next_opening": "2026-11-15T16:00:00+02:00",
+    }
+    assert recorded(db) == []
     assert choices(db) == []

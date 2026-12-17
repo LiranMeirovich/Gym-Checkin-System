@@ -750,8 +750,21 @@ class CheckInRefusedOther(Answer):
     error: Literal["price_not_set", "customer_inactive"]
 
 
+class CheckInGymClosed(Answer):
+    """409: the gym is closed now, by its opening hours; nothing was
+    recorded, and staff can't override it. ``next_opening`` is when the
+    next shift opens (Israel time), null if nothing opens in the next two
+    weeks."""
+
+    error: Literal["gym_closed"] = "gym_closed"
+    next_opening: datetime | None
+
+
 CheckInRefused = Annotated[
-    CheckInHealthFormRequired | CheckInPlanRequired | CheckInRefusedOther,
+    CheckInGymClosed
+    | CheckInHealthFormRequired
+    | CheckInPlanRequired
+    | CheckInRefusedOther,
     Field(discriminator="error"),
 ]
 

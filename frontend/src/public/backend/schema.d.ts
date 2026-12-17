@@ -193,6 +193,21 @@ export interface components {
              */
             detail: "form_version_changed";
         };
+        /**
+         * GymClosed
+         * @description 409: the gym is closed now, by its opening hours; nothing was
+         *     recorded. ``next_opening`` is when the next shift opens (Israel time),
+         *     null if nothing opens in the next two weeks.
+         */
+        GymClosed: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            detail: "gym_closed";
+            /** Next Opening */
+            next_opening: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -769,7 +784,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HealthFormRequired"] | components["schemas"]["PlanRequired"] | components["schemas"]["PriceNotSet"];
+                    "application/json": components["schemas"]["GymClosed"] | components["schemas"]["HealthFormRequired"] | components["schemas"]["PlanRequired"] | components["schemas"]["PriceNotSet"];
                 };
             };
             /** @description Validation Error */

@@ -248,6 +248,16 @@ class PriceNotSet(Answer):
     detail: Literal["price_not_set"] = "price_not_set"
 
 
+class GymClosed(Answer):
+    """409: the gym is closed now, by its opening hours; nothing was
+    recorded. ``next_opening`` is when the next shift opens (Israel time),
+    null if nothing opens in the next two weeks."""
+
+    detail: Literal["gym_closed"] = "gym_closed"
+    next_opening: datetime | None
+
+
 CheckInRefused = Annotated[
-    HealthFormRequired | PlanRequired | PriceNotSet, Field(discriminator="detail")
+    GymClosed | HealthFormRequired | PlanRequired | PriceNotSet,
+    Field(discriminator="detail"),
 ]

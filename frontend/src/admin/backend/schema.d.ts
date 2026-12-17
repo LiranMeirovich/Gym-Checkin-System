@@ -975,6 +975,22 @@ export interface components {
             error: "plan_not_allowed";
         };
         /**
+         * CheckInGymClosed
+         * @description 409: the gym is closed now, by its opening hours; nothing was
+         *     recorded, and staff can't override it. ``next_opening`` is when the
+         *     next shift opens (Israel time), null if nothing opens in the next two
+         *     weeks.
+         */
+        CheckInGymClosed: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            error: "gym_closed";
+            /** Next Opening */
+            next_opening: string | null;
+        };
+        /**
          * CheckInHealthFormRequired
          * @description 409: no valid health form today (``missing``, or
          *     ``needs_doctor_note``); nothing was recorded.
@@ -4315,7 +4331,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CheckInHealthFormRequired"] | components["schemas"]["CheckInPlanRequired"] | components["schemas"]["CheckInRefusedOther"];
+                    "application/json": components["schemas"]["CheckInGymClosed"] | components["schemas"]["CheckInHealthFormRequired"] | components["schemas"]["CheckInPlanRequired"] | components["schemas"]["CheckInRefusedOther"];
                 };
             };
             /** @description Validation Error */

@@ -20,10 +20,12 @@ from app.core.models import (
     Customer,
     DeviceSession,
     HealthForm,
+    OpeningHours,
     Plan,
     PlanChoice,
     Price,
     PunchCard,
+    Shift,
     StaffUser,
 )
 from app.core.months import Month
@@ -425,4 +427,30 @@ def test_a_get_never_checks_in(
 
     # The SPA catch-all answers any other /api path with a 404.
     assert linked.get("/api/check-in").status_code == 404
+    assert visits(db) == []
+
+
+def test_a_check_in_while_closed_is_gym_closed_with_the_next_opening(
+    linked: TestClient, db: Session, customer: Customer, valid_form: None
+) -> None:
+    # Sunday 06:00-12:00 and 16:00-22:00: NOW, 14:00, is between them.
+    for shift, opens, closes in ((Shift.MORNING, 360, 720), (Shift.EVENING, 960, 1320)):
+        db.add(
+            OpeningHours(
+                weekday=TODAY.weekday(),
+                shift=shift,
+                opens_minute=opens,
+                closes_minute=closes,
+            )
+        )
+    db.commit()
+    add_monthly(db, customer)
+
+    response = check_in(linked)
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "gym_closed",
+        "next_opening": "2026-11-15T16:00:00+02:00",
+    }
     assert visits(db) == []
