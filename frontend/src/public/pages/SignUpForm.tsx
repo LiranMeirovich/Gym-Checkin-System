@@ -39,8 +39,8 @@ const FIELD_ERRORS: Record<SignUpField, ReactNode> = {
 };
 
 // The picker has no browser "required" check; the form asks for the
-// missing parts itself.
-const DATE_OF_BIRTH_MISSING = "יש לבחור יום, חודש ושנה.";
+// date itself.
+const DATE_OF_BIRTH_MISSING = "יש לבחור תאריך לידה.";
 
 export function SignUpForm({
   onSignedUp,
@@ -143,7 +143,7 @@ export function SignUpForm({
           value={values.date_of_birth}
           onChange={(date_of_birth) => {
             setValues({ ...values, date_of_birth });
-            // The "pick all three" message goes once the date is whole.
+            // The "pick a date" message goes once a date is picked.
             if (
               date_of_birth &&
               errors.date_of_birth === DATE_OF_BIRTH_MISSING

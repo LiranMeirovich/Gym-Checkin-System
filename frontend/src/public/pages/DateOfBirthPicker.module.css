@@ -1,21 +1,15 @@
-/* The date-of-birth picker: three boxes that look like the other phone
-   fields, and one sheet that slides up from the bottom with a grid of
-   large targets for the part being picked. */
+/* The date-of-birth picker: one button that looks like the other phone
+   fields, and a sheet that slides up from the bottom with a grid of large
+   targets for the part being picked. */
 
 .field {
   margin-block-end: var(--space-4);
 }
 
-/* Day, month, year from the right; the month's names need the most room. */
-.boxes {
-  display: grid;
-  grid-template-columns: 1fr 1.6fr 1.2fr;
-  gap: var(--space-2);
-  max-width: 24rem;
-}
-
 /* Styled as an input (base.css), not as a button. */
 .box {
+  inline-size: 100%;
+  max-inline-size: 24rem;
   min-height: 3.25rem;
   padding: 0 var(--space-3);
   border: 1.5px solid var(--line-strong);
@@ -91,47 +85,30 @@
   margin-block-end: var(--space-3);
 }
 
-.tabs {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 1fr 1.6fr 1.2fr;
-  gap: var(--space-2);
+.back {
+  min-height: auto;
+  padding: 0 var(--space-3);
+  font-weight: 500;
 }
 
-/* Each tab names its part and shows what's picked; the open one is
-   underlined in navy. */
-.tab {
+/* The part being picked, and what's picked before it on this pass. */
+.title {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   justify-content: center;
-  gap: 0;
   min-height: 3.25rem;
-  padding: var(--space-1) var(--space-2);
-  border: none;
-  border-block-end: 3px solid transparent;
-  border-radius: 0;
-  background: none;
-  color: var(--ink);
 }
 
-.tab:hover {
-  background: none;
-}
-
-.tab[aria-current="step"] {
-  border-block-end-color: var(--navy);
-}
-
-.tabName {
-  font-size: var(--text-s);
-  font-weight: 500;
-  color: var(--muted);
-}
-
-.tabValue {
+.stepName {
   font-weight: 700;
+  font-size: var(--text-l);
   color: var(--navy-deep);
+}
+
+.sofar {
+  font-size: var(--text-s);
+  color: var(--muted);
 }
 
 .close {
