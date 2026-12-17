@@ -39,6 +39,7 @@ from app.core.models import (
     PunchCardPartner,
     PunchCardPartnerRemoval,
     StaffUser,
+    not_cancelled,
 )
 from app.core.months import Month
 from app.core.plans import covering_choice
@@ -80,14 +81,15 @@ def current_partner(db: Session, card: PunchCard) -> PunchCardPartner | None:
 
 
 def has_used_card(db: Session, link: PunchCardPartner) -> bool:
-    """Whether the partner has checked in on the card: the link is then
-    fixed."""
+    """Whether the partner has checked in on the card (a check-in that
+    wasn't cancelled): the link is then fixed."""
     return bool(
         db.scalar(
             select(
                 exists().where(
                     CheckIn.punch_card_id == link.punch_card_id,
                     CheckIn.customer_id == link.customer_id,
+                    not_cancelled(),
                 )
             )
         )

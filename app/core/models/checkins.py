@@ -31,7 +31,15 @@ check-ins may still be cancelled) live in ``app.core.checkins``.
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, Enum, ForeignKey, Index, Integer
+from sqlalchemy import (
+    CheckConstraint,
+    ColumnElement,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    exists,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.clock import utc_now
@@ -119,3 +127,10 @@ class CheckInCancellation(Base):
 
     checkin: Mapped[CheckIn] = relationship(back_populates="cancellation")
     staff: Mapped[StaffUser] = relationship()
+
+
+def not_cancelled() -> ColumnElement[bool]:
+    """True for a check-in that wasn't cancelled: the only ones that count
+    for single entry, a card's entries, the report, the repeat window and a
+    customer's last visit (requested change 7)."""
+    return ~exists().where(CheckInCancellation.checkin_id == CheckIn.id)

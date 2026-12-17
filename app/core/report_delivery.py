@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 
-from sqlalchemy import event, select
+from sqlalchemy import event, exists, select
 from sqlalchemy.orm import Session
 
 from app.core import email, report_files, report_generation
@@ -200,6 +200,28 @@ def status(db: Session, month: Month) -> DeliveryStatus:
         recipients_email=_email_step(newest.get(DeliveryKind.RECIPIENTS_EMAIL)),
         sending=is_sending(month),
     )
+
+
+def was_approved(db: Session, month: Month) -> bool:
+    """Whether Approve and send was ever pressed for ``month``, on any of
+    its generations: the report has gone out (or is on its way), so the
+    month's check-ins are settled. Only reads."""
+    return bool(
+        db.scalar(
+            select(
+                exists().where(
+                    ReportDelivery.report_id == Report.id,
+                    ReportDelivery.kind == DeliveryKind.APPROVAL,
+                    Report.month == month,
+                )
+            )
+        )
+    )
+
+
+def was_generated(db: Session, month: Month) -> bool:
+    """Whether ``month``'s report was ever generated. Only reads."""
+    return bool(db.scalar(select(exists().where(Report.month == month))))
 
 
 def email_manager(month: Month, *, report_id: int | None = None) -> None:

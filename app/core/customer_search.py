@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import start_of_local_day, to_local, utc_now
 from app.core.customers import COUNTRY_CODES, clean_phone_text
-from app.core.models import CheckIn, Customer
+from app.core.models import CheckIn, Customer, not_cancelled
 
 PAGE_SIZE = 25
 # The text is cut here: no name or number is anywhere near this long.
@@ -104,7 +104,7 @@ def search_customers(
     # count only pays for it when the "came in" filter needs it.
     last_at = (
         select(func.max(CheckIn.checked_in_at))
-        .where(CheckIn.customer_id == Customer.id)
+        .where(CheckIn.customer_id == Customer.id, not_cancelled())
         .correlate(Customer)
         .scalar_subquery()
     )

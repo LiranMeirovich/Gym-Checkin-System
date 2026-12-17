@@ -13,7 +13,8 @@ Every check-in runs the same checks in order:
    the gym isn't insured (decision 0004). A form waiting for a doctor's
    note lets the customer in; the manager reviews it (decision 0041).
 2. **Not a repeat:** a second check-in by the same customer within
-   ``REPEAT_WINDOW`` of the last one, by any method, in the same month, is
+   ``REPEAT_WINDOW`` of the last one that wasn't cancelled, by any method,
+   in the same month, is
    "already checked in". Nothing new is recorded, so it doesn't count as
    another single entry. A first visit just after midnight on the 1st is
    never a repeat of the evening before: it belongs to the new month.
@@ -40,6 +41,16 @@ that isn't set refuses it either way (``PriceNotSetError``). The
 single-entry price is always set in practice, so that refusal has no
 fallback of its own.
 
+**Cancelling** (``cancel_checkin``, requested change 7): the manager or
+owner cancels a check-in made by mistake. Nothing is changed or deleted: a
+``checkin_cancellations`` row is added and logged. From then on the visit
+counts nowhere (``not_cancelled()``): not for single entry, its card's
+entries (one comes back), the report or the repeat window. A plan chosen
+or a card bought with it stays; the manager corrects the plan separately.
+Only a check-in from this month, or from last month until its report was
+approved (Approve and send), may be cancelled, so a report that went out
+never changes.
+
 Every function works inside the caller's transaction and never commits.
 A customer checking in on their own phone is not a staff change and isn't
 written to the activity log (decision 0021); a manual check-in is.
@@ -50,7 +61,7 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.activity_log import Action, Target, record
 from app.core.clock import start_of_local_day, to_local, utc_now
@@ -58,6 +69,7 @@ from app.core.customers import CustomerInactiveError
 from app.core.health_forms import HealthFormStatus, health_form_status
 from app.core.models import (
     CheckIn,
+    CheckInCancellation,
     CheckInMethod,
     Customer,
     DeviceSession,
@@ -65,6 +77,7 @@ from app.core.models import (
     PlanChoice,
     PunchCard,
     StaffUser,
+    not_cancelled,
 )
 from app.core.months import Month
 from app.core.opening_hours import is_open, next_opening
@@ -77,6 +90,7 @@ from app.core.plans import (
     covering_choice,
 )
 from app.core.punch_cards import CardBalance, active_card, buy_card, card_balance
+from app.core.report_delivery import was_approved, was_generated
 
 # A check-in this soon after the last recorded one is "already checked in":
 # leaving and coming back within 4 hours is one visit (design doc: "Rules
@@ -120,6 +134,29 @@ class PlanRequiredError(ValueError):
 class PlanNotAllowedError(ValueError):
     """A staff member without ``plans.choose`` sent a plan with a manual
     check-in. Instructors never choose plans (decision 0017)."""
+
+
+class CancelRefusal(StrEnum):
+    # The check-in was cancelled already.
+    ALREADY_CANCELLED = "already_cancelled"
+    # From before last month.
+    TOO_OLD = "too_old"
+    # From last month, whose report was approved and sent.
+    REPORT_SENT = "report_sent"
+
+
+class CancelRefusedError(ValueError):
+    def __init__(self, refusal: CancelRefusal) -> None:
+        super().__init__(refusal.value)
+        self.refusal = refusal
+
+
+@dataclass(frozen=True)
+class Cancelled:
+    check_in: CheckIn
+    # The check-in's month already has a generated report, made before
+    # this cancellation: the manager generates it again before sending.
+    report_needs_regenerating: bool
 
 
 class Outcome(StrEnum):
@@ -224,17 +261,53 @@ def check_in_manually(
     return _checked_in(db, check_in, covering, card)
 
 
+def cancel_checkin(db: Session, check_in: CheckIn, *, by: StaffUser) -> Cancelled:
+    """Staff member ``by`` cancels ``check_in`` (logged). Permission is the
+    caller's check (``checkins.cancel``).
+
+    Raises ``CancelRefusedError``: already cancelled, from before last
+    month, or from last month once its report was approved. Nothing is
+    recorded when it raises.
+    """
+    if check_in.cancellation is not None:
+        raise CancelRefusedError(CancelRefusal.ALREADY_CANCELLED)
+    month = Month.of(to_local(check_in.checked_in_at).date())
+    this_month = Month.current()
+    if month != this_month:
+        if month != this_month.plus(-1):
+            raise CancelRefusedError(CancelRefusal.TOO_OLD)
+        if was_approved(db, month):
+            raise CancelRefusedError(CancelRefusal.REPORT_SENT)
+    cancellation = CheckInCancellation(checkin=check_in, staff_user_id=by.id)
+    db.add(cancellation)
+    db.flush()
+    record(
+        db,
+        by,
+        Action.CHECKIN_CANCEL,
+        Target.CHECKIN,
+        check_in.id,
+        after={
+            "customer_id": check_in.customer_id,
+            "punch_card_id": check_in.punch_card_id,
+        },
+    )
+    return Cancelled(check_in, was_generated(db, month))
+
+
 def recent_checkins(
     db: Session, customer: Customer, *, limit: int = HISTORY_LENGTH
 ) -> list[CheckIn]:
-    """The customer's latest check-ins, newest first, by any method. Only
-    reads, and isn't logged: it's what every staff member sees on the
-    customer page."""
+    """The customer's latest check-ins, newest first, by any method,
+    cancelled ones included (each with its ``cancellation``). Only reads,
+    and isn't logged: it's what every staff member sees on the customer
+    page."""
     if limit < 1:
         raise ValueError("limit must be at least 1")
     return list(
         db.scalars(
             select(CheckIn)
+            .options(selectinload(CheckIn.cancellation))
             .where(CheckIn.customer_id == customer.id)
             .order_by(CheckIn.checked_in_at.desc(), CheckIn.id.desc())
             .limit(limit)
@@ -244,13 +317,14 @@ def recent_checkins(
 
 def checkins_on(db: Session, day: date) -> list[CheckIn]:
     """Every check-in on the Israel-local ``day``, by any method and any
-    customer, newest first, each with its customer loaded. Only reads, and
-    isn't logged: it's what every staff member sees on the dashboard, the
-    instructor's answer to fake check-ins (design doc: "Fake check-ins")."""
+    customer, newest first, each with its customer and ``cancellation``
+    loaded; cancelled ones included. Only reads, and isn't logged: it's
+    what every staff member sees on the dashboard, the instructor's answer
+    to fake check-ins (design doc: "Fake check-ins")."""
     return list(
         db.scalars(
             select(CheckIn)
-            .options(joinedload(CheckIn.customer))
+            .options(joinedload(CheckIn.customer), selectinload(CheckIn.cancellation))
             .where(
                 CheckIn.checked_in_at >= start_of_local_day(day),
                 CheckIn.checked_in_at < start_of_local_day(day + timedelta(days=1)),
@@ -363,11 +437,12 @@ def _first_checks(db: Session, customer: Customer) -> _Visit:
 def _recent(
     db: Session, customer: Customer, *, after: datetime, from_: datetime
 ) -> CheckIn | None:
-    """The customer's latest check-in, by any method, later than ``after``
-    and no earlier than ``from_``."""
+    """The customer's latest check-in that wasn't cancelled, by any
+    method, later than ``after`` and no earlier than ``from_``."""
     return db.scalar(
         select(CheckIn)
         .where(
+            not_cancelled(),
             CheckIn.customer_id == customer.id,
             CheckIn.checked_in_at > after,
             CheckIn.checked_in_at >= from_,

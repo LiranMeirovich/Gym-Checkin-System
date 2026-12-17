@@ -50,6 +50,7 @@ from app.core.models import (
     PunchCardPartner,
     PunchCardPartnerRemoval,
     StaffUser,
+    not_cancelled,
 )
 from app.core.months import Month
 from app.core.prices import PriceNotSetError, price_for
@@ -119,11 +120,12 @@ def valid_until_for(bought: Month) -> date:
 
 
 def card_balance(db: Session, card: PunchCard) -> CardBalance:
-    """``card`` with its used entries counted."""
+    """``card`` with its used entries counted: its check-ins that weren't
+    cancelled."""
     used = db.scalar(
         select(func.count())
         .select_from(CheckIn)
-        .where(CheckIn.punch_card_id == card.id)
+        .where(CheckIn.punch_card_id == card.id, not_cancelled())
     )
     return CardBalance(card, used or 0)
 
@@ -165,10 +167,11 @@ def is_current_link() -> ColumnElement[bool]:
 
 def card_history(db: Session, customer: Customer) -> list[CardBalance]:
     """Every card the customer has bought, newest first, with its used
-    entries. Only reads, and isn't logged."""
+    entries (cancelled check-ins don't count). Only reads, and isn't
+    logged."""
     used = (
         select(CheckIn.punch_card_id, func.count().label("used"))
-        .where(CheckIn.punch_card_id.is_not(None))
+        .where(CheckIn.punch_card_id.is_not(None), not_cancelled())
         .group_by(CheckIn.punch_card_id)
         .subquery()
     )

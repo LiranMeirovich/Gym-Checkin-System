@@ -4,7 +4,12 @@ tables."""
 
 from app.core.models.activity_log import ActivityLogEntry
 from app.core.models.base import Base, MonthColumn, UTCDateTime
-from app.core.models.checkins import CheckIn, CheckInCancellation, CheckInMethod
+from app.core.models.checkins import (
+    CheckIn,
+    CheckInCancellation,
+    CheckInMethod,
+    not_cancelled,
+)
 from app.core.models.customers import Customer
 from app.core.models.doctor_notes import DoctorNote, ImageType
 from app.core.models.health_form_acceptances import HealthFormAcceptance
@@ -68,4 +73,5 @@ __all__ = [
     "StaffSession",
     "StaffUser",
     "UTCDateTime",
+    "not_cancelled",
 ]
