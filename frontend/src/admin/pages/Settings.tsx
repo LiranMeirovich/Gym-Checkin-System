@@ -1,6 +1,7 @@
 // The gym settings, for the owner and managers (settings.edit; decisions
 // 0016, 0037): the gym's name, the manager's email, the report's
-// recipients and the two lock times. The rules are the server's
+// recipients and the two lock times; below them, the week's opening hours
+// picture, uploaded on its own (HoursPicture.tsx). The rules are the server's
 // (app/core/gym_settings.py): the whole form is saved at once, and a
 // refusal names the broken fields, which this screen explains in Hebrew.
 // A stored value the server can't read shows its default, with a note, so
@@ -18,6 +19,7 @@ import {
   NoConnection,
   NO_CONNECTION_TRY_AGAIN,
 } from "../../shared/NoConnection";
+import { HoursPicture } from "./HoursPicture";
 import styles from "./Settings.module.css";
 
 type Settings = Schemas["GymSettingsAnswer"];
@@ -78,7 +80,10 @@ export function Settings() {
       {settings.isPending ? null : settings.isError ? (
         <NoConnection />
       ) : (
-        <SettingsForm settings={settings.data} />
+        <>
+          <SettingsForm settings={settings.data} />
+          <HoursPicture />
+        </>
       )}
     </>
   );

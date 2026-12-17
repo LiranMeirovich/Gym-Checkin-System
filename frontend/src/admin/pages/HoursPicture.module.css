@@ -1,0 +1,29 @@
+.figure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.picture {
+  max-inline-size: min(100%, 28rem);
+  max-block-size: 24rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.upload {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--mist);
+}
+
+.upload input[type="file"] {
+  font: inherit;
+}
