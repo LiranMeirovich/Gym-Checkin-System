@@ -101,15 +101,15 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - The background on the admin screens too, later (the developer's call; `/api/branding` already reports `has_background` there).
 2b. ~~Date-of-birth picker~~: done. The phone's sign-up form has three boxes (day, month, year) that open one sheet of our own, the same on every phone; a day that doesn't exist can't be picked. The birthday is no longer autofilled.
    - The desk's date-of-birth fields (new customer, the correction on the customer page) still use the browser's date input; move them to the picker if the staff ask.
-2d. **Date of birth in one button, year first** (phone sign-up; changes 2b's picker). Decided 2026-12-17.
-   - Seen at the gym: people tap the boxes out of order (the month or the year before the day) and end up with the wrong date.
-   - The three boxes become one button ("תאריך לידה"). It opens the sheet on the year, then goes on to the month, then the day; the button then shows the whole date, and tapping it again starts over at the year.
-   - A day that doesn't exist still can't be picked (the days follow the chosen year and month). The desk's date fields stay as they are.
 2c. **Health forms end on 31 December** (protected area: health form; no schema change, each form stores its own `expires_on`). Decided 2026-12-15.
    - A new form expires on 31 December of the year it's signed, wherever in the year that is (no carry-over for late-year forms), matching the official form's "valid for <year>". Change `expires_on()` in `app/core/health_forms.py`; the phone's "valid until" promise and the dashboard's "expiring soon" list follow it.
    - Forms signed before the launch (stored as a year from signing) stop counting on 31 December 2026 through the pilot's `GYM_LAUNCH_MONTH` (decision 0060): a form signed before the launch month counts only until the launch. One-off, nothing to press on 1 January; the rows aren't changed.
    - Expect the rush: every form expires on the same day, so on 1 January every customer signs again before checking in, and from 1 December everyone is on the "expiring soon" list.
    - Record a decision (amends 0031's 12 months) and update the design doc's health form section with the developer's OK.
+2d. **Date of birth in one button, year first** (phone sign-up; changes 2b's picker). Decided 2026-12-17.
+   - Seen at the gym: people tap the boxes out of order (the month or the year before the day) and end up with the wrong date.
+   - The three boxes become one button ("תאריך לידה"). It opens the sheet on the year, then goes on to the month, then the day; the button then shows the whole date, and tapping it again starts over at the year.
+   - A day that doesn't exist still can't be picked (the days follow the chosen year and month). The desk's date fields stay as they are.
 3. **Parent approval by email** (protected areas: customer sign-up, health form; new public route; schema, needs `/migration`).
    - **First:** the manager confirms with the insurer that a parent's approval by email counts instead of the parent's consent signed on the health form. The answer decides whether the form's parent section can go.
    - A customer under 18 gives a parent's email at sign-up. The parent gets an email with a one-time link to approve; its token is stored only as a hash (like link codes).
