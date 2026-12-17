@@ -1,27 +1,27 @@
 """Health forms: the official declaration's wording, checking a filled-in
 form, how long a form lasts and whether a customer has a valid one (design
-doc: "Health form"; decisions 0004, 0031).
+doc: "Health form"; decisions 0004, 0031, 0041, 0062).
 
 The wording lives here, under a version, rather than in React: the server
 has to know exactly what was signed to build the PDF snapshot, and old
 versions stay here so their forms keep their meaning. A new official form
 is a new version; ``CURRENT_VERSION`` is the one customers fill in.
 
-A form with any "yes" answer is saved but doesn't count until staff add a
-doctor's note (feature 4), so it blocks check-in like a missing form.
+A form with any "yes" answer counts and lets the customer in; it waits for
+the manager's review, a doctor's note or their acceptance (decision 0041).
 """
 
-import calendar
 import json
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
 
-from sqlalchemy import ColumnElement, Select, exists, func, select
+from sqlalchemy import ColumnElement, Date, Select, case, exists, func, literal, select
 from sqlalchemy.orm import Session
 
 from app.core.activity_log import Action, Target, record
 from app.core.clock import to_local, utc_now
+from app.core.config import get_settings
 from app.core.customers import CustomerInactiveError, display_phone
 from app.core.gym_settings import load_gym_settings
 from app.core.health_form_pdf import (
@@ -38,18 +38,15 @@ from app.core.models import (
     HealthFormAcceptance,
     StaffUser,
 )
+from app.core.months import Month
 from app.core.permissions import Permission, Role, has_permission
 
 # Under this age on the signing day, a parent or guardian signs.
 ADULT_AGE = 18
 
-# How long a form lasts, counted from the day it's signed. Each form keeps
-# its own ``expires_on``, so changing this never touches old forms.
-VALIDITY_MONTHS = 12
-
 SIGNER_NAME_MAX_LENGTH = 100
-# The dashboard lists forms ending this many days from today or sooner
-# (design doc: "Validity and access").
+# The /expiring route lists forms ending this many days from today or
+# sooner; no screen shows that list (decision 0041).
 EXPIRING_WITHIN = timedelta(days=30)
 DETAILS_MAX_LENGTH = 200
 
@@ -253,18 +250,59 @@ class HealthFormStatus:
 
 
 def expires_on(signed_on: date) -> date:
-    """A form's last valid day: the day before its anniversary
-    ``VALIDITY_MONTHS`` later. When that date doesn't exist (29 February in
-    a common year), the anniversary is the 1st of the next month, so the
-    form still lasts the full period and ends on the month's last day."""
-    months = signed_on.month - 1 + VALIDITY_MONTHS
-    year, month = signed_on.year + months // 12, months % 12 + 1
-    if signed_on.day <= calendar.monthrange(year, month)[1]:
-        anniversary = date(year, month, signed_on.day)
-    else:
-        next_year, next_month = (year + 1, 1) if month == 12 else (year, month + 1)
-        anniversary = date(next_year, next_month, 1)
-    return anniversary - timedelta(days=1)
+    """A form's last valid day: 31 December of the year it's signed, like
+    the official form's "valid for <year>" (decision 0062). There's no
+    carry-over: a form signed on 31 December lasts that one day. Each form
+    stores its own ``expires_on``, so changing this never touches old
+    forms."""
+    return date(signed_on.year, 12, 31)
+
+
+def launch_cut_off() -> date | None:
+    """The last day a form signed before the launch counts: the day before
+    the launch month (``GYM_LAUNCH_MONTH``, decision 0060) begins. Forms
+    signed in the pilot were stored with a year from signing; this ends
+    them at the launch without changing the rows (decision 0062). ``None``
+    when the setting is unset. Temporary: remove after the launch."""
+    launch_text = get_settings().launch_month
+    if launch_text is None:
+        return None
+    launch = Month.parse(launch_text)
+    return date(launch.year, launch.month, 1) - timedelta(days=1)
+
+
+def last_day(form: HealthForm) -> date:
+    """The form's last valid day: its stored ``expires_on``, or the launch
+    cut-off for a form signed before the launch (``launch_cut_off()``).
+    What the screens show; the PDF keeps the date it was signed with."""
+    cut_off = launch_cut_off()
+    if cut_off is not None and form.signed_on <= cut_off:
+        return min(form.expires_on, cut_off)
+    return form.expires_on
+
+
+def new_form_last_day(signed_on: date) -> date:
+    """The last day a form signed on ``signed_on`` will get: ``expires_on()``,
+    cut off at the launch for a form signed before it. The same as
+    ``last_day()`` of the saved form."""
+    cut_off = launch_cut_off()
+    if cut_off is not None and signed_on <= cut_off:
+        return min(expires_on(signed_on), cut_off)
+    return expires_on(signed_on)
+
+
+def _last_day_column() -> ColumnElement[date]:
+    """``last_day()`` in a query."""
+    cut_off = launch_cut_off()
+    if cut_off is None:
+        return HealthForm.expires_on
+    return case(
+        (
+            (HealthForm.signed_on <= cut_off) & (HealthForm.expires_on > cut_off),
+            literal(cut_off, Date),
+        ),
+        else_=HealthForm.expires_on,
+    )
 
 
 def signed_by_guardian(customer: Customer, signed_on: date) -> bool:
@@ -368,7 +406,7 @@ def form_page(db: Session, customer: Customer, today: date) -> FormPage:
         guardian_consent=(
             form.consent(name) if signed_by_guardian(customer, today) else None
         ),
-        valid_until_if_signed=expires_on(today),
+        valid_until_if_signed=new_form_last_day(today),
     )
 
 
@@ -397,7 +435,7 @@ def save_form(
     if not customer.active:
         raise CustomerInactiveError("reactivate the customer first")
     guardian = signed_by_guardian(customer, today)
-    last_day = expires_on(today)
+    ends_on = new_form_last_day(today)
     document = render_snapshot(
         checked,
         SnapshotDetails(
@@ -406,7 +444,7 @@ def save_form(
             date_of_birth=customer.date_of_birth,
             phone=customer.phone,
             signed_on=today,
-            expires_on=last_day,
+            expires_on=ends_on,
             signed_by_guardian=guardian,
         ),
         checked.signature_png,
@@ -419,7 +457,7 @@ def save_form(
         signer_name=checked.signer_name,
         signed_by_guardian=guardian,
         signed_on=today,
-        expires_on=last_day,
+        expires_on=ends_on,
         document=document,
     )
     db.add(form)
@@ -476,7 +514,7 @@ def counting_form(db: Session, customer: Customer, today: date) -> HealthForm | 
     means their health changed). ``None`` when there is none."""
     return db.scalars(
         select(HealthForm)
-        .where(HealthForm.customer_id == customer.id, HealthForm.expires_on >= today)
+        .where(HealthForm.customer_id == customer.id, _last_day_column() >= today)
         .order_by(HealthForm.signed_on.desc(), HealthForm.id.desc())
         .limit(1)
     ).first()
@@ -489,8 +527,8 @@ def status_of(db: Session, form: HealthForm | None) -> HealthFormStatus:
     if form is None:
         return HealthFormStatus(FormState.MISSING, None)
     if form.needs_doctor_note and not is_reviewed(db, form):
-        return HealthFormStatus(FormState.NEEDS_DOCTOR_NOTE, form.expires_on)
-    return HealthFormStatus(FormState.VALID, form.expires_on)
+        return HealthFormStatus(FormState.NEEDS_DOCTOR_NOTE, last_day(form))
+    return HealthFormStatus(FormState.VALID, last_day(form))
 
 
 @dataclass(frozen=True)
@@ -522,10 +560,10 @@ def forms_expiring(db: Session, today: date) -> list[CustomerForm]:
         db,
         _counting_forms(today)
         .where(
-            HealthForm.expires_on <= today + EXPIRING_WITHIN,
+            _last_day_column() <= today + EXPIRING_WITHIN,
             ~HealthForm.needs_doctor_note | _reviewed(),
         )
-        .order_by(HealthForm.expires_on, HealthForm.id),
+        .order_by(_last_day_column(), HealthForm.id),
     )
 
 
@@ -542,7 +580,7 @@ def _counting_forms(today: date) -> Select[tuple[HealthForm, Customer]]:
             )
             .label("rank"),
         )
-        .where(HealthForm.expires_on >= today)
+        .where(_last_day_column() >= today)
         .subquery()
     )
     return (

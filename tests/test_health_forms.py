@@ -28,6 +28,9 @@ from app.core.health_forms import (
     InvalidHealthFormError,
     check_form,
     expires_on,
+    form_page,
+    forms_expiring,
+    forms_needing_doctor_note,
     health_form_status,
     list_forms,
     open_form_document,
@@ -44,6 +47,7 @@ from app.core.models import (
     StaffUser,
 )
 from app.core.permissions import Role
+from tests.conftest import use_launch_month
 
 FORM = FORMS[CURRENT_VERSION]
 ALL_NO = {question.key: False for question in FORM.questions}
@@ -238,14 +242,13 @@ def test_an_old_version_is_refused() -> None:
 @pytest.mark.parametrize(
     ("signed", "last_day"),
     [
-        (date(2026, 11, 4), date(2027, 11, 3)),
-        (date(2026, 1, 1), date(2026, 12, 31)),
-        (date(2026, 3, 1), date(2027, 2, 28)),
-        (date(2028, 2, 29), date(2029, 2, 28)),
-        (date(2026, 12, 31), date(2027, 12, 30)),
+        (date(2026, 11, 4), date(2026, 12, 31)),
+        (date(2027, 1, 1), date(2027, 12, 31)),
+        (date(2028, 2, 29), date(2028, 12, 31)),
+        (date(2026, 12, 31), date(2026, 12, 31)),
     ],
 )
-def test_a_form_lasts_twelve_months(signed: date, last_day: date) -> None:
+def test_a_form_lasts_until_the_end_of_the_year(signed: date, last_day: date) -> None:
     assert expires_on(signed) == last_day
 
 
@@ -318,11 +321,11 @@ def test_no_form_is_missing(db: Session, customer: Customer) -> None:
 def test_a_form_is_valid_through_its_last_day(db: Session, customer: Customer) -> None:
     add_form(db, customer, date(2026, 11, 4))
 
-    on_last_day = health_form_status(db, customer, date(2027, 11, 3))
-    day_after = health_form_status(db, customer, date(2027, 11, 4))
+    on_last_day = health_form_status(db, customer, date(2026, 12, 31))
+    day_after = health_form_status(db, customer, date(2027, 1, 1))
 
     assert on_last_day.state is FormState.VALID
-    assert on_last_day.valid_until == date(2027, 11, 3)
+    assert on_last_day.valid_until == date(2026, 12, 31)
     assert on_last_day.allows_check_in is True
     assert day_after.state is FormState.MISSING
 
@@ -335,18 +338,18 @@ def test_a_form_with_a_yes_needs_a_doctors_note(
     status = health_form_status(db, customer, date(2026, 11, 4))
 
     assert status.state is FormState.NEEDS_DOCTOR_NOTE
-    assert status.valid_until == date(2027, 11, 3)
+    assert status.valid_until == date(2026, 12, 31)
     # It lets the customer in meanwhile, and the phone sees it as valid
     # (decision 0041).
     assert status.allows_check_in is True
     assert status.as_entry_status() == HealthFormStatus(
-        FormState.VALID, date(2027, 11, 3)
+        FormState.VALID, date(2026, 12, 31)
     )
 
 
 def test_only_staff_who_review_forms_see_one_waiting() -> None:
-    waiting = HealthFormStatus(FormState.NEEDS_DOCTOR_NOTE, date(2027, 11, 3))
-    valid = HealthFormStatus(FormState.VALID, date(2027, 11, 3))
+    waiting = HealthFormStatus(FormState.NEEDS_DOCTOR_NOTE, date(2026, 12, 31))
+    valid = HealthFormStatus(FormState.VALID, date(2026, 12, 31))
 
     assert waiting.as_seen_by(Role.OWNER) == waiting
     assert waiting.as_seen_by("manager") == waiting
@@ -379,7 +382,7 @@ def test_a_new_form_replaces_one_that_needed_a_note(
     status = health_form_status(db, customer, date(2026, 7, 1))
 
     assert status.state is FormState.VALID
-    assert status.valid_until == date(2027, 5, 31)
+    assert status.valid_until == date(2026, 12, 31)
 
 
 def add_note(db: Session, form: HealthForm) -> None:
@@ -410,7 +413,7 @@ def test_a_doctors_note_makes_a_form_with_a_yes_valid(
     status = health_form_status(db, customer, date(2026, 11, 4))
 
     assert status.state is FormState.VALID
-    assert status.valid_until == date(2027, 11, 3)
+    assert status.valid_until == date(2026, 12, 31)
     assert status.allows_check_in is True
 
 
@@ -448,7 +451,7 @@ def test_the_managers_acceptance_makes_a_form_with_a_yes_valid(
     assert accepted.health_form_id == form.id
     assert accepted.staff_user_id == manager.id
     status = health_form_status(db, customer, date(2026, 11, 5))
-    assert status == HealthFormStatus(FormState.VALID, date(2027, 11, 3))
+    assert status == HealthFormStatus(FormState.VALID, date(2026, 12, 31))
     entry = db.scalars(select(ActivityLogEntry)).one()
     assert (entry.action, entry.target_type, entry.target_id) == (
         Action.HEALTH_FORM_ACCEPT,
@@ -552,8 +555,19 @@ def test_a_saved_form_keeps_its_answers_dates_and_snapshot(
     assert form.signer_name == "Noa Levi"
     assert form.signed_by_guardian is False
     assert form.signed_on == date(2026, 11, 4)
-    assert form.expires_on == date(2027, 11, 3)
+    assert form.expires_on == date(2026, 12, 31)
     assert form.document.startswith(b"%PDF-")
+
+
+def test_a_form_signed_on_31_december_lasts_that_day(
+    db: Session, customer: Customer
+) -> None:
+    form = save_form(db, customer, check_form(**filled()), today=date(2026, 12, 31))
+    db.commit()
+
+    assert form.expires_on == date(2026, 12, 31)
+    assert health_form_status(db, customer, date(2026, 12, 31)).allows_check_in
+    assert not health_form_status(db, customer, date(2027, 1, 1)).allows_check_in
 
 
 def test_a_parent_signs_for_an_under_18_customer(
@@ -601,3 +615,115 @@ def test_opening_a_form_is_logged(db: Session, customer: Customer) -> None:
     assert entry.staff_user_id == manager.id
     assert entry.action == Action.HEALTH_FORM_OPEN
     assert (entry.target_type, entry.target_id) == (Target.HEALTH_FORM, form.id)
+
+
+# ── Forms signed before the launch (GYM_LAUNCH_MONTH, decision 0062) ───
+
+
+@pytest.fixture
+def pilot_form(db: Session, customer: Customer) -> HealthForm:
+    form = HealthForm(
+        customer_id=customer.id,
+        form_version=CURRENT_VERSION,
+        answers_json="{}",
+        needs_doctor_note=False,
+        signer_name="Noa Levi",
+        signed_by_guardian=False,
+        signed_on=date(2026, 11, 4),
+        expires_on=date(2027, 11, 3),
+        document=b"%PDF-1.7 made-up",
+    )
+    db.add(form)
+    db.commit()
+    return form
+
+
+def test_a_pilot_form_counts_until_the_launch(
+    db: Session,
+    customer: Customer,
+    pilot_form: HealthForm,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_launch_month(monkeypatch, "2027-01")
+
+    on_31_december = health_form_status(db, customer, date(2026, 12, 31))
+    on_1_january = health_form_status(db, customer, date(2027, 1, 1))
+
+    assert on_31_december == HealthFormStatus(FormState.VALID, date(2026, 12, 31))
+    assert on_1_january.state is FormState.MISSING
+    # The row keeps the date it was signed with.
+    assert pilot_form.expires_on == date(2027, 11, 3)
+
+
+def test_without_a_launch_month_a_pilot_form_keeps_its_date(
+    db: Session, customer: Customer, pilot_form: HealthForm
+) -> None:
+    status = health_form_status(db, customer, date(2027, 6, 1))
+
+    assert status == HealthFormStatus(FormState.VALID, date(2027, 11, 3))
+
+
+def test_a_form_signed_after_the_launch_counts_in_full(
+    db: Session,
+    customer: Customer,
+    pilot_form: HealthForm,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_launch_month(monkeypatch, "2027-01")
+    add_form(db, customer, date(2027, 1, 2))
+
+    status = health_form_status(db, customer, date(2027, 1, 2))
+
+    assert status == HealthFormStatus(FormState.VALID, date(2027, 12, 31))
+
+
+def test_the_review_lists_use_the_launch_cut_off(
+    db: Session, customer: Customer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_launch_month(monkeypatch, "2027-01")
+    form = HealthForm(
+        customer_id=customer.id,
+        form_version=CURRENT_VERSION,
+        answers_json="{}",
+        needs_doctor_note=True,
+        signer_name="Noa Levi",
+        signed_by_guardian=False,
+        signed_on=date(2026, 11, 4),
+        expires_on=date(2027, 11, 3),
+        document=b"%PDF-1.7 made-up",
+    )
+    db.add(form)
+    db.commit()
+
+    assert [f.form.id for f in forms_needing_doctor_note(db, date(2026, 12, 31))] == [
+        form.id
+    ]
+    assert forms_needing_doctor_note(db, date(2027, 1, 1)) == []
+
+
+def test_a_pilot_form_is_expiring_in_december(
+    db: Session,
+    customer: Customer,
+    pilot_form: HealthForm,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_launch_month(monkeypatch, "2027-01")
+
+    assert [f.form.id for f in forms_expiring(db, date(2026, 12, 15))] == [
+        pilot_form.id
+    ]
+    assert forms_expiring(db, date(2027, 1, 1)) == []
+
+
+def test_a_form_signed_in_the_pilot_ends_at_the_launch(
+    db: Session, customer: Customer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A launch in July: a form signed in March ends on 30 June.
+    use_launch_month(monkeypatch, "2027-07")
+
+    page = form_page(db, customer, date(2027, 3, 1))
+    form = save_form(db, customer, check_form(**filled()), today=date(2027, 3, 1))
+    db.commit()
+
+    assert page.valid_until_if_signed == date(2027, 6, 30)
+    assert form.expires_on == date(2027, 6, 30)

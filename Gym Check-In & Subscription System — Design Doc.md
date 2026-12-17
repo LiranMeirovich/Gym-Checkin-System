@@ -240,7 +240,8 @@ Every customer needs a valid signed health declaration before they can train. Wi
 
 **Validity and access**
 
-- Each form stores its own expiry date, 12 months from the date it was signed for now (decision 0031), so changing the rule never rewrites old forms. The next scan after expiry asks for a new form; nobody needs to watch for it (decision 0041 took the expiring list off the dashboard).
+- Each form stores its own expiry date, so changing the rule never rewrites old forms. A form counts until 31 December of the year it was signed, like the official form's "valid for <year>", wherever in the year that is: one signed on 31 December lasts that day (decision 0062, replacing 0031's 12 months). So every customer signs a new form on their first visit of the year. The next scan after expiry asks for a new form; nobody needs to watch for it (decision 0041 took the expiring list off the dashboard).
+- Before the launch (the pilot, decision 0060), a form stops counting at the end of the month before the launch month, whatever date it was stored with (decision 0062). The screens show that date; the signed PDF keeps its own.
 - Instructors see only "valid until …" or "missing / expired"; a form waiting for the manager's review shows them as valid. Only the manager can open a form's contents, and every opening is written to the activity log.
 - Old forms are kept (never overwritten); the newest valid one counts.
 - The exact questions follow the official health declaration form the manager provides.
