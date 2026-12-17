@@ -1,6 +1,8 @@
 // Checking in, once the phone is linked and its health form is valid
-// (design doc: "Check-in flow"). The check-in is sent as soon as this
-// step shows, so one scan of the wall QR is enough. If no plan or punch
+// (design doc: "Check-in flow"). Opening the page records nothing: the
+// customer taps "כניסה" to send the check-in, so an old tab opened at home
+// can't check anyone in (requested change 7). The same tap follows linking,
+// signing up and signing the form. If no plan or punch
 // card covers the customer, the plan page shows the plans and the punch
 // card with their prices; tapping one asks to confirm it, and confirming
 // chooses it (or buys the card) and checks in, in the same request.
@@ -9,7 +11,7 @@
 // page back to the form, a 401 back to the link form. Outside the opening
 // hours nothing is recorded: the page says the gym is closed, when it
 // opens again and shows the week's hours picture (requested change 6).
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, type Schemas } from "../backend/client";
 import { formatDay } from "../../shared/dates";
@@ -96,16 +98,11 @@ export function CheckInStep({
     },
   });
 
-  // Once per visit to the page. React's development double-run of effects
-  // keeps this ref, so it doesn't send a second check-in.
-  const sent = useRef(false);
-  const { mutate } = checkIn;
-  useEffect(() => {
-    if (sent.current) return;
-    sent.current = true;
-    mutate(null);
-  }, [mutate]);
-
+  if (checkIn.isIdle) {
+    return (
+      <EnterPage firstName={firstName} onEnter={() => checkIn.mutate(null)} />
+    );
+  }
   if (checkIn.isError) {
     return (
       <>
@@ -154,6 +151,32 @@ export function CheckInStep({
   }
   // The other answers hand over to CheckIn (the form, or the link form).
   return null;
+}
+
+/** Before anything is sent: the customer confirms they're at the gym. */
+function EnterPage({
+  firstName,
+  onEnter,
+}: {
+  firstName: string;
+  onEnter: () => void;
+}) {
+  return (
+    <>
+      <h1 className={styles.heading}>שלום, {firstName}</h1>
+      <p className={styles.lead}>הגעתם למכון? לחצו כדי לרשום כניסה.</p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onEnter();
+        }}
+      >
+        <button type="submit" className={styles.enter}>
+          כניסה
+        </button>
+      </form>
+    </>
+  );
 }
 
 /** While the check-in is on its way. The top bar is already hidden, as

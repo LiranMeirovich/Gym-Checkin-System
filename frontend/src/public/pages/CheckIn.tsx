@@ -3,9 +3,9 @@
 // switches to the link form (its phone number and the code from the desk).
 // A linked phone with
 // no valid health form gets the form first (decision 0004). Otherwise the
-// phone checks in straight away (a form waiting for a doctor's note is
-// "valid" here: the manager reviews it, decision 0041) (CheckInStep), right after linking or signing
-// the form too.
+// phone shows the "כניסה" button, which sends the check-in (a form waiting
+// for a doctor's note is "valid" here: the manager reviews it, decision
+// 0041) (CheckInStep), after linking or signing the form too.
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas } from "../backend/client";

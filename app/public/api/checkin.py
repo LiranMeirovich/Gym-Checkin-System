@@ -1,9 +1,10 @@
 """Checking in from the phone (design doc: "Check-in flow", "The monthly
 choice"; decisions 0004, 0017, 0025).
 
-- ``POST /api/check-in``: the page the wall QR opens sends this as soon as
-  it knows the phone is linked. A ``GET`` never checks anyone in, so a
-  link preview or a prefetch can't record a visit.
+- ``POST /api/check-in``: the page the wall QR opens sends this when the
+  customer taps "כניסה" (requested change 7); opening the page records
+  nothing. A ``GET`` never checks anyone in, so a link preview or a
+  prefetch can't record a visit.
 
   - 200 ``checked_in`` or ``already_checked_in`` (within 4 hours of the
     last check-in), with the plan covering this month or the punch
