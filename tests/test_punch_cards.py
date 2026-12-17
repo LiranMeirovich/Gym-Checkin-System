@@ -109,21 +109,28 @@ def add_customer(db: Session, first_name: str, phone: str) -> Customer:
     )
     db.add(customer)
     db.flush()
+    add_form(db, customer, signed_on=date(2026, 3, 1))
+    return customer
+
+
+def add_form(db: Session, customer: Customer, *, signed_on: date) -> None:
+    """A signed form for ``customer``, made up to count through 2027. With
+    ``GYM_LAUNCH_MONTH`` set, one signed before the launch stops at it
+    (decision 0062), so a test checking in after the launch signs again."""
     db.add(
         HealthForm(
             customer_id=customer.id,
             form_version="test",
             answers_json="{}",
             needs_doctor_note=False,
-            signer_name=f"{first_name} Levi",
+            signer_name=f"{customer.first_name} Levi",
             signed_by_guardian=False,
-            signed_on=date(2026, 3, 1),
+            signed_on=signed_on,
             expires_on=date(2027, 12, 31),
             document=FAKE_PDF,
         )
     )
     db.flush()
-    return customer
 
 
 def add_phone(db: Session, customer: Customer, token: str) -> DeviceSession:
@@ -297,6 +304,7 @@ def test_a_pilot_card_bought_in_december_ends_on_the_31st_at_decembers_price(
     assert entry.valid_until == date(2026, 12, 31)
     # It no longer counts on the launch month's first day.
     clock.now = israel(2027, 1, 1, 8)
+    add_form(db, customer, signed_on=date(2027, 1, 1))
     assert active_card(db, customer) is None
     with pytest.raises(PlanRequiredError):
         check_in_by_phone(db, phone)
@@ -311,6 +319,7 @@ def test_a_card_bought_in_the_launch_month_follows_the_normal_rule(
 ) -> None:
     use_launch_month(monkeypatch, "2027-01")
     clock.now = israel(2027, 1, 1, 8)
+    add_form(db, phone.customer, signed_on=date(2027, 1, 1))
 
     card = buy_on_phone(db, phone)
 

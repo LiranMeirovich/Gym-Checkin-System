@@ -1,6 +1,6 @@
 # 0031. Health forms are online only, on the official form; a "yes" needs a doctor's note
 
-- Status: Accepted; "a yes blocks check-in until a doctor's note" superseded by [0041](0041-a-yes-on-the-health-form-lets-the-customer-in-the-manager-reviews-it.md) (the customer gets in; the manager reviews the form)
+- Status: Accepted; "a yes blocks check-in until a doctor's note" superseded by [0041](0041-a-yes-on-the-health-form-lets-the-customer-in-the-manager-reviews-it.md) (the customer gets in; the manager reviews the form); "12 months after signing" amended by [0062](0062-health-forms-end-on-31-december.md) (31 December of the year signed)
 - Date: 2026-11-04
 
 ## Context

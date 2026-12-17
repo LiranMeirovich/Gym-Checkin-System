@@ -154,7 +154,7 @@ def test_a_linked_phone_gets_the_current_form(linked: TestClient) -> None:
     assert page["phone"] == "050-1234567"
     assert [q["key"] for q in page["questions"]] == list(ALL_NO)
     assert page["guardian_consent"] is None
-    assert page["valid_until_if_signed"] == "2027-11-03"
+    assert page["valid_until_if_signed"] == "2026-12-31"
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -182,7 +182,7 @@ def test_signing_makes_the_form_valid(linked: TestClient, db: Session) -> None:
     response = sign(linked)
 
     assert response.status_code == 200
-    assert response.json() == {"state": "valid", "valid_until": "2027-11-03"}
+    assert response.json() == {"state": "valid", "valid_until": "2026-12-31"}
     assert linked.get("/api/me").json()["health_form"]["state"] == "valid"
     saved = db.scalars(select(HealthForm)).one()
     assert saved.signed_on == date(2026, 11, 4)

@@ -43,6 +43,7 @@ from app.core.models import (
 from app.core.months import Month
 from app.core.permissions import Role
 from app.core.plans import PriceNotSetError, covering_choice
+from tests.conftest import use_launch_month
 
 # Midday on 15 November 2026, UTC (14:00 in Israel).
 START = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
@@ -255,6 +256,21 @@ def test_a_form_on_its_last_day_still_counts(
     add_form(db, customer, signed_on=date(2025, 11, 16), expires_on=date(2026, 11, 15))
 
     assert check_in_by_phone(db, phone).outcome is Outcome.CHECKED_IN
+
+
+def test_a_pilot_form_stops_counting_at_the_launch(
+    db: Session,
+    customer: Customer,
+    phone: DeviceSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Signed in the pilot with a year from signing; the launch is THIS_MONTH.
+    use_launch_month(monkeypatch, str(THIS_MONTH))
+    add_choice(db, customer, Plan.MONTHLY, THIS_MONTH)
+    add_form(db, customer, signed_on=date(2026, 10, 1), expires_on=date(2027, 9, 30))
+
+    with pytest.raises(HealthFormRequiredError):
+        check_in_by_phone(db, phone)
 
 
 def test_the_forms_day_is_israels_not_utcs(

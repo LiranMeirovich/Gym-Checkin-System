@@ -34,6 +34,7 @@ from app.core.models import (
 )
 from app.core.permissions import Role
 from app.core.staff import create_owner, create_staff_user
+from tests.conftest import use_launch_month
 
 ORIGIN = "http://127.0.0.1:8000"
 SAME_ORIGIN = {"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"}
@@ -193,7 +194,7 @@ def test_an_instructor_sees_the_status(
     assert response.status_code == 200
     assert response.json() == {
         "state": "valid",
-        "valid_until": "2027-11-03",
+        "valid_until": "2026-12-31",
         "allows_check_in": True,
     }
 
@@ -206,7 +207,7 @@ def test_a_yes_answer_shows_the_manager_its_waiting(
     # Waiting, and still lets the customer in.
     assert as_manager.status(customer.id).json() == {
         "state": "needs_doctor_note",
-        "valid_until": "2027-11-03",
+        "valid_until": "2026-12-31",
         "allows_check_in": True,
     }
 
@@ -219,7 +220,7 @@ def test_a_yes_answer_shows_an_instructor_valid(
 
     assert as_instructor.status(customer.id).json() == {
         "state": "valid",
-        "valid_until": "2027-11-03",
+        "valid_until": "2026-12-31",
         "allows_check_in": True,
     }
 
@@ -265,7 +266,7 @@ def test_the_manager_lists_forms_newest_first(
         "id": newer.id,
         "form_version": CURRENT_VERSION,
         "signed_on": "2026-06-01",
-        "expires_on": "2027-05-31",
+        "expires_on": "2026-12-31",
         "signer_name": "Noa Levi",
         "signed_by_guardian": False,
         "needs_doctor_note": True,
@@ -363,7 +364,7 @@ def test_an_instructor_adds_a_note_and_the_form_counts(
     assert response.status_code == 200
     assert response.json() == {
         "state": "valid",
-        "valid_until": "2027-11-03",
+        "valid_until": "2026-12-31",
         "allows_check_in": True,
     }
     [note] = notes(db)
@@ -483,7 +484,7 @@ def test_the_manager_accepts_a_form_and_it_counts(
     assert response.status_code == 200
     assert response.json() == {
         "state": "valid",
-        "valid_until": "2027-11-03",
+        "valid_until": "2026-12-31",
         "allows_check_in": True,
     }
     [accepted] = acceptances(db)
@@ -769,3 +770,34 @@ def test_signing_on_the_pc_needs_the_csrf_token(
 def test_filling_in_for_an_unknown_customer_is_404(as_instructor: Staff) -> None:
     assert form_to_fill_in(as_instructor, 999).status_code == 404
     assert sign(as_instructor, 999).status_code == 404
+
+
+def test_a_pilot_form_shows_the_launch_cut_off(
+    as_manager: Staff,
+    db: Session,
+    customer: Customer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Signed before 31 December forms: stored with a year from signing.
+    use_launch_month(monkeypatch, "2027-01")
+    form = HealthForm(
+        customer_id=customer.id,
+        form_version=CURRENT_VERSION,
+        answers_json="{}",
+        needs_doctor_note=True,
+        signer_name="Noa Levi",
+        signed_by_guardian=False,
+        signed_on=date(2026, 6, 1),
+        expires_on=date(2027, 5, 31),
+        document=PDF,
+    )
+    db.add(form)
+    db.commit()
+
+    status = as_manager.status(customer.id).json()
+    history = as_manager.forms(customer.id).json()["forms"]
+    review = as_manager.client.get("/api/health-forms/needing-note").json()["forms"]
+
+    assert status["valid_until"] == "2026-12-31"
+    assert history[0]["expires_on"] == "2026-12-31"
+    assert review[0]["valid_until"] == "2026-12-31"

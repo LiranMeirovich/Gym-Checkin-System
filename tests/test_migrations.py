@@ -7,6 +7,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from sqlalchemy import Connection
 from sqlalchemy.exc import IntegrityError
 
 from app.core.db import get_engine
@@ -734,3 +735,86 @@ def test_a_partner_link_stops_the_partners_downgrade(alembic_config: Config) -> 
 
     head = ScriptDirectory.from_config(alembic_config).get_current_head()
     assert current_revision() == head
+
+
+# --- Health forms may end on the day they're signed (54d5cb7b8373, 0062) ---
+
+FORMS_END_ON_SIGNING_DAY = "54d5cb7b8373"
+PARTNERS = "856e9a06e70d"
+
+
+SEED_FORM = (
+    "INSERT INTO health_forms (customer_id, form_version, answers_json,"
+    " needs_doctor_note, signer_name, signed_by_guardian, signed_on,"
+    " expires_on, document, created_at) VALUES (1, '2026-11', '{}', 0,"
+    " 'Dana Levi', 0, ?, ?, CAST('%PDF-1' AS BLOB),"
+    " '2026-11-04 10:00:00.000000')"
+)
+
+
+def add_form(connection: Connection, signed_on: str, expires_on: str) -> None:
+    connection.exec_driver_sql(SEED_FORM, (signed_on, expires_on))
+
+
+def health_form_rows() -> list[tuple[object, ...]]:
+    with get_engine().connect() as connection:
+        return connection.exec_driver_sql(
+            "SELECT * FROM health_forms ORDER BY id"
+        ).fetchall()
+
+
+def health_forms_triggers() -> set[str]:
+    with get_engine().connect() as connection:
+        return set(
+            connection.exec_driver_sql(
+                "SELECT sql FROM sqlite_master"
+                " WHERE type = 'trigger' AND tbl_name = 'health_forms'"
+            ).scalars()
+        )
+
+
+def test_health_forms_come_through_the_check_change(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, PARTNERS)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(SEED_CUSTOMER)
+        add_form(connection, "2026-11-04", "2027-11-03")
+    forms, triggers = health_form_rows(), health_forms_triggers()
+
+    command.upgrade(alembic_config, FORMS_END_ON_SIGNING_DAY)
+
+    assert health_form_rows() == forms
+    assert health_forms_triggers() == triggers
+    assert len(triggers) == 2
+    with get_engine().begin() as connection:
+        # A form signed on 31 December ends that day; one ending earlier
+        # is still refused.
+        add_form(connection, "2026-12-31", "2026-12-31")
+        with pytest.raises(IntegrityError):
+            add_form(connection, "2026-12-31", "2026-12-30")
+        with pytest.raises(IntegrityError, match="append-only"):
+            connection.exec_driver_sql("DELETE FROM health_forms")
+
+
+def test_a_one_day_form_stops_the_check_downgrade(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, FORMS_END_ON_SIGNING_DAY)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(SEED_CUSTOMER)
+        add_form(connection, "2026-12-31", "2026-12-31")
+
+    with pytest.raises(RuntimeError, match="can't undo"):
+        command.downgrade(alembic_config, PARTNERS)
+
+    assert current_revision() == FORMS_END_ON_SIGNING_DAY
+
+
+def test_the_check_downgrade_refuses_one_day_forms_again(
+    alembic_config: Config,
+) -> None:
+    command.upgrade(alembic_config, FORMS_END_ON_SIGNING_DAY)
+    command.downgrade(alembic_config, PARTNERS)
+
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(SEED_CUSTOMER)
+        add_form(connection, "2026-11-04", "2027-11-03")
+        with pytest.raises(IntegrityError):
+            add_form(connection, "2026-12-31", "2026-12-31")
