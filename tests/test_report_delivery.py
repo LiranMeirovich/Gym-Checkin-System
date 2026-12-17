@@ -21,6 +21,9 @@ from app.core.db import get_engine
 from app.core.gym_settings import update_gym_settings
 from app.core.models import (
     ActivityLogEntry,
+    CheckIn,
+    CheckInCancellation,
+    CheckInMethod,
     ChosenBy,
     Customer,
     DeliveryKind,
@@ -37,6 +40,7 @@ from app.core.report_delivery import (
     NoRecipientsError,
     NothingToResendError,
     ReportChangedError,
+    ReportOutdatedError,
     SendingError,
     Stage,
     email_manager,
@@ -359,6 +363,41 @@ def test_an_older_generation_cant_be_approved(
     with pytest.raises(ReportChangedError):
         start_approve_and_send(fresh(db), NOV, 999, by=manager)
     assert outbox.sent == []
+
+
+def cancel_a_visit(db: Session, manager: StaffUser, at: datetime) -> None:
+    """A manual check-in at ``at``, cancelled now (requested change 7)."""
+    db.rollback()
+    customer = db.scalars(select(Customer)).first()
+    assert customer is not None
+    checkin = CheckIn(
+        customer_id=customer.id,
+        checked_in_at=at,
+        method=CheckInMethod.MANUAL,
+        staff_user_id=manager.id,
+    )
+    db.add(checkin)
+    db.flush()
+    db.add(CheckInCancellation(checkin_id=checkin.id, staff_user_id=manager.id))
+    db.commit()
+
+
+@pytest.mark.usefixtures("addresses")
+def test_a_cancellation_after_the_generation_refuses_approval(
+    db: Session, manager: StaffUser, generated: int, outbox: Outbox
+) -> None:
+    # A cancellation of another month's check-in doesn't matter.
+    cancel_a_visit(db, manager, datetime(2026, 12, 1, 9, tzinfo=UTC))
+    # 23:30 on 30 November in Israel.
+    cancel_a_visit(db, manager, datetime(2026, 11, 30, 21, 30, tzinfo=UTC))
+
+    with pytest.raises(ReportOutdatedError):
+        start_approve_and_send(fresh(db), NOV, generated, by=manager)
+    assert outbox.sent == []
+
+    report_generation.generate(NOV, by=manager)
+    approve(db, manager, newest_id(db))
+    assert len(outbox.sent) == 1
 
 
 @pytest.mark.usefixtures("addresses")

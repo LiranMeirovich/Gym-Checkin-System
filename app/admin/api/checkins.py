@@ -28,20 +28,38 @@ choice"; decisions 0004, 0017, 0032).
   for the dashboard. A self-refreshing screen marks its repeats as
   background refreshes, so they don't hold off the auto-lock.
 
+Both lists include cancelled check-ins, with ``cancelled_at``. The
+customer's history also says which ones the logged-in staff member may
+cancel now (``cancellable``), by core's rule (``cancellable()``).
+
+- ``POST /api/checkins/{id}/cancel`` (``checkins.cancel``, owner and
+  managers; requested change 7): cancel a check-in made by mistake. It
+  then counts nowhere (single entry, the card's entries, the report).
+
+  - 200 with the check-in, and the month whose report must be generated
+    again, if it already was.
+  - 404: no such check-in.
+  - 409 ``already_cancelled``, ``too_old`` (from before last month) or
+    ``report_sent`` (from last month, once its report was approved).
+
 The dialog reads what it shows beforehand from ``GET .../health-form`` and
 ``GET .../plan``; this route only acts.
 """
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 from fastapi.responses import JSONResponse
 
 from app.admin.api.customers import NOT_FOUND, CanView, CustomerId, customer_or_404
 from app.admin.api.health_forms import status_answer
 from app.admin.api.plans import plan_offers
 from app.admin.api.schemas import (
+    MAX_ID,
     CheckedIn,
+    CheckInCancelled,
+    CheckInCancelRefused,
+    CheckInEntry,
     CheckInForbidden,
     CheckInGymClosed,
     CheckInHealthFormRequired,
@@ -60,10 +78,13 @@ from app.admin.api.schemas import (
 )
 from app.admin.security import StaffLogin, require_permission
 from app.core.checkins import (
+    CancelRefusedError,
     GymClosedError,
     HealthFormRequiredError,
     PlanNotAllowedError,
     PlanRequiredError,
+    cancel_checkin,
+    cancellable,
     check_in_manually,
     checkins_on,
     recent_checkins,
@@ -71,7 +92,8 @@ from app.core.checkins import (
 from app.core.clock import local_today, to_local
 from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
-from app.core.permissions import Permission
+from app.core.models import CheckIn
+from app.core.permissions import Permission, has_permission
 from app.core.plans import PriceNotSetError
 
 router = APIRouter(
@@ -91,19 +113,39 @@ gym_router = APIRouter(
 CanCheckIn = Annotated[
     StaffLogin, Depends(require_permission(Permission.CHECKINS_MANUAL))
 ]
+CanCancel = Annotated[
+    StaffLogin, Depends(require_permission(Permission.CHECKINS_CANCEL))
+]
+CheckInId = Annotated[int, Path(ge=1, le=MAX_ID)]
+
+
+def entry(checkin: CheckIn) -> CheckInEntry:
+    cancellation = checkin.cancellation
+    return CheckInEntry(
+        id=checkin.id,
+        checked_in_at=to_local(checkin.checked_in_at),
+        method=checkin.method,
+        cancelled_at=None
+        if cancellation is None
+        else to_local(cancellation.created_at),
+    )
 
 
 @router.get("/checkins")
-def history(customer_id: CustomerId, db: DbSession, _login: CanView) -> CheckInHistory:
+def history(customer_id: CustomerId, db: DbSession, login: CanView) -> CheckInHistory:
     customer = customer_or_404(db, customer_id)
+    checkins = recent_checkins(db, customer)
+    may_cancel = (
+        cancellable(db, checkins)
+        if has_permission(login.staff.role, Permission.CHECKINS_CANCEL)
+        else set()
+    )
     return CheckInHistory(
         checkins=[
             CheckInHistoryEntry(
-                id=checkin.id,
-                checked_in_at=to_local(checkin.checked_in_at),
-                method=checkin.method,
+                **entry(checkin).model_dump(), cancellable=checkin.id in may_cancel
             )
-            for checkin in recent_checkins(db, customer)
+            for checkin in checkins
         ]
     )
 
@@ -113,13 +155,38 @@ def today(db: DbSession, _login: CanView) -> TodaysCheckIns:
     return TodaysCheckIns(
         checkins=[
             TodaysCheckIn(
-                id=checkin.id,
-                checked_in_at=to_local(checkin.checked_in_at),
-                method=checkin.method,
+                **entry(checkin).model_dump(),
                 customer=CustomerName.of(checkin.customer),
             )
             for checkin in checkins_on(db, local_today())
         ]
+    )
+
+
+@gym_router.post(
+    "/{checkin_id}/cancel",
+    response_model=CheckInCancelled,
+    responses={
+        status.HTTP_403_FORBIDDEN: {},
+        status.HTTP_404_NOT_FOUND: {},
+        status.HTTP_409_CONFLICT: {"model": CheckInCancelRefused},
+    },
+)
+def cancel(
+    checkin_id: CheckInId, db: DbSession, login: CanCancel
+) -> CheckInCancelled | JSONResponse:
+    checkin = db.get(CheckIn, checkin_id)
+    if checkin is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    try:
+        result = cancel_checkin(db, checkin, by=login.staff)
+    except CancelRefusedError as refused:
+        answer = CheckInCancelRefused(error=refused.refusal.value)
+        return JSONResponse(answer.model_dump(), status.HTTP_409_CONFLICT)
+    month = result.report_to_regenerate
+    return CheckInCancelled(
+        checkin=CheckInHistoryEntry(**entry(checkin).model_dump(), cancellable=False),
+        report_to_regenerate=None if month is None else str(month),
     )
 
 

@@ -796,13 +796,40 @@ class CheckInForbidden(Answer):
     error: Literal["plan_not_allowed"] = "plan_not_allowed"
 
 
-class CheckInHistoryEntry(Answer):
+class CheckInEntry(Answer):
     """``checked_in_at`` is the gym's local time; ``method`` is ``phone``
-    or ``manual`` (at the desk)."""
+    or ``manual`` (at the desk). ``cancelled_at`` (the gym's local time) is
+    set once the check-in was cancelled: it then counts nowhere."""
 
     id: int
     checked_in_at: datetime
     method: CheckInMethod
+    cancelled_at: datetime | None
+
+
+class CheckInHistoryEntry(CheckInEntry):
+    """One of the customer's check-ins. ``cancellable``: the logged-in
+    staff member may cancel it now (``checkins.cancel``, and the server's
+    rule: this month, or last month until its report was approved)."""
+
+    cancellable: bool
+
+
+class CheckInCancelled(Answer):
+    """200: the check-in, now cancelled. ``report_to_regenerate``
+    (``YYYY-MM``) is set when that month's report was already generated,
+    before this cancellation: generate it again before sending."""
+
+    checkin: CheckInHistoryEntry
+    report_to_regenerate: str | None
+
+
+class CheckInCancelRefused(Answer):
+    """409: nothing was recorded. ``already_cancelled``; ``too_old`` (from
+    before last month); ``report_sent`` (from last month, whose report was
+    approved and sent)."""
+
+    error: Literal["already_cancelled", "too_old", "report_sent"]
 
 
 class CheckInHistory(Answer):
@@ -811,7 +838,7 @@ class CheckInHistory(Answer):
     checkins: list[CheckInHistoryEntry]
 
 
-class TodaysCheckIn(CheckInHistoryEntry):
+class TodaysCheckIn(CheckInEntry):
     """One of today's check-ins, with who checked in."""
 
     customer: CustomerName
@@ -1114,6 +1141,8 @@ class ReportDeliveryRequest(BaseModel):
 class ReportDeliveryRefused(Answer):
     """409. ``report_changed``: ``report_id`` isn't the month's newest
     generation (it was regenerated, or never generated).
+    ``report_outdated``: a check-in of the month was cancelled after this
+    generation was made; generate it again first.
     ``already_generating``: the month is being generated now.
     ``already_sending``: an email for the month is going out now.
     ``already_approved``: this generation was approved before.
@@ -1122,6 +1151,7 @@ class ReportDeliveryRefused(Answer):
 
     error: Literal[
         "report_changed",
+        "report_outdated",
         "already_generating",
         "already_sending",
         "already_approved",

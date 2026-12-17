@@ -46,6 +46,7 @@ export const ACTION_NAMES: Record<string, string> = {
   "health_form.fill_in": "הצהרת בריאות מולאה בעמדה",
   "doctor_note.open": "אישור רפואי נפתח",
   "checkin.manual": "כניסה ידנית",
+  "checkin.cancel": "ביטול כניסה",
   "report.generate": "דוח חודשי הופק",
   "report.approve_and_send": "דוח חודשי אושר ונשלח לנמענים",
   "report.resend": "מייל של דוח חודשי נשלח שוב",

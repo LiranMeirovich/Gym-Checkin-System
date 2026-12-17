@@ -554,6 +554,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checkins/{checkin_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_checkins__checkin_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/staff": {
         parameters: {
             query?: never;
@@ -998,6 +1015,30 @@ export interface components {
             customer_id: number;
         };
         /**
+         * CheckInCancelRefused
+         * @description 409: nothing was recorded. ``already_cancelled``; ``too_old`` (from
+         *     before last month); ``report_sent`` (from last month, whose report was
+         *     approved and sent).
+         */
+        CheckInCancelRefused: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "already_cancelled" | "too_old" | "report_sent";
+        };
+        /**
+         * CheckInCancelled
+         * @description 200: the check-in, now cancelled. ``report_to_regenerate``
+         *     (``YYYY-MM``) is set when that month's report was already generated,
+         *     before this cancellation: generate it again before sending.
+         */
+        CheckInCancelled: {
+            checkin: components["schemas"]["CheckInHistoryEntry"];
+            /** Report To Regenerate */
+            report_to_regenerate: string | null;
+        };
+        /**
          * CheckInForbidden
          * @description 403: a plan was sent by staff who may not choose plans.
          */
@@ -1048,8 +1089,9 @@ export interface components {
         };
         /**
          * CheckInHistoryEntry
-         * @description ``checked_in_at`` is the gym's local time; ``method`` is ``phone``
-         *     or ``manual`` (at the desk).
+         * @description One of the customer's check-ins. ``cancellable``: the logged-in
+         *     staff member may cancel it now (``checkins.cancel``, and the server's
+         *     rule: this month, or last month until its report was approved).
          */
         CheckInHistoryEntry: {
             /** Id */
@@ -1060,6 +1102,10 @@ export interface components {
              */
             checked_in_at: string;
             method: components["schemas"]["CheckInMethod"];
+            /** Cancelled At */
+            cancelled_at: string | null;
+            /** Cancellable */
+            cancellable: boolean;
         };
         /**
          * CheckInMethod
@@ -1780,7 +1826,7 @@ export interface components {
          * @description Everything a role can be allowed to do, named ``<area>.<action>``.
          * @enum {string}
          */
-        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "checkins.manual" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
+        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "checkins.manual" | "checkins.cancel" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
         /** PinReset */
         PinReset: {
             /** Pin */
@@ -2131,6 +2177,8 @@ export interface components {
          * ReportDeliveryRefused
          * @description 409. ``report_changed``: ``report_id`` isn't the month's newest
          *     generation (it was regenerated, or never generated).
+         *     ``report_outdated``: a check-in of the month was cancelled after this
+         *     generation was made; generate it again first.
          *     ``already_generating``: the month is being generated now.
          *     ``already_sending``: an email for the month is going out now.
          *     ``already_approved``: this generation was approved before.
@@ -2142,7 +2190,7 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "report_changed" | "already_generating" | "already_sending" | "already_approved" | "no_recipients" | "nothing_to_resend";
+            error: "report_changed" | "report_outdated" | "already_generating" | "already_sending" | "already_approved" | "no_recipients" | "nothing_to_resend";
         };
         /**
          * ReportDeliveryRequest
@@ -2407,6 +2455,8 @@ export interface components {
              */
             checked_in_at: string;
             method: components["schemas"]["CheckInMethod"];
+            /** Cancelled At */
+            cancelled_at: string | null;
             customer: components["schemas"]["CustomerName"];
         };
         /**
@@ -4444,6 +4494,69 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    cancel_api_checkins__checkin_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkin_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckInCancelled"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckInCancelRefused"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

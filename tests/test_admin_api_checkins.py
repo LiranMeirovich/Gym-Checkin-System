@@ -17,6 +17,7 @@ from app.core import checkins, months, pins, punch_cards
 from app.core.db import get_engine
 from app.core.models import (
     CheckIn,
+    CheckInCancellation,
     CheckInMethod,
     ChosenBy,
     Customer,
@@ -26,6 +27,7 @@ from app.core.models import (
     PlanChoice,
     Price,
     PunchCard,
+    Report,
     Shift,
     StaffUser,
 )
@@ -160,6 +162,12 @@ class Staff:
         return self.client.post(
             f"/api/customers/{customer_id}/check-in",
             json={} if body is None else body,
+            headers=self.headers if csrf else SAME_ORIGIN,
+        )
+
+    def cancel(self, checkin_id: int, *, csrf: bool = True):
+        return self.client.post(
+            f"/api/checkins/{checkin_id}/cancel",
             headers=self.headers if csrf else SAME_ORIGIN,
         )
 
@@ -469,3 +477,137 @@ def test_a_check_in_while_closed_is_409_with_the_next_opening(
     }
     assert recorded(db) == []
     assert choices(db) == []
+
+
+# --- Cancelling a check-in (requested change 7) ---------------------------
+
+
+def desk_checkin(db: Session, customer: Customer, by: StaffUser, at: datetime) -> int:
+    checkin = CheckIn(
+        customer_id=customer.id,
+        checked_in_at=at,
+        method=CheckInMethod.MANUAL,
+        staff_user_id=by.id,
+    )
+    db.add(checkin)
+    db.commit()
+    return checkin.id
+
+
+def cancellations(db: Session) -> list[CheckInCancellation]:
+    db.rollback()
+    return list(db.scalars(select(CheckInCancellation)))
+
+
+def test_cancelling_needs_a_login(
+    client: TestClient, db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    checkin_id = desk_checkin(db, customer, manager, NOW)
+
+    response = client.post(f"/api/checkins/{checkin_id}/cancel", headers=SAME_ORIGIN)
+
+    assert response.status_code == 401
+    assert cancellations(db) == []
+
+
+def test_cancelling_needs_the_csrf_token(
+    as_manager: Staff, db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    checkin_id = desk_checkin(db, customer, manager, NOW)
+
+    assert as_manager.cancel(checkin_id, csrf=False).status_code == 403
+    assert cancellations(db) == []
+
+
+def test_an_instructor_may_not_cancel(
+    as_instructor: Staff, db: Session, customer: Customer, instructor: StaffUser
+) -> None:
+    checkin_id = desk_checkin(db, customer, instructor, NOW)
+
+    assert as_instructor.cancel(checkin_id).status_code == 403
+    assert cancellations(db) == []
+
+
+def test_an_unknown_check_in_is_404(as_manager: Staff) -> None:
+    assert as_manager.cancel(999).status_code == 404
+
+
+def test_the_manager_cancels_and_the_lists_show_it(
+    as_manager: Staff, db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    checkin_id = desk_checkin(db, customer, manager, NOW)
+
+    response = as_manager.cancel(checkin_id)
+
+    assert response.status_code == 200
+    answer = response.json()
+    assert answer["checkin"]["id"] == checkin_id
+    assert answer["checkin"]["cancelled_at"] is not None
+    assert answer["report_to_regenerate"] is None
+    [cancellation] = cancellations(db)
+    assert cancellation.staff_user_id == manager.id
+    history = as_manager.client.get(f"/api/customers/{customer.id}/checkins").json()
+    assert history["checkins"][0]["cancelled_at"] is not None
+
+
+def test_a_second_cancel_is_409(
+    as_manager: Staff, db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    checkin_id = desk_checkin(db, customer, manager, NOW)
+    as_manager.cancel(checkin_id)
+
+    response = as_manager.cancel(checkin_id)
+
+    assert response.status_code == 409
+    assert response.json() == {"error": "already_cancelled"}
+
+
+def test_an_old_check_in_is_409(
+    as_manager: Staff, db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    checkin_id = desk_checkin(db, customer, manager, NOW - timedelta(days=60))
+
+    response = as_manager.cancel(checkin_id)
+
+    assert response.status_code == 409
+    assert response.json() == {"error": "too_old"}
+    assert cancellations(db) == []
+
+
+def test_a_generated_report_is_named_to_make_again(
+    as_manager: Staff, db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    db.add(Report(month=Month(2026, 10), rows_json="[]"))
+    db.commit()
+    # 14:00 on 31 October in Israel.
+    checkin_id = desk_checkin(
+        db, customer, manager, datetime(2026, 10, 31, 12, tzinfo=UTC)
+    )
+
+    answer = as_manager.cancel(checkin_id).json()
+
+    assert answer["report_to_regenerate"] == "2026-10"
+
+
+def history(staff: Staff, customer: Customer) -> dict[int, bool]:
+    answer = staff.client.get(f"/api/customers/{customer.id}/checkins").json()
+    return {row["id"]: row["cancellable"] for row in answer["checkins"]}
+
+
+def test_the_history_says_which_check_ins_the_manager_may_cancel(
+    as_manager: Staff, db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    now = desk_checkin(db, customer, manager, NOW)
+    old = desk_checkin(db, customer, manager, NOW - timedelta(days=60))
+    cancelled = desk_checkin(db, customer, manager, NOW - timedelta(hours=5))
+    as_manager.cancel(cancelled)
+
+    assert history(as_manager, customer) == {now: True, old: False, cancelled: False}
+
+
+def test_an_instructor_may_cancel_none(
+    as_instructor: Staff, db: Session, customer: Customer, instructor: StaffUser
+) -> None:
+    now = desk_checkin(db, customer, instructor, NOW)
+
+    assert history(as_instructor, customer) == {now: False}

@@ -34,17 +34,20 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from functools import partial
 
-from sqlalchemy import event, select
+from sqlalchemy import event, exists, select
 from sqlalchemy.orm import Session
 
 from app.core import email, report_files, report_generation
 from app.core.activity_log import Action, Target, record
+from app.core.clock import start_of_local_day
 from app.core.db import IMMEDIATE, get_engine
 from app.core.gym_settings import load_gym_settings
 from app.core.models import (
+    CheckIn,
+    CheckInCancellation,
     DeliveryKind,
     EmailOutcome,
     Report,
@@ -80,6 +83,11 @@ class Stage(enum.StrEnum):
 
 class ReportChangedError(ValueError):
     """The generation isn't the month's newest (or doesn't exist)."""
+
+
+class ReportOutdatedError(ValueError):
+    """A check-in of the month was cancelled after the generation was made
+    (requested change 7): generate it again before approving."""
 
 
 class GenerationRunningError(RuntimeError):
@@ -202,6 +210,28 @@ def status(db: Session, month: Month) -> DeliveryStatus:
     )
 
 
+def was_approved(db: Session, month: Month) -> bool:
+    """Whether Approve and send was ever pressed for ``month``, on any of
+    its generations: the report has gone out (or is on its way), so the
+    month's check-ins are settled. Only reads."""
+    return bool(
+        db.scalar(
+            select(
+                exists().where(
+                    ReportDelivery.report_id == Report.id,
+                    ReportDelivery.kind == DeliveryKind.APPROVAL,
+                    Report.month == month,
+                )
+            )
+        )
+    )
+
+
+def was_generated(db: Session, month: Month) -> bool:
+    """Whether ``month``'s report was ever generated. Only reads."""
+    return bool(db.scalar(select(exists().where(Report.month == month))))
+
+
 def email_manager(month: Month, *, report_id: int | None = None) -> None:
     """Email ``month``'s newest generation to the manager now, in this
     thread (the scheduled job). With ``report_id``, only if that's still
@@ -228,9 +258,12 @@ def start_approve_and_send(
     ``db``'s transaction; the job runs after it commits.
 
     Raises ``ReportChangedError``, ``GenerationRunningError``,
-    ``SendingError``, ``AlreadyApprovedError`` or ``NoRecipientsError``.
+    ``SendingError``, ``ReportOutdatedError``, ``AlreadyApprovedError`` or
+    ``NoRecipientsError``.
     """
     _check_newest(db, month, report_id)
+    if _cancelled_since(db, month, report_id):
+        raise ReportOutdatedError(f"a check-in of {month} was cancelled since")
     current = status(db, month)
     if current.approval is not None:
         raise AlreadyApprovedError(f"report {report_id} is approved already")
@@ -347,6 +380,27 @@ def _check_newest(db: Session, month: Month, report_id: int) -> None:
         raise SendingError(f"an email for {month} is going out")
     if _newest_report_id(db, month) != report_id:
         raise ReportChangedError(f"report {report_id} isn't {month}'s newest")
+
+
+def _cancelled_since(db: Session, month: Month, report_id: int) -> bool:
+    """Whether a check-in of ``month`` (the gym's month) was cancelled
+    after generation ``report_id`` started reading."""
+    generated_at = db.scalar(select(Report.generated_at).where(Report.id == report_id))
+    starts = start_of_local_day(date(month.year, month.month, 1))
+    next_month = month.plus(1)
+    ends = start_of_local_day(date(next_month.year, next_month.month, 1))
+    return bool(
+        db.scalar(
+            select(
+                exists().where(
+                    CheckInCancellation.checkin_id == CheckIn.id,
+                    CheckIn.checked_in_at >= starts,
+                    CheckIn.checked_in_at < ends,
+                    CheckInCancellation.created_at >= generated_at,
+                )
+            )
+        )
+    )
 
 
 def _newest_report_id(db: Session, month: Month) -> int | None:

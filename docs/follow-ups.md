@@ -43,6 +43,7 @@ Decided, to build after milestone 6's server work and before launch (protected a
 ## Punch cards: later
 - Shared cards (decision 0057): if the buyer is archived, the partner keeps using the card until it ends (not refused), and `link_partner()` still accepts a link to an archived buyer's card (only the screen hides the button). Decide with the manager; refusing it belongs in `app/core/card_partners.py`. The activity log shows the partner as a customer number, not a link to their page. A partner's page shows the shared card while it's active, but the card isn't in their card history.
 - The `checkins_same_customer_card` trigger reads `punch_card_partners` and `punch_card_partner_removals`: a migration that rebuilds either must drop that trigger first and create it again.
+- `checkins_card_entries` and `punch_card_partner_removals_before_use` read `checkin_cancellations` (decision 0065): a migration that rebuilds it must drop both first and create them again. SQLite runs the newest BEFORE trigger first, so a migration that re-creates `checkins_card_entries` must re-create `checkins_same_customer_card` after it (or a stranger's check-in on a full card is refused as "15 entries").
 - Cancelling or refunding a card bought by mistake (decision 0043: not built; the phone has a confirm step instead). Design it with the manager: who may cancel, whether used entries stay charged, and how the report shows it. A cancellation is a new row, never an update (the table is append-only).
 - The phone's plan page still says "the first check-in this month" when a card ran out mid-month. Reword it if customers find it confusing.
 - The card size (15, decision 0059) lives in two places: `CARD_ENTRIES` in `app/core/models/punch_cards.py` and the `checkins_card_entries` trigger; the expiry rule in two too, `expiry_for()` in `app/core/punch_cards.py` and the `expires_on` CHECK on `punch_cards`. Changing either needs both, in a migration, which must refuse or deal with existing cards. (The screens get both from the API.)
@@ -60,6 +61,7 @@ Decided, to build after milestone 6's server work and before launch (protected a
 - On real phones: scanning the printed wall QR (decision 0051) from the entrance's distance and light with the Camera app on an iPhone and an Android phone; the wall QR opening `/c` in the main browser and checking in at once, and the `gym_device` cookie's year being refreshed by a check-in (decision 0032).
 - On real phones (self sign-up, decision 0035): the sign-up form's autofill (name, phone) and the date-of-birth sheet (requested change 2b): it slides up and fits on a small iPhone and an Android phone, the year list scrolls inside it and dragging above the sheet doesn't scroll the page behind it on iOS (if it does, lock the page's scroll while the sheet is open), and the keyboard closes when a box is tapped after typing the phone number. The sheet is a modal `<dialog>`, so phones older than iOS 15.4 can't open it.
 - On real phones (opening hours, decision 0064): the "closed" screen and the hours picture (readable without zooming? a tall picture scrolls?), and the "שעות פתיחה" link on each page.
+- On real phones (accidental check-ins, decision 0065): the "כניסה" button's size and reach with a thumb at the entrance, on an iPhone and an Android phone.
 - On real phones: drawing the signature with a finger, the keyboard and toolbar not clearing it, and the PDF it produces.
 - On real phones (styling pass): the check-in result's entrance animation and kettlebell shape, the repeat result's `color-mix()` colour (with its plain fallback on Safari before 16.2), and the 16px inputs not zooming on iOS.
 - Page weight: both builds bundle the whole Heebo TTF (122 KB). If the phone's first load is slow on mobile data, ship a Hebrew + Latin WOFF2 subset instead.
@@ -123,9 +125,9 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - The closed screen shows the picture and also the "שעות פתיחה" link to the same picture.
    - The picture is checked by the doctor's-note checker (`check_note_image`): its size limits and errors are shared; split them if either needs its own.
    - Setting a whole week in one command run isn't possible (one weekday per run); add it if entering the week is tedious.
-7. **Accidental check-ins** (protected areas: check-in logic, report; schema, needs `/migration`). Decided 2026-12-15.
-   - **A confirm tap on the phone:** opening the check-in page no longer checks in by itself; a large "כניסה" button records the visit. Stops check-ins from an old tab opened at home.
-   - **Cancelling a check-in:** the manager cancels a visit from the customer's check-in history. Check-ins are never edited: a cancellation is its own row (like a plan correction), logged, the punch-card entry comes back, and the report doesn't count the visit. Decide in planning who may cancel (manager only?) and how far back.
+7. ~~Accidental check-ins~~: done (decision 0065). The phone checks in only after a "כניסה" tap; the owner and managers cancel a check-in from the customer's history (this month, or last month until its report is approved).
+   - A plan chosen or a card bought with a mistaken check-in stays; cancelling a card is still not built ("Punch cards: later").
+   - A used-up card whose last entry is cancelled counts again and pays the next visit before a plan chosen meanwhile (accepted, decision 0065).
 
 Not now:
 - Editing name and date of birth on the health form: left as is (staff can already correct the date of birth on the customer page). Revisit if it keeps coming up.
@@ -143,7 +145,7 @@ Not now:
 
 ## Code review leftovers (low priority)
 - Forms waiting for review (decision 0041): the public API's health form state still lists `needs_doctor_note`, which the phone can no longer receive; `FormState.NEEDS_DOCTOR_NOTE`, `forms_needing_doctor_note()` and `/api/health-forms/needing-note` now mean "waiting for the manager's review" (a note or an acceptance). Rename them (API contract changes) before more screens use them. `AcceptForm` and `DoctorNoteUpload` on the customer page repeat the same answer handling; share it if a third review action comes.
-- The triggers live only in the migrations, not the models (a `create_all` schema would lack them): `activity_log`'s two, `plan_choices`' five (append-only, overlap, same customer, same months), `checkins`' five (append-only, same customer's phone and card, a card's 15 entries), `punch_cards`' two and `reports`' two (append-only).
+- The triggers live only in the migrations, not the models (a `create_all` schema would lack them): `activity_log`'s two, `plan_choices`' five (append-only, overlap, same customer, same months), `checkins`' five (append-only, same customer's phone and card, a card's 15 entries), `checkin_cancellations`' two (append-only), `punch_cards`' two and `reports`' two (append-only).
 - Test helpers copied across test files belong in `tests/conftest.py`: the made-up backup password and the fixture that sets `GYM_BACKUP_PASSWORD` (five backup test files), `log()`, `FAKE_HASH`, `Clock`, `FAKE_PIN_HASH`, `fast_hashing`, `SAME_ORIGIN` (also in `test_admin_api_*.py`, now including the customer and price tests), and the `both_apps` marker (`test_apps.py`, `test_startup.py`).
 - Setup validates the gym name twice.
 - The Hebrew plan names are in two places: `PLAN_NAMES` in `frontend/src/shared/plans.ts` (screens) and in `app/core/report_files.py` (the report's files, made on the server). Each points to the other; change both together.

@@ -91,6 +91,10 @@ class Action(StrEnum):
     # A staff member checked a customer in at the desk. A repeat within
     # the 4-hour window records nothing, so it isn't logged.
     CHECKIN_MANUAL = "checkin.manual"
+    # The manager or owner cancelled a check-in made by mistake (requested
+    # change 7): it counts nowhere from then on. The customer and the card
+    # it used are in after.
+    CHECKIN_CANCEL = "checkin.cancel"
 
     # Opening hours, from the server command (requested change 6): one
     # weekday's regular hours, a change for one date, or a date's change

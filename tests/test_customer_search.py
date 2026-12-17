@@ -11,7 +11,13 @@ from sqlalchemy.orm import Session
 from app.core import customer_search
 from app.core.customer_search import CameIn, SortBy, search_customers
 from app.core.db import get_engine
-from app.core.models import CheckIn, CheckInMethod, Customer, StaffUser
+from app.core.models import (
+    CheckIn,
+    CheckInCancellation,
+    CheckInMethod,
+    Customer,
+    StaffUser,
+)
 from app.core.permissions import Role
 
 FAKE_PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$fake"
@@ -60,16 +66,18 @@ def add(
     return customer
 
 
-def check_in(db: Session, customer: Customer, staff: StaffUser, at: datetime) -> None:
-    db.add(
-        CheckIn(
-            customer_id=customer.id,
-            checked_in_at=at,
-            method=CheckInMethod.MANUAL,
-            staff_user_id=staff.id,
-        )
+def check_in(
+    db: Session, customer: Customer, staff: StaffUser, at: datetime
+) -> CheckIn:
+    checkin = CheckIn(
+        customer_id=customer.id,
+        checked_in_at=at,
+        method=CheckInMethod.MANUAL,
+        staff_user_id=staff.id,
     )
+    db.add(checkin)
     db.flush()
+    return checkin
 
 
 def found(db: Session, **filters) -> list[Customer]:
@@ -237,6 +245,21 @@ def test_the_row_carries_the_latest_check_in(db: Session, staff: StaffUser) -> N
         ("Dan", None),
         ("Noa", NOW - timedelta(days=1)),
     ]
+
+
+def test_a_cancelled_check_in_isnt_the_last_visit(
+    db: Session, staff: StaffUser
+) -> None:
+    noa = add(db, "Noa", "Levi", "+972501111111")
+    check_in(db, noa, staff, NOW - timedelta(days=40))
+    mistake = check_in(db, noa, staff, NOW - timedelta(days=1))
+    db.add(CheckInCancellation(checkin_id=mistake.id, staff_user_id=staff.id))
+    db.flush()
+
+    [row] = search_customers(db).rows
+    assert row.last_check_in_at == NOW - timedelta(days=40)
+    assert found(db, came_in=CameIn.LAST_7_DAYS) == []
+    assert found(db, came_in=CameIn.NOT_IN_30_DAYS) == [noa]
 
 
 def test_filters_and_text_combine(db: Session, staff: StaffUser) -> None:

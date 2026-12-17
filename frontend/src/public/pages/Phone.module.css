@@ -40,6 +40,15 @@
   font-size: var(--text-l);
 }
 
+/* The check-in page's one button: large, so it's an easy thumb tap. */
+.enter {
+  width: 100%;
+  min-height: 6rem;
+  font-size: var(--text-xl);
+  font-weight: 800;
+  border-radius: var(--radius-panel);
+}
+
 /* "Already a customer? Link…" under sign-up, and the way back under the
    link form. */
 .switch {

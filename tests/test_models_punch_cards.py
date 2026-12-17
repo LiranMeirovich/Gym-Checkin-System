@@ -69,15 +69,27 @@ def insert_card(db: Session, **values: object) -> int:
     ).scalar_one()
 
 
-def insert_checkin(db: Session, card_id: int | None, customer_id: int = 1) -> None:
-    """A manual check-in by staff member 1, charged to ``card_id``."""
-    db.execute(
+def insert_checkin(db: Session, card_id: int | None, customer_id: int = 1) -> int:
+    """A manual check-in by staff member 1, charged to ``card_id``. Returns
+    its id."""
+    return db.execute(
         text(
             "INSERT INTO checkins (customer_id, checked_in_at, method,"
             " staff_user_id, punch_card_id) VALUES (:customer_id,"
-            " '2026-11-05 09:00:00.000000', 'manual', 1, :card_id)"
+            " '2026-11-05 09:00:00.000000', 'manual', 1, :card_id) RETURNING id"
         ),
         {"customer_id": customer_id, "card_id": card_id},
+    ).scalar_one()
+
+
+def cancel_checkin(db: Session, checkin_id: int) -> None:
+    """Staff member 1 cancels the check-in (requested change 7)."""
+    db.execute(
+        text(
+            "INSERT INTO checkin_cancellations (checkin_id, staff_user_id,"
+            " created_at) VALUES (:id, 1, '2026-11-05 10:00:00.000000')"
+        ),
+        {"id": checkin_id},
     )
 
 
@@ -177,6 +189,21 @@ def test_a_card_has_at_most_its_entries(db: Session) -> None:
     assert db.query(CheckIn).filter_by(punch_card_id=card_id).count() == CARD_ENTRIES
 
 
+def test_a_cancelled_check_in_gives_its_entry_back(db: Session) -> None:
+    card_id = insert_card(db)
+    first = insert_checkin(db, card_id)
+    for _ in range(CARD_ENTRIES - 1):
+        insert_checkin(db, card_id)
+    db.commit()
+
+    cancel_checkin(db, first)
+    # The 15 entries are 14 used and one free again.
+    insert_checkin(db, card_id)
+    db.commit()
+    with pytest.raises(IntegrityError, match="15 entries"):
+        insert_checkin(db, card_id)
+
+
 def test_the_entries_trigger_counts_per_card(db: Session) -> None:
     full = insert_card(db)
     for _ in range(CARD_ENTRIES):
@@ -274,6 +301,25 @@ def test_a_partner_who_used_the_card_cannot_be_removed(db: Session) -> None:
 
     link_id = link_partner(db, card_id)
     insert_checkin(db, card_id, customer_id=2)
+    with pytest.raises(IntegrityError, match="partner has used the card"):
+        remove_partner(db, link_id)
+
+
+def test_a_partner_whose_check_ins_were_cancelled_can_be_removed(
+    db: Session,
+) -> None:
+    card_id = insert_card(db)
+    link_id = link_partner(db, card_id)
+    cancel_checkin(db, insert_checkin(db, card_id, customer_id=2))
+    db.commit()
+
+    remove_partner(db, link_id)
+    db.commit()
+
+    # One check-in left standing is enough to fix the link.
+    link_id = link_partner(db, card_id, customer_id=3)
+    cancel_checkin(db, insert_checkin(db, card_id, customer_id=3))
+    insert_checkin(db, card_id, customer_id=3)
     with pytest.raises(IntegrityError, match="partner has used the card"):
         remove_partner(db, link_id)
 

@@ -132,6 +132,7 @@ def report_pdf(month: MonthPath, _login: CanManage) -> FileResponse:
 
 _DELIVERY_REFUSALS: dict[type[Exception], str] = {
     delivery.ReportChangedError: "report_changed",
+    delivery.ReportOutdatedError: "report_outdated",
     delivery.GenerationRunningError: "already_generating",
     delivery.SendingError: "already_sending",
     delivery.AlreadyApprovedError: "already_approved",

@@ -26,6 +26,7 @@ from app.core.checkins import (
     REPEAT_WINDOW,
     Outcome,
     PlanRequiredError,
+    cancel_checkin,
     check_in_by_phone,
     check_in_manually,
 )
@@ -997,6 +998,24 @@ def test_a_partner_who_checked_in_is_fixed(
 
     assert refused.value.refusal is Refusal.PARTNER_USED_CARD
     assert current_partner(db, card) is not None
+
+
+def test_a_partner_whose_check_in_was_cancelled_can_be_removed(
+    db: Session,
+    phone: DeviceSession,
+    partner: Customer,
+    partner_phone: DeviceSession,
+    manager: StaffUser,
+    prices: None,
+) -> None:
+    card = buy_on_phone(db, phone)
+    link_partner(db, card, partner, by=manager)
+    mistake = check_in_by_phone(db, partner_phone).check_in
+    cancel_checkin(db, mistake, by=manager)
+
+    remove_partner(db, card, by=manager)
+
+    assert current_partner(db, card) is None
 
 
 def test_removing_with_no_partner_is_refused(

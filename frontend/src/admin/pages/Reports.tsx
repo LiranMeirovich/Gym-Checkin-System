@@ -54,6 +54,8 @@ const REFUSALS: Record<Refused["error"], string> = {
 const DELIVERY_REFUSALS: Record<DeliveryRefused["error"], string> = {
   report_changed:
     "הדוח הופק מחדש בינתיים. בדקו את הגרסה החדשה לפני שמאשרים אותה.",
+  report_outdated:
+    "בוטלה כניסה מהחודש הזה אחרי שהדוח הוכן. יש להכין את הדוח מחדש לפני האישור.",
   already_generating: "הדוח של החודש הזה בהפקה. חכו שתסתיים.",
   already_sending: "מייל של הדוח הזה נשלח ממש עכשיו. חכו רגע.",
   already_approved: "הדוח הזה כבר אושר.",

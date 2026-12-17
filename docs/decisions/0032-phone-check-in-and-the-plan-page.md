@@ -1,6 +1,6 @@
 # 0032. Phone check-in: one route, an append-only `checkins` table, plan chosen with the check-in
 
-- Status: Accepted; its age-group parts superseded by [0036](0036-one-price-per-plan.md) (one price per plan); its 10-minute repeat window amended by [0063](0063-the-repeat-window-is-4-hours.md) (4 hours)
+- Status: Accepted; its age-group parts superseded by [0036](0036-one-price-per-plan.md) (one price per plan); its 10-minute repeat window amended by [0063](0063-the-repeat-window-is-4-hours.md) (4 hours); checking in on page load and "check-ins can't be voided" amended by [0065](0065-a-tap-checks-in-and-staff-cancel-mistaken-check-ins.md) (a "כניסה" tap; the manager cancels a mistaken check-in)
 - Date: 2026-11-05
 
 ## Context

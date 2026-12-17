@@ -72,21 +72,23 @@ function ListPanel<T>({
   title,
   query,
   empty,
+  count = (rows) => rows.length,
   children,
 }: {
   title: ReactNode;
   query: { data: T[] | undefined; isPending: boolean; isError: boolean };
   empty: string;
+  /** The heading's number: every row unless the list says otherwise. */
+  count?: (rows: T[]) => number;
   children: (rows: T[]) => ReactNode;
 }) {
   const { data, isPending, isError } = query;
+  const shown = data ? count(data) : 0;
   return (
     <section className={ui.panel}>
       <h2 className={styles.title}>
         {title}
-        {data && data.length > 0 && (
-          <span className={styles.count}>{data.length}</span>
-        )}
+        {shown > 0 && <span className={styles.count}>{shown}</span>}
       </h2>
       {data ? (
         data.length === 0 ? (
@@ -118,7 +120,13 @@ function TodaysCheckins() {
     everyMs: CHECKINS_EVERY_MS,
   });
   return (
-    <ListPanel title="כניסות היום" query={query} empty="עוד אין כניסות היום.">
+    <ListPanel
+      title="כניסות היום"
+      query={query}
+      empty="עוד אין כניסות היום."
+      // Cancelled check-ins stay in the list, marked, but don't count.
+      count={(rows) => rows.filter((row) => !row.cancelled_at).length}
+    >
       {(checkins) => (
         <div className={ui.flushTable}>
           <table>
@@ -136,6 +144,12 @@ function TodaysCheckins() {
                   </td>
                   <td>
                     <CustomerLink customer={checkin.customer} />
+                    {checkin.cancelled_at && (
+                      <>
+                        {" "}
+                        <StatusBadge tone="stop">בוטלה</StatusBadge>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

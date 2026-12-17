@@ -15,12 +15,18 @@ from sqlalchemy.orm import Session
 from app.core import checkins, months
 from app.core.activity_log import Action, Target
 from app.core.checkins import (
+    CancelRefusal,
+    CancelRefusedError,
     HealthFormRequiredError,
     Outcome,
     PlanNotAllowedError,
     PlanRequiredError,
+    cancel_checkin,
+    cancel_refusal,
+    cancellable,
     check_in_by_phone,
     check_in_manually,
+    checkins_on,
     recent_checkins,
 )
 from app.core.customers import CustomerInactiveError
@@ -29,19 +35,24 @@ from app.core.health_forms import FormState
 from app.core.models import (
     ActivityLogEntry,
     CheckIn,
+    CheckInCancellation,
     CheckInMethod,
     ChosenBy,
     Customer,
+    DeliveryKind,
     DeviceSession,
     HealthForm,
     Plan,
     PlanChoice,
     Price,
+    Report,
+    ReportDelivery,
     StaffUser,
 )
 from app.core.months import Month
 from app.core.permissions import Role
 from app.core.plans import PriceNotSetError, covering_choice
+from app.core.punch_cards import active_card, card_balance, card_history
 from tests.conftest import use_launch_month
 
 # Midday on 15 November 2026, UTC (14:00 in Israel).
@@ -948,3 +959,220 @@ def test_recent_check_ins_stop_at_the_limit(
 
 def test_no_check_ins_is_an_empty_history(db: Session, customer: Customer) -> None:
     assert recent_checkins(db, customer) == []
+
+
+# --- Cancelling a check-in made by mistake (requested change 7) -----------
+
+# 23:30 on 31 October in Israel: last month, seen from START.
+LAST_MONTHS_LAST_EVENING = datetime(2026, 10, 31, 21, 30, tzinfo=UTC)
+
+
+def desk_checkin(
+    db: Session, customer: Customer, by: StaffUser, at: datetime = START
+) -> CheckIn:
+    return add_checkin(
+        db, customer, at, method=CheckInMethod.MANUAL, staff_user_id=by.id
+    )
+
+
+def add_report(db: Session, month: Month, *, approved_by: StaffUser | None) -> None:
+    """A generation of ``month``'s report, approved by ``approved_by`` if
+    given."""
+    report = Report(month=month, rows_json="[]")
+    db.add(report)
+    db.flush()
+    if approved_by is not None:
+        db.add(
+            ReportDelivery(
+                report_id=report.id,
+                kind=DeliveryKind.APPROVAL,
+                staff_user_id=approved_by.id,
+            )
+        )
+        db.flush()
+
+
+def test_cancelling_adds_a_row_and_logs_it(
+    db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    checkin = desk_checkin(db, customer, manager)
+
+    result = cancel_checkin(db, checkin, by=manager)
+
+    assert result.check_in == checkin
+    assert result.report_to_regenerate is None
+    [cancellation] = db.scalars(select(CheckInCancellation)).all()
+    assert cancellation.checkin_id == checkin.id
+    assert cancellation.staff_user_id == manager.id
+    assert checkin.cancellation == cancellation
+    # The check-in itself is unchanged and stays on record.
+    assert recorded(db) == [checkin]
+    [entry] = logged(db)
+    assert entry.staff_user_id == manager.id
+    assert entry.action == Action.CHECKIN_CANCEL
+    assert entry.target_type == Target.CHECKIN
+    assert entry.target_id == checkin.id
+    assert json.loads(entry.after_json or "null") == {
+        "customer_id": customer.id,
+        "punch_card_id": None,
+    }
+
+
+def test_a_check_in_is_cancelled_once(
+    db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    checkin = desk_checkin(db, customer, manager)
+    cancel_checkin(db, checkin, by=manager)
+
+    with pytest.raises(CancelRefusedError) as refused:
+        cancel_checkin(db, checkin, by=manager)
+
+    assert refused.value.refusal is CancelRefusal.ALREADY_CANCELLED
+    assert len(db.scalars(select(CheckInCancellation)).all()) == 1
+
+
+def test_last_months_check_in_can_be_cancelled_before_its_report(
+    db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    checkin = desk_checkin(db, customer, manager, LAST_MONTHS_LAST_EVENING)
+
+    result = cancel_checkin(db, checkin, by=manager)
+
+    assert result.report_to_regenerate is None
+
+
+def test_a_generated_report_must_be_made_again(
+    db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    add_report(db, THIS_MONTH.plus(-1), approved_by=None)
+    checkin = desk_checkin(db, customer, manager, LAST_MONTHS_LAST_EVENING)
+
+    result = cancel_checkin(db, checkin, by=manager)
+
+    assert result.report_to_regenerate == THIS_MONTH.plus(-1)
+
+
+def test_last_months_check_in_is_settled_once_its_report_was_approved(
+    db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    add_report(db, THIS_MONTH.plus(-1), approved_by=manager)
+    # A regeneration after the approval doesn't reopen the month.
+    add_report(db, THIS_MONTH.plus(-1), approved_by=None)
+    checkin = desk_checkin(db, customer, manager, LAST_MONTHS_LAST_EVENING)
+
+    with pytest.raises(CancelRefusedError) as refused:
+        cancel_checkin(db, checkin, by=manager)
+
+    assert refused.value.refusal is CancelRefusal.REPORT_SENT
+    assert db.scalars(select(CheckInCancellation)).all() == []
+    assert logged(db) == []
+
+
+def test_another_months_approval_doesnt_matter(
+    db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    add_report(db, THIS_MONTH.plus(-2), approved_by=manager)
+    checkin = desk_checkin(db, customer, manager, LAST_MONTHS_LAST_EVENING)
+
+    cancel_checkin(db, checkin, by=manager)
+
+
+def test_a_check_in_from_before_last_month_is_too_old(
+    db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    # 23:30 on 30 September in Israel.
+    at = datetime(2026, 9, 30, 20, 30, tzinfo=UTC)
+    checkin = desk_checkin(db, customer, manager, at)
+
+    with pytest.raises(CancelRefusedError) as refused:
+        cancel_checkin(db, checkin, by=manager)
+
+    assert refused.value.refusal is CancelRefusal.TOO_OLD
+
+
+def test_the_check_ins_month_is_israels_not_utcs(
+    db: Session, customer: Customer, manager: StaffUser, clock: Clock
+) -> None:
+    # 00:30 on 1 December in Israel is still 30 November in UTC.
+    clock.now = datetime(2026, 11, 30, 22, 30, tzinfo=UTC)
+    add_report(db, Month(2026, 10), approved_by=manager)
+    # 01:00 on 1 November in Israel: October in UTC, November in Israel.
+    checkin = desk_checkin(
+        db, customer, manager, datetime(2026, 10, 31, 23, 0, tzinfo=UTC)
+    )
+
+    cancel_checkin(db, checkin, by=manager)
+
+
+def test_a_cancelled_check_in_doesnt_make_a_repeat(
+    db: Session,
+    customer: Customer,
+    phone: DeviceSession,
+    valid_form: None,
+    manager: StaffUser,
+    clock: Clock,
+) -> None:
+    add_choice(db, customer, Plan.SINGLE_ENTRY, THIS_MONTH)
+    first = check_in_by_phone(db, phone).check_in
+    cancel_checkin(db, first, by=manager)
+    clock.advance(timedelta(hours=1))
+
+    result = check_in_by_phone(db, phone)
+
+    assert result.outcome is Outcome.CHECKED_IN
+    assert result.check_in != first
+
+
+def test_a_cancelled_card_check_in_gives_the_entry_back(
+    db: Session,
+    customer: Customer,
+    phone: DeviceSession,
+    valid_form: None,
+    prices: None,
+    manager: StaffUser,
+) -> None:
+    result = check_in_by_phone(db, phone, Plan.PUNCH_CARD)
+    assert result.card is not None and result.card.entries_left == 14
+
+    cancel_checkin(db, result.check_in, by=manager)
+
+    assert card_balance(db, result.card.card).entries_left == 15
+    [history] = card_history(db, customer)
+    assert history.entries_left == 15
+    # The card stays bought: cancelling a check-in isn't cancelling a card.
+    active = active_card(db, customer, date(2026, 11, 15))
+    assert active is not None and active.card == result.card.card
+
+
+def test_the_history_shows_cancelled_check_ins(
+    db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    kept = desk_checkin(db, customer, manager, START - timedelta(hours=2))
+    cancelled = desk_checkin(db, customer, manager)
+    cancel_checkin(db, cancelled, by=manager)
+    db.expire_all()
+
+    history = recent_checkins(db, customer)
+    today = checkins_on(db, date(2026, 11, 15))
+
+    assert history == [cancelled, kept]
+    assert history[0].cancellation is not None
+    assert history[1].cancellation is None
+    assert today == [cancelled, kept]
+
+
+def test_cancellable_follows_the_cancel_rule(
+    db: Session, customer: Customer, manager: StaffUser
+) -> None:
+    now = desk_checkin(db, customer, manager)
+    last_month = desk_checkin(db, customer, manager, LAST_MONTHS_LAST_EVENING)
+    too_old = desk_checkin(db, customer, manager, datetime(2026, 9, 30, 9, tzinfo=UTC))
+    cancelled = desk_checkin(db, customer, manager, START - timedelta(days=1))
+    cancel_checkin(db, cancelled, by=manager)
+    every = [now, last_month, too_old, cancelled]
+
+    assert cancellable(db, every) == {now.id, last_month.id}
+    assert cancel_refusal(db, too_old) is CancelRefusal.TOO_OLD
+    add_report(db, THIS_MONTH.plus(-1), approved_by=manager)
+    assert cancellable(db, every) == {now.id}
+    assert cancel_refusal(db, last_month) is CancelRefusal.REPORT_SENT

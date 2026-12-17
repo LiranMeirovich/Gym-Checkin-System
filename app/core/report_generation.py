@@ -41,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from app.core import report_files
 from app.core.activity_log import Action, Target, record
+from app.core.clock import utc_now
 from app.core.config import get_settings
 from app.core.db import IMMEDIATE, get_engine
 from app.core.models import Plan, PlanChoice, PunchCard, Report, StaffUser
@@ -193,11 +194,15 @@ def from_json(month: Month, text: str) -> MonthReport:
 
 def _generate(month: Month, staff_id: int | None, token: object) -> None:
     try:
+        # Stamped from when it reads, not when it's saved: a check-in
+        # cancelled after this is newer than the generation, which then
+        # can't be approved (report_delivery, requested change 7).
+        started = utc_now()
         with Session(get_engine()) as db, db.begin():
             report = calculate(db, month)
         _save(file_path(month, EXCEL), report_files.excel(report))
         _save(file_path(month, PDF), report_files.pdf(report))
-        _record(report, staff_id)
+        _record(report, staff_id, started)
     finally:
         with _claims_guard:
             # Only this job's own claim: if it was abandoned and the month
@@ -218,11 +223,14 @@ def _save(path: Path, data: bytes) -> None:
         raise
 
 
-def _record(report: MonthReport, staff_id: int | None) -> None:
+def _record(report: MonthReport, staff_id: int | None, started: datetime) -> None:
     engine = get_engine().execution_options(**{IMMEDIATE: True})
     with Session(engine) as db, db.begin():
         row = Report(
-            month=report.month, staff_user_id=staff_id, rows_json=to_json(report)
+            month=report.month,
+            generated_at=started,
+            staff_user_id=staff_id,
+            rows_json=to_json(report),
         )
         db.add(row)
         db.flush()

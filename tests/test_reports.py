@@ -16,6 +16,7 @@ from app.core.db import get_engine
 from app.core.models import (
     CARD_ENTRIES,
     CheckIn,
+    CheckInCancellation,
     CheckInMethod,
     ChosenBy,
     Customer,
@@ -122,16 +123,22 @@ def visit(
     staff: StaffUser,
     when: datetime,
     card: PunchCard | None = None,
-) -> None:
-    db.add(
-        CheckIn(
-            customer_id=customer.id,
-            checked_in_at=when,
-            method=CheckInMethod.MANUAL,
-            staff_user_id=staff.id,
-            punch_card_id=None if card is None else card.id,
-        )
+) -> CheckIn:
+    checkin = CheckIn(
+        customer_id=customer.id,
+        checked_in_at=when,
+        method=CheckInMethod.MANUAL,
+        staff_user_id=staff.id,
+        punch_card_id=None if card is None else card.id,
     )
+    db.add(checkin)
+    db.flush()
+    return checkin
+
+
+def cancel(db: Session, checkin: CheckIn, staff: StaffUser) -> None:
+    """``staff`` cancels ``checkin`` (requested change 7)."""
+    db.add(CheckInCancellation(checkin_id=checkin.id, staff_user_id=staff.id))
     db.flush()
 
 
@@ -545,3 +552,57 @@ def test_the_buyers_own_visits_never_make_a_partner_row(
     visit(db, maya, staff, at(DEC, 5), card)
 
     assert only_row(calculate(db, DEC)).shared_card_of == ()
+
+
+# --- Cancelled check-ins (requested change 7) ------------------------------
+
+
+def test_a_cancelled_visit_isnt_a_single_entry(db: Session, staff: StaffUser) -> None:
+    noa = add_customer(db)
+    choose(db, noa, Plan.SINGLE_ENTRY, NOV, SINGLE)
+    visit(db, noa, staff, at(NOV, 3))
+    cancel(db, visit(db, noa, staff, at(NOV, 10)), staff)
+
+    assert only_row(calculate(db, NOV)).payment_agorot == SINGLE
+
+
+def test_a_cancelled_entry_leaves_the_card_covering_next_month(
+    db: Session, staff: StaffUser
+) -> None:
+    noa = add_customer(db)
+    card = buy(db, noa, NOV)
+    use_up(db, noa, staff, card, NOV)
+    # Its last entry was a mistake.
+    cancel(db, visit_on_card(db, noa, staff, card), staff)
+
+    row = only_row(calculate(db, DEC))
+
+    assert (row.plans, row.payment_agorot) == ((Plan.PUNCH_CARD,), 0)
+
+
+def visit_on_card(
+    db: Session, customer: Customer, staff: StaffUser, card: PunchCard
+) -> CheckIn:
+    """The card's newest check-in."""
+    newest = (
+        db.query(CheckIn)
+        .filter_by(punch_card_id=card.id)
+        .order_by(CheckIn.checked_in_at.desc(), CheckIn.id.desc())
+        .first()
+    )
+    assert newest is not None and newest.customer_id == customer.id
+    return newest
+
+
+def test_a_partners_cancelled_visit_makes_no_shared_card_row(
+    db: Session, staff: StaffUser
+) -> None:
+    noa = add_customer(db, "Noa", "Levi")
+    dan = add_customer(db, "Dan", "Cohen")
+    card = buy(db, noa, NOV)
+    share(db, card, dan, staff)
+    cancel(db, visit(db, dan, staff, at(NOV, 6), card), staff)
+
+    report = calculate(db, NOV)
+
+    assert [row.customer_id for row in report.rows] == [noa.id]
