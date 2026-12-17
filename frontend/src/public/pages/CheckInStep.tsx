@@ -6,7 +6,9 @@
 // chooses it (or buys the card) and checks in, in the same request.
 //
 // The server decides everything: a refusal for the health form sends the
-// page back to the form, a 401 back to the link form.
+// page back to the form, a 401 back to the link form. Outside the opening
+// hours nothing is recorded: the page says the gym is closed, when it
+// opens again and shows the week's hours picture (requested change 6).
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, type Schemas } from "../backend/client";
@@ -20,6 +22,8 @@ import {
   type Plan,
 } from "../../shared/plans";
 import { formatTime } from "../times";
+import { nextOpeningText } from "../../shared/openingHours";
+import { HoursPicture } from "../HoursPicture";
 import { StatusBadge } from "../../shared/Status";
 import { Brand } from "../../shared/Brand";
 import { useBranding } from "../branding";
@@ -35,6 +39,7 @@ type Answer =
   | { kind: "checked_in"; answer: CheckedIn }
   | { kind: "plan_required"; answer: PlanRequired }
   | { kind: "price_not_set" }
+  | { kind: "gym_closed"; nextOpening: string | null }
   | { kind: "health_form_required"; status: HealthFormStatus }
   | { kind: "not_linked" };
 
@@ -50,6 +55,8 @@ async function sendCheckIn(plan: Plan | null): Promise<Answer> {
         return { kind: "plan_required", answer: error };
       case "price_not_set":
         return { kind: "price_not_set" };
+      case "gym_closed":
+        return { kind: "gym_closed", nextOpening: error.next_opening };
       case "health_form_required":
         return { kind: "health_form_required", status: error.health_form };
     }
@@ -125,6 +132,11 @@ export function CheckInStep({
         answer={result.answer}
         formValidUntil={formValidUntil}
       />
+    );
+  }
+  if (result.kind === "gym_closed") {
+    return (
+      <ClosedPage firstName={firstName} nextOpening={result.nextOpening} />
     );
   }
   if (result.kind === "plan_required") {
@@ -217,6 +229,32 @@ function CheckedInPage({
           </li>
         )}
       </ul>
+    </>
+  );
+}
+
+/** Outside the opening hours: nothing was recorded. */
+function ClosedPage({
+  firstName,
+  nextOpening,
+}: {
+  firstName: string;
+  nextOpening: string | null;
+}) {
+  const branding = useBranding();
+  return (
+    <>
+      <p className={styles.lead}>שלום, {firstName}</p>
+      <h1 className={styles.heading}>המכון סגור עכשיו</h1>
+      <div role="alert" className={styles.closed}>
+        <p>הכניסה לא נרשמה: אפשר להירשם רק בשעות הפתיחה.</p>
+        {nextOpening && (
+          <p className={styles.closedNext}>
+            נפתח שוב {nextOpeningText(nextOpening)}
+          </p>
+        )}
+      </div>
+      {branding?.has_hours_picture && <HoursPicture />}
     </>
   );
 }

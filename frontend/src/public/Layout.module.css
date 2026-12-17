@@ -44,3 +44,20 @@
 :where(.column button) {
   min-height: 3rem;
 }
+
+/* The week's opening hours (requested change 6): a quiet link under every
+   page, and the picture in the page's place. */
+.hoursLink {
+  margin-block-start: var(--space-6);
+  text-align: center;
+}
+
+.hoursHeading {
+  font-size: var(--text-xl);
+  margin-block-end: var(--space-4);
+}
+
+.hoursBack {
+  inline-size: 100%;
+  margin-block-start: var(--space-5);
+}
