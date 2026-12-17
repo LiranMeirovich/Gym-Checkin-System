@@ -52,6 +52,7 @@ export const ACTION_NAMES: Record<string, string> = {
   "opening_hours.set_regular": "שעות הפתיחה הקבועות שונו",
   "opening_hours.set_date": "שעות הפתיחה לתאריך שונו",
   "opening_hours.clear_date": "השינוי בשעות לתאריך בוטל",
+  "opening_hours.upload_picture": "תמונת שעות הפתיחה הועלתה",
 };
 
 /** The targets the filter offers, in the order it lists them. */
@@ -112,6 +113,8 @@ const FIELD_NAMES: Record<string, string> = {
   day: "תאריך",
   morning: "בוקר",
   evening: "ערב",
+  // Whether there was (before) and is (after) a picture of the week.
+  picture: "תמונת שעות הפתיחה",
   // Links to other rows
   id: "מזהה",
   customer_id: "לקוח",

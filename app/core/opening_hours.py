@@ -15,6 +15,12 @@ desk check-ins are both refused, with the next opening shown
 limited** (``hours_in_force()``): a new install, the demo data and the
 tests work as before.
 
+**The week's hours as a picture:** staff upload one in the admin app
+(``save_picture()``); a new upload replaces the old one. The phone shows
+it on the "closed" screen and from a link on its pages. It's kept in the
+database, so it's encrypted and backed up with everything else, and it's
+always a clean JPEG (checked and re-encoded as doctor's notes are).
+
 The hours are entered by a server command (``app/opening_hours.py``), not
 a screen; its changes come through ``set_regular()``, ``set_date()`` and
 ``clear_date()``, which check the hours make sense and write to the
@@ -32,9 +38,16 @@ from sqlalchemy import delete, exists, select
 from sqlalchemy.orm import Session
 
 from app.core.activity_log import Action, Target, record
-from app.core.clock import to_local
+from app.core.clock import to_local, utc_now
 from app.core.config import get_settings
-from app.core.models import OpeningHours, OpeningHoursChange, Shift, StaffUser
+from app.core.doctor_notes import check_note_image
+from app.core.models import (
+    OpeningHours,
+    OpeningHoursChange,
+    OpeningHoursPicture,
+    Shift,
+    StaffUser,
+)
 from app.core.models.opening_hours import MINUTES_IN_A_DAY
 
 # How early a check-in counts before a shift opens.
@@ -286,6 +299,58 @@ def clear_date(db: Session, day: date, *, today: date, by: StaffUser) -> bool:
         after={"day": day.isoformat(), **_change_log({})},
     )
     return True
+
+
+# The picture's only row (the table allows no other).
+_PICTURE_ID = 1
+
+
+def picture_uploaded_at(db: Session) -> datetime | None:
+    """When the current picture was uploaded, or None if there isn't one."""
+    return db.scalar(
+        select(OpeningHoursPicture.uploaded_at).where(
+            OpeningHoursPicture.id == _PICTURE_ID
+        )
+    )
+
+
+def picture(db: Session) -> bytes | None:
+    """The current picture (a JPEG), or None if there isn't one."""
+    return db.scalar(
+        select(OpeningHoursPicture.image).where(OpeningHoursPicture.id == _PICTURE_ID)
+    )
+
+
+def check_picture(upload: bytes) -> bytes:
+    """An uploaded JPEG or PNG as a clean JPEG: upright, shrunk if huge,
+    nothing but the pixels. Raises ``InvalidNoteImageError`` (from
+    ``app.core.doctor_notes``) for anything else. Needs no database, so a
+    route calls it before taking the write lock."""
+    return check_note_image(upload).data
+
+
+def save_picture(db: Session, jpeg: bytes, *, by: StaffUser) -> datetime:
+    """Make ``jpeg`` (from ``check_picture()``) the week's picture,
+    replacing any earlier one, and log it by ``by``. Returns when it was
+    uploaded."""
+    row = db.get(OpeningHoursPicture, _PICTURE_ID)
+    had_one = row is not None
+    if row is None:
+        row = OpeningHoursPicture(id=_PICTURE_ID)
+        db.add(row)
+    row.image = jpeg
+    row.staff_user_id = by.id
+    row.uploaded_at = utc_now()
+    db.flush()
+    record(
+        db,
+        by,
+        Action.OPENING_HOURS_UPLOAD_PICTURE,
+        Target.OPENING_HOURS,
+        before={"picture": had_one},
+        after={"picture": True},
+    )
+    return row.uploaded_at
 
 
 def describe(hours: Hours | None) -> str:

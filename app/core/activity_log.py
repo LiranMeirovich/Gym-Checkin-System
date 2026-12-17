@@ -98,6 +98,9 @@ class Action(StrEnum):
     OPENING_HOURS_SET_REGULAR = "opening_hours.set_regular"
     OPENING_HOURS_SET_DATE = "opening_hours.set_date"
     OPENING_HOURS_CLEAR_DATE = "opening_hours.clear_date"
+    # Staff uploaded the week's hours as a picture, replacing any earlier
+    # one (never the image; "picture" in before says if there was one).
+    OPENING_HOURS_UPLOAD_PICTURE = "opening_hours.upload_picture"
 
 
 class Target(StrEnum):

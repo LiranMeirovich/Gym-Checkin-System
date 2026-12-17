@@ -107,6 +107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/opening-hours/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hours Picture */
+        get: operations["hours_picture_api_opening_hours_picture_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -115,7 +132,8 @@ export interface components {
          * Branding
          * @description The gym's name (null before first-run setup), whether
          *     ``/branding/logo`` has a logo to show and whether
-         *     ``/branding/background`` has a background.
+         *     ``/branding/background`` has a background. ``has_hours_picture``:
+         *     whether ``/api/opening-hours/picture`` has the week's hours to show.
          */
         Branding: {
             /** Gym Name */
@@ -124,6 +142,8 @@ export interface components {
             has_logo: boolean;
             /** Has Background */
             has_background: boolean;
+            /** Has Hours Picture */
+            has_hours_picture: boolean;
         };
         /**
          * CheckInRequest
@@ -795,6 +815,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    hours_picture_api_opening_hours_picture_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

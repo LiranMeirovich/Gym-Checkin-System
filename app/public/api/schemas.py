@@ -19,11 +19,14 @@ SIGNATURE_DATA_URL_MAX_LENGTH = SIGNATURE_MAX_BYTES * 4 // 3 + 100
 class Branding(Answer):
     """The gym's name (null before first-run setup), whether
     ``/branding/logo`` has a logo to show and whether
-    ``/branding/background`` has a background."""
+    ``/branding/background`` has a background. ``has_hours_picture``:
+    whether ``/api/opening-hours/picture`` has the week's hours to show.
+    """
 
     gym_name: str | None
     has_logo: bool
     has_background: bool
+    has_hours_picture: bool
 
 
 class Me(Answer):

@@ -769,6 +769,27 @@ CheckInRefused = Annotated[
 ]
 
 
+class HoursPictureRequest(BaseModel):
+    """The week's hours as a data URL (``data:image/jpeg;base64,...`` or
+    PNG), as the browser reads a file."""
+
+    image: str = Field(max_length=DOCTOR_NOTE_MAX_CHARS)
+
+
+class HoursPicture(Answer):
+    """The week's hours picture: when it was uploaded (Israel time), null
+    if there isn't one. The image is ``GET /api/opening-hours/picture``."""
+
+    uploaded_at: datetime | None
+
+
+class HoursPictureRefused(Answer):
+    """400. ``invalid_image``: not a JPEG or PNG, too large or too small.
+    Nothing was saved."""
+
+    error: Literal["invalid_image"] = "invalid_image"
+
+
 class CheckInForbidden(Answer):
     """403: a plan was sent by staff who may not choose plans."""
 
