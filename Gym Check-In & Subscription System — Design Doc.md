@@ -252,7 +252,7 @@ Every customer needs a valid signed health declaration before they can train. Wi
 
 ## Data model
 
-One SQLite file (`gym.db`, WAL mode) with seventeen tables (`punch_cards` added in milestone 5, decisions 0042, 0043; its two partner tables by decision 0057). All timestamps are stored in UTC and shown in Israel local time, so daylight-saving switches never shift a check-in. Money is stored in whole agorot (integers), never as floats.
+One SQLite file (`gym.db`, WAL mode) with twenty-two tables (`punch_cards` added in milestone 5, decisions 0042, 0043; its two partner tables by decision 0057; `checkin_cancellations` by decision 0065). All timestamps are stored in UTC and shown in Israel local time, so daylight-saving switches never shift a check-in. Money is stored in whole agorot (integers), never as floats.
 
 | Table | Key columns | Notes |
 | --- | --- | --- |

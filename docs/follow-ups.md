@@ -126,7 +126,6 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - The picture is checked by the doctor's-note checker (`check_note_image`): its size limits and errors are shared; split them if either needs its own.
    - Setting a whole week in one command run isn't possible (one weekday per run); add it if entering the week is tedious.
 7. ~~Accidental check-ins~~: done (decision 0065). The phone checks in only after a "כניסה" tap; the owner and managers cancel a check-in from the customer's history (this month, or last month until its report is approved).
-   - The dashboard's "כניסות היום" count includes cancelled check-ins (they stay in the list, marked "בוטלה"); count only the others if the manager finds it misleading.
    - A plan chosen or a card bought with a mistaken check-in stays; cancelling a card is still not built ("Punch cards: later").
    - A used-up card whose last entry is cancelled counts again and pays the next visit before a plan chosen meanwhile (accepted, decision 0065).
 

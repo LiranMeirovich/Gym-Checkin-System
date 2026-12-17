@@ -155,9 +155,10 @@ class CancelRefusedError(ValueError):
 @dataclass(frozen=True)
 class Cancelled:
     check_in: CheckIn
-    # The check-in's month already has a generated report, made before
-    # this cancellation: the manager generates it again before sending.
-    report_needs_regenerating: bool
+    # The check-in's month, when it already has a generated report made
+    # before this cancellation: the manager generates it again before
+    # sending. None otherwise.
+    report_to_regenerate: Month | None
 
 
 class Outcome(StrEnum):
@@ -288,7 +289,7 @@ def cancel_checkin(db: Session, check_in: CheckIn, *, by: StaffUser) -> Cancelle
             "punch_card_id": check_in.punch_card_id,
         },
     )
-    return Cancelled(check_in, was_generated(db, month))
+    return Cancelled(check_in, month if was_generated(db, month) else None)
 
 
 def cancel_refusal(db: Session, check_in: CheckIn) -> CancelRefusal | None:

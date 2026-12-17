@@ -1000,7 +1000,7 @@ def test_cancelling_adds_a_row_and_logs_it(
     result = cancel_checkin(db, checkin, by=manager)
 
     assert result.check_in == checkin
-    assert result.report_needs_regenerating is False
+    assert result.report_to_regenerate is None
     [cancellation] = db.scalars(select(CheckInCancellation)).all()
     assert cancellation.checkin_id == checkin.id
     assert cancellation.staff_user_id == manager.id
@@ -1038,7 +1038,7 @@ def test_last_months_check_in_can_be_cancelled_before_its_report(
 
     result = cancel_checkin(db, checkin, by=manager)
 
-    assert result.report_needs_regenerating is False
+    assert result.report_to_regenerate is None
 
 
 def test_a_generated_report_must_be_made_again(
@@ -1049,7 +1049,7 @@ def test_a_generated_report_must_be_made_again(
 
     result = cancel_checkin(db, checkin, by=manager)
 
-    assert result.report_needs_regenerating is True
+    assert result.report_to_regenerate == THIS_MONTH.plus(-1)
 
 
 def test_last_months_check_in_is_settled_once_its_report_was_approved(

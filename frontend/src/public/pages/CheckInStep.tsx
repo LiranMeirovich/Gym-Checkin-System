@@ -161,6 +161,8 @@ function EnterPage({
   firstName: string;
   onEnter: () => void;
 }) {
+  // Hidden already, so the page doesn't jump when the tap is sent.
+  useHideTopBar();
   return (
     <>
       <h1 className={styles.heading}>שלום, {firstName}</h1>
@@ -179,8 +181,8 @@ function EnterPage({
   );
 }
 
-/** While the check-in is on its way. The top bar is already hidden, as
- * on the result, so the page doesn't jump when the answer comes. */
+/** While the check-in is on its way. The top bar stays hidden, as on the
+ * button before it and the result after, so the page doesn't jump. */
 function Waiting() {
   useHideTopBar();
   return <p className={styles.waiting}>רושמים כניסה…</p>;

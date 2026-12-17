@@ -1141,6 +1141,8 @@ class ReportDeliveryRequest(BaseModel):
 class ReportDeliveryRefused(Answer):
     """409. ``report_changed``: ``report_id`` isn't the month's newest
     generation (it was regenerated, or never generated).
+    ``report_outdated``: a check-in of the month was cancelled after this
+    generation was made; generate it again first.
     ``already_generating``: the month is being generated now.
     ``already_sending``: an email for the month is going out now.
     ``already_approved``: this generation was approved before.
@@ -1149,6 +1151,7 @@ class ReportDeliveryRefused(Answer):
 
     error: Literal[
         "report_changed",
+        "report_outdated",
         "already_generating",
         "already_sending",
         "already_approved",

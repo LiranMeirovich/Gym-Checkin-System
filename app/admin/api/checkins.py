@@ -93,7 +93,6 @@ from app.core.clock import local_today, to_local
 from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
 from app.core.models import CheckIn
-from app.core.months import Month
 from app.core.permissions import Permission, has_permission
 from app.core.plans import PriceNotSetError
 
@@ -184,10 +183,10 @@ def cancel(
     except CancelRefusedError as refused:
         answer = CheckInCancelRefused(error=refused.refusal.value)
         return JSONResponse(answer.model_dump(), status.HTTP_409_CONFLICT)
-    month = Month.of(to_local(checkin.checked_in_at).date())
+    month = result.report_to_regenerate
     return CheckInCancelled(
         checkin=CheckInHistoryEntry(**entry(checkin).model_dump(), cancellable=False),
-        report_to_regenerate=str(month) if result.report_needs_regenerating else None,
+        report_to_regenerate=None if month is None else str(month),
     )
 
 
