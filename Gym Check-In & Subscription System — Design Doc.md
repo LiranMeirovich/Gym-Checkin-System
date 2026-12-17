@@ -19,7 +19,7 @@ The phone opens the gym's check-in page, which is served from the gym PC through
 
 **Goals**
 
-- Record every arrival (date and time) with one scan, in a few seconds.
+- Record every arrival (date and time) with one scan and one tap, in a few seconds.
 - Keep customers logged in on their phone, so after the first visit a check-in is just a scan.
 - Let customers pick and confirm their plan themselves each month, so the instructor doesn't have to.
 - Let instructors handle desk work (new customers, linking phones, manual check-ins) while plan corrections, prices, reports and settings stay with the manager.
@@ -111,7 +111,7 @@ The setup itself is in `docs/server-setup.md` and `docs/docker.md`.
 
 ## Check-in flow
 
-A linked phone checks in with one scan of the wall QR; a new phone is linked once with a short code from the desk, and the first check-in of each month also asks the customer to choose a plan.
+A linked phone checks in with one scan of the wall QR and a tap on "כניסה" (opening the page records nothing, decision 0065); a new phone is linked once with a short code from the desk, and the first check-in of each month also asks the customer to choose a plan.
 
 &#91;embedded content: check-in flow · link once, choose a plan once a month\]
 
@@ -130,7 +130,7 @@ The plan page lists the three plans with their prices; see Plans, prices and bil
 
 1. On the customer's page, a staff member (instructor or manager) clicks "Link a phone". The admin app shows a 6-digit code, valid for 15 minutes and usable once. Only the customer's newest code works.
 2. The customer scans the wall QR. The phone isn't recognised, so the link page opens; they enter their phone number and the code.
-3. The server checks both, creates a device session, sets the login cookie, and checks the customer in straight away.
+3. The server checks both, creates a device session and sets the login cookie; the phone then shows the "כניסה" button that checks the customer in.
 
 A customer can have up to 3 linked phones; linking a 4th unlinks the least recently used one. The customer page lists them (device, last used) with an "Unlink" button for each.
 
@@ -151,11 +151,15 @@ The number isn't verified, and the refusal shows that a number is a customer's; 
 
 **Fake check-ins**
 
-A photo of the wall QR opens the page from anywhere, so a linked phone could check in from home. This is an accepted risk: the instructor sees every check-in live on the dashboard, and there's no benefit to the customer. If it becomes a problem, a later version can show a rotating code on the desk screen instead of a printed QR.
+A photo of the wall QR opens the page from anywhere, so a linked phone could check in from home. Opening the page alone records nothing (the customer taps "כניסה", decision 0065), so an old tab reopened at home doesn't check anyone in; a deliberate tap from home is an accepted risk: the instructor sees every check-in live on the dashboard, and there's no benefit to the customer. If it becomes a problem, a later version can show a rotating code on the desk screen instead of a printed QR.
 
 **Manual check-in**
 
 From the customer list or the customer's page, a staff member clicks "Check in". The dialog shows only the name, whether the health form is valid, and this month's plan. The check-in records who did it, is logged with method `manual`, and works even when the internet is down. It follows the phone's order: the opening hours, health form, the 4-hour repeat, then a plan. If the customer has no valid health form (missing or expired), there's no check-in button: the dialog links to the health form on the desk PC, and the customer is checked in after signing (decisions 0031, 0033, 0041). With no plan this month, the manager picks one in the dialog; an instructor's check-in records single entry, and is refused if the single-entry price isn't set.
+
+**Cancelling a check-in made by mistake** (decision 0065)
+
+On the customer's page, the check-in history shows "ביטול" beside each check-in the owner or a manager may still cancel (`checkins.cancel`): this month's, and last month's until its report is approved and sent. After the browser asks to confirm, the check-in is cancelled: a new row, never a change, logged. It then counts nowhere: not as a single entry, not as a punch-card entry (the entry comes back), not in the report or the 4-hour repeat. It stays in the history and on the dashboard, marked "בוטלה". If last month's report was already prepared, the screen asks to prepare it again before sending. A plan chosen or a card bought with the check-in stays; the manager corrects the plan separately.
 
 ## Plans, prices and billing
 
@@ -260,7 +264,8 @@ One SQLite file (`gym.db`, WAL mode) with seventeen tables (`punch_cards` added 
 | `punch_cards` | id, customer\_id, price\_agorot, bought\_month, expires\_on, bought\_at, bought\_by (customer / staff), staff\_user\_id (nullable) | One row per card bought (decisions 0042, 0043). The price is copied in; `expires_on` is the 1st of the third month after it was bought (decision 0059; a CHECK ties it to bought\_month). Append-only; the balance is never stored |
 | `punch_card_partners` | id, punch\_card\_id, customer\_id (the partner), staff\_user\_id, created\_at | A card shared with one partner, linked by staff (decision 0057). Append-only; triggers refuse the buyer as partner and a second link while one isn't removed |
 | `punch_card_partner_removals` | id, partner\_id (unique), staff\_user\_id, created\_at | A link removed by mistake, at most once each. Append-only; a trigger refuses it once the partner has checked in on the card |
-| `checkins` | id, customer\_id, checked\_in\_at, method (phone / manual), device\_session\_id (nullable, phone only), staff\_user\_id (nullable, manual only), punch\_card\_id (nullable) | Single-entry payments count these, leaving out those charged to a punch card. Append-only (triggers refuse UPDATE and DELETE); no link to a plan choice, since a correction changes which one is active (decision 0032). Triggers refuse a card that isn't the customer's own or shared with them (decision 0057), and a 16th entry on one card |
+| `checkins` | id, customer\_id, checked\_in\_at, method (phone / manual), device\_session\_id (nullable, phone only), staff\_user\_id (nullable, manual only), punch\_card\_id (nullable) | Single-entry payments count these, leaving out those charged to a punch card. Append-only (triggers refuse UPDATE and DELETE); no link to a plan choice, since a correction changes which one is active (decision 0032). Triggers refuse a card that isn't the customer's own or shared with them (decision 0057), and a 16th entry on one card (cancelled check-ins don't count). A cancelled check-in counts nowhere (decision 0065) |
+| `checkin_cancellations` | id, checkin\_id (unique), staff\_user\_id, created\_at | A check-in cancelled by the owner or a manager, at most once (decision 0065). Append-only; logged |
 | `reports` | id, month, generated\_at, staff\_user\_id (nullable: the scheduled job), rows\_json | One row per generation, append-only (decision 0044): the newest row for a month is its report. `rows_json` is the snapshot the preview and both files come from; the files' paths follow from the month. The delivery steps (emailed, approved, sent) are rows of their own in `report_deliveries` |
 | `report_deliveries` | id, report\_id, kind (manager\_email / approval / recipients\_email), outcome (sent / failed, emails only), recipients\_json (the addresses at the time), staff\_user\_id (nullable: the scheduled job), at | One row per delivery step of a generation, append-only (decision 0045): the newest step of each kind for a month's newest generation is where its report stands. A regeneration has no steps, so it starts unapproved |
 | `settings` | key, value | Gym name, manager email, recipient emails, lock-screen minutes (manager and instructor). The backup folder is deployment config (`GYM_BACKUPS_DIR`, decision 0049) |
@@ -279,6 +284,7 @@ One SQLite file (`gym.db`, WAL mode) with seventeen tables (`punch_cards` added 
 - Linking has no wrong-code lockout: a code is single use, lasts 15 minutes and is replaced by the next one. Guessing is limited by rate limiting at the edge (Cloudflare), not in the app (decision 0029).
 - No check-in (phone or manual) is recorded for a customer without a valid health form on that day.
 - A second check-in by the same customer within 4 hours of their last recorded one, in the same month, is ignored (shown as "already checked in") and doesn't count as an extra single entry or punch-card entry: leaving and coming back is one visit. The window runs from the last recorded visit, so a repeat doesn't extend it. The first visit of a month is never a repeat of the evening before (decisions 0032, 0063).
+- A check-in is cancelled only by the owner or a manager, only from this month or from last month until its report is approved, and never changed: a `checkin_cancellations` row is added (decision 0065).
 - Staff PINs (6–12 digits) are stored as Argon2id hashes, and 5 wrong PINs in a row (each within 15 minutes of the last) lock that account for 5 minutes; the SMTP password is kept in the OS secret store or an environment variable (TBD), not in the database.
 
 ## Monthly report
@@ -289,7 +295,7 @@ On the 1st of each month the system builds the previous month's report and email
 
 1. **Generate**: on the 1st, the app builds the report for the previous month (the manager can also generate any finished month from the Reports screen). Generation runs outside any request's transaction, so check-ins aren't held up. If the PC is off on the 1st, it does this at the first startup on or after the 1st. It never generates the same month twice on its own.
 2. **Email the manager**: the report goes to the manager's address with the Excel and PDF attached. Only the scheduled job's own generation is emailed; a regeneration from the Reports screen isn't (the manager is looking at it).
-3. **Review**: the manager opens the report on the admin Reports screen. If something is wrong, the manager fixes the data (a plan choice, a check-in) and clicks "Regenerate".
+3. **Review**: the manager opens the report on the admin Reports screen. If something is wrong, the manager fixes the data (a plan choice, or cancels a check-in made by mistake, decision 0065) and clicks "Regenerate".
 4. **Approve and send**: the manager clicks "Approve and send", and the app emails the report to the recipient list in Settings. Forwarding the email by hand also works.
 
 The dashboard shows where last month's report stands (generated, emailed, approved, sent) and flags a failed email so it can be retried.
