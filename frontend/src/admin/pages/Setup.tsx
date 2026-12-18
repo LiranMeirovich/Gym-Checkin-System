@@ -18,7 +18,7 @@ type Field = keyof Schemas["SetupRequest"];
 
 // Shown next to the field. Each field has one rule, so one message each.
 const ERRORS: Record<Field, string> = {
-  gym_name: "שם המכון: 1 עד 100 תווים",
+  gym_name: "שם חדר הכושר: 1 עד 100 תווים",
   display_name: "שם: 1 עד 50 תווים, בלי תווים נסתרים",
   pin: "קוד: 6 עד 12 ספרות, לא ספרה אחת חוזרת ולא רצף (כמו 123456)",
   pin_again: "הקודים אינם זהים",
@@ -126,12 +126,12 @@ function SetupForm() {
     <EntryLayout>
       <h1 className={styles.heading}>הגדרה ראשונה</h1>
       <p className={styles.lead}>
-        פרטי המכון וחשבון המנהל הראשון. את חשבונות המדריכים מוסיפים אחר כך, מתוך
-        המערכת.
+        פרטי חדר הכושר וחשבון המנהל הראשון. את חשבונות המדריכים מוסיפים אחר כך,
+        מתוך המערכת.
       </p>
       <form className={styles.panel} onSubmit={submit} autoComplete="off">
         {formError && <p role="alert">{formError}</p>}
-        {field("gym_name", "שם המכון")}
+        {field("gym_name", "שם חדר הכושר")}
         {field("display_name", "השם שלך (יופיע במסך הנעילה)")}
         {field("pin", "קוד אישי (6 עד 12 ספרות)", true)}
         {field("pin_again", "הקוד שוב", true)}

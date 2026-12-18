@@ -117,7 +117,7 @@ export function HoursPicture() {
         {sending && <span className={ui.muted}>שולח…</span>}
       </div>
       <p className={ui.note}>
-        הטלפון מציג אותה כשהמכון סגור ובקישור &quot;שעות פתיחה&quot;. השעות
+        הטלפון מציג אותה כשחדר הכושר סגור ובקישור &quot;שעות פתיחה&quot;. השעות
         שלפיהן נחסמות כניסות נקבעות בשרת, ויש לעדכן אותן כך שיתאימו לתמונה.
       </p>
     </Panel>

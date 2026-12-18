@@ -73,7 +73,7 @@ export function WallQr() {
           <img
             className={styles.qr}
             src={poster.image}
-            alt="קוד QR לכניסה למכון"
+            alt="קוד QR לכניסה לחדר הכושר"
           />
           <p className={styles.instruction}>
             סרקו את הקוד במצלמה של הטלפון כדי להיכנס

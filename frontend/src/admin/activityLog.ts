@@ -97,7 +97,7 @@ const FIELD_NAMES: Record<string, string> = {
   // Written before one price per plan (decision 0036).
   age_group: "קבוצת גיל",
   // Settings
-  gym_name: "שם המכון",
+  gym_name: "שם חדר הכושר",
   manager_email: "אימייל המנהל",
   report_recipients: "מקבלי הדוח",
   lock_screen_minutes: "נעילה אחרי (דקות, מנהל)",
