@@ -1,6 +1,11 @@
+/* The dialog sits inside its button's parent, such as the customer list's
+   row-action cell: don't inherit that cell's nowrap and end alignment, or a
+   long message runs past the dialog's edge. */
 .dialog {
   padding: 0;
   overflow: hidden;
+  white-space: normal;
+  text-align: start;
 }
 
 /* Between the title and the footer, which run edge to edge. */
