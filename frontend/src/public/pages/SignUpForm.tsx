@@ -119,7 +119,7 @@ export function SignUpForm({
     <>
       <h1 className={styles.heading}>הרשמה</h1>
       <p className={styles.lead}>
-        פעם ראשונה במכון? נרשמים כאן, ממלאים הצהרת בריאות ונכנסים לאימון.
+        פעם ראשונה בחדר הכושר? נרשמים כאן, ממלאים הצהרת בריאות ונכנסים לאימון.
       </p>
       <form onSubmit={submit} className={styles.panel}>
         {message && <p role="alert">{message}</p>}
