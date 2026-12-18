@@ -41,6 +41,21 @@
 }
 
 /* The check-in page's one button: large, so it's an easy thumb tap. */
+/* The "כניסה" screen fills the phone's height (less the column's padding
+   and the hours link under it), and the button sits in the middle of the
+   space under the greeting. */
+.enterPage {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 10rem);
+}
+
+.enterForm {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
 .enter {
   width: 100%;
   min-height: 6rem;

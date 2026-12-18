@@ -164,10 +164,11 @@ function EnterPage({
   // Hidden already, so the page doesn't jump when the tap is sent.
   useHideTopBar();
   return (
-    <>
+    <div className={styles.enterPage}>
       <h1 className={styles.heading}>שלום, {firstName}</h1>
       <p className={styles.lead}>הגעתם למכון? לחצו כדי לרשום כניסה.</p>
       <form
+        className={styles.enterForm}
         onSubmit={(event) => {
           event.preventDefault();
           onEnter();
@@ -177,7 +178,7 @@ function EnterPage({
           כניסה
         </button>
       </form>
-    </>
+    </div>
   );
 }
 
