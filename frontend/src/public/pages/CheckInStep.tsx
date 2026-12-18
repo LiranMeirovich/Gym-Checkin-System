@@ -182,6 +182,27 @@ function EnterPage({
   );
 }
 
+/** A new check-in's mark: a white tick on a green disc. */
+function CheckMark() {
+  return (
+    <svg className={styles.resultMark} viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="24" />
+      <path d="M14 25l7 7 13-15" />
+    </svg>
+  );
+}
+
+/** A repeat's mark: a clock, amber, quieter than the tick. */
+function ClockMark() {
+  return (
+    <svg className={styles.resultMark} viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="24" />
+      <circle className={styles.clockFace} cx="24" cy="24" r="13" />
+      <path d="M24 17v8l5 3" />
+    </svg>
+  );
+}
+
 /** While the check-in is on its way. The top bar stays hidden, as on the
  * button before it and the result after, so the page doesn't jump. */
 function Waiting() {
@@ -214,14 +235,20 @@ function CheckedInPage({
         <h1 className={styles.resultGreeting}>שלום, {firstName}</h1>
         {repeat ? (
           <>
-            <p className={styles.resultWord}>כבר נרשמת</p>
+            <p className={styles.resultWord}>
+              <ClockMark />
+              כבר נרשמת
+            </p>
             <p className={styles.resultTime}>
               בשעה <bdi>{time}</bdi>. אין צורך להירשם שוב.
             </p>
           </>
         ) : (
           <>
-            <p className={styles.resultWord}>אימון טוב!</p>
+            <p className={styles.resultWord}>
+              <CheckMark />
+              אימון טוב!
+            </p>
             <p className={styles.resultTime}>
               הכניסה נרשמה בשעה <bdi>{time}</bdi>
             </p>
