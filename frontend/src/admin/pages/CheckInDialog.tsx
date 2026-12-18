@@ -187,8 +187,8 @@ function CheckInBody({
             // included (requested change 6).
             setMessage(
               error.next_opening === null
-                ? "המכון סגור עכשיו. אין כניסות מחוץ לשעות הפתיחה."
-                : `המכון סגור עכשיו. אין כניסות מחוץ לשעות הפתיחה. נפתח שוב ${nextOpeningText(error.next_opening)}.`,
+                ? "חדר הכושר סגור עכשיו. אין כניסות מחוץ לשעות הפתיחה."
+                : `חדר הכושר סגור עכשיו. אין כניסות מחוץ לשעות הפתיחה. נפתח שוב ${nextOpeningText(error.next_opening)}.`,
             );
             return;
           case "price_not_set":

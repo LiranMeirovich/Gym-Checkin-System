@@ -78,7 +78,7 @@ export function SignUpForm({
         setErrors(Object.fromEntries(fields.map((f) => [f, FIELD_ERRORS[f]])));
       } else if (response.status === 409) {
         setMessage(
-          "מספר הטלפון הזה כבר רשום במכון. גשו לדלפק ובקשו קוד לקישור הטלפון.",
+          "מספר הטלפון הזה כבר רשום בחדר הכושר. גשו לדלפק ובקשו קוד לקישור הטלפון.",
         );
       } else {
         setMessage("משהו השתבש. נסו שוב בעוד רגע.");
@@ -119,7 +119,7 @@ export function SignUpForm({
     <>
       <h1 className={styles.heading}>הרשמה</h1>
       <p className={styles.lead}>
-        פעם ראשונה במכון? נרשמים כאן, ממלאים הצהרת בריאות ונכנסים לאימון.
+        פעם ראשונה בחדר הכושר? נרשמים כאן, ממלאים הצהרת בריאות ונכנסים לאימון.
       </p>
       <form onSubmit={submit} className={styles.panel}>
         {message && <p role="alert">{message}</p>}

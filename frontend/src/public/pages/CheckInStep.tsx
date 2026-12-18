@@ -166,7 +166,7 @@ function EnterPage({
   return (
     <div className={styles.enterPage}>
       <h1 className={styles.heading}>שלום, {firstName}</h1>
-      <p className={styles.lead}>הגעתם למכון? לחצו כדי לרשום כניסה.</p>
+      <p className={styles.lead}>הגעתם לחדר הכושר? לחצו כדי לרשום כניסה.</p>
       <form
         className={styles.enterForm}
         onSubmit={(event) => {
@@ -298,7 +298,7 @@ function ClosedPage({
   return (
     <>
       <p className={styles.lead}>שלום, {firstName}</p>
-      <h1 className={styles.heading}>המכון סגור עכשיו</h1>
+      <h1 className={styles.heading}>חדר הכושר סגור עכשיו</h1>
       <div role="alert" className={styles.closed}>
         <p>אפשר לרשום כניסה רק בשעות הפתיחה.</p>
         {nextOpening && (

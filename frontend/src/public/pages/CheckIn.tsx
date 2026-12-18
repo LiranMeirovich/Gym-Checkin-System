@@ -164,7 +164,7 @@ function LinkForm({
         </button>
       </form>
       <p className={styles.switch}>
-        חדשים במכון?{" "}
+        חדשים בחדר הכושר?{" "}
         <button type="button" onClick={onNew}>
           הרשמה
         </button>

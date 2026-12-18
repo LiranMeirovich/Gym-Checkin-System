@@ -35,7 +35,7 @@ export function Brand({
         <img
           className={styles.logo}
           src={LOGO_ADDRESS}
-          alt={nameBeside ? "" : name || "הלוגו של המכון"}
+          alt={nameBeside ? "" : name || "הלוגו של חדר הכושר"}
         />
         {nameBeside && <span className={styles.name}>{name}</span>}
       </span>

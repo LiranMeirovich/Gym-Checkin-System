@@ -42,7 +42,7 @@ const MANAGER_MAX = 60;
 const INSTRUCTOR_MAX = 720;
 
 const FIELD_ERRORS: Record<SettingsField, string> = {
-  gym_name: "שם המכון: 1 עד 100 תווים.",
+  gym_name: "שם חדר הכושר: 1 עד 100 תווים.",
   manager_email:
     "כתובת אימייל לא תקינה. אותיות באנגלית, ספרות וסימנים, בלי רווחים.",
   report_recipients: "יש ברשימה כתובת לא תקינה.",
@@ -246,12 +246,12 @@ function SettingsForm({ settings }: { settings: Settings }) {
         // health form) until it's removed, and saving here doesn't remove
         // it.
         <p role="alert" className={styles.warning}>
-          במסד הנתונים שמורה הגדרה שהמערכת כבר לא מכירה, ולכן שם המכון לא נטען
-          במסכים אחרים. שמירה כאן לא תתקן את זה: פנו למי שמתחזק את המערכת.
+          במסד הנתונים שמורה הגדרה שהמערכת כבר לא מכירה, ולכן שם חדר הכושר לא
+          נטען במסכים אחרים. שמירה כאן לא תתקן את זה: פנו למי שמתחזק את המערכת.
         </p>
       )}
-      <Panel title="המכון">
-        <Field id="gym-name" label="שם המכון" error={errors.gym_name}>
+      <Panel title="חדר הכושר">
+        <Field id="gym-name" label="שם חדר הכושר" error={errors.gym_name}>
           <input
             id="gym-name"
             value={draft.gymName}
