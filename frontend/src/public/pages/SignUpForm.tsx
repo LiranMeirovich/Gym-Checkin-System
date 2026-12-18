@@ -78,7 +78,7 @@ export function SignUpForm({
         setErrors(Object.fromEntries(fields.map((f) => [f, FIELD_ERRORS[f]])));
       } else if (response.status === 409) {
         setMessage(
-          "מספר הטלפון הזה כבר רשום במכון. גשו לדלפק ובקשו קוד לקישור הטלפון.",
+          "מספר הטלפון הזה כבר רשום בחדר הכושר. גשו לדלפק ובקשו קוד לקישור הטלפון.",
         );
       } else {
         setMessage("משהו השתבש. נסו שוב בעוד רגע.");
