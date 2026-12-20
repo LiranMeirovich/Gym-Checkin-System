@@ -118,7 +118,7 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - The desk check-in dialog shows "בתוקף" for a child whose parent hasn't signed; show the amber there too if the staff ask.
 4. **Special groups** (אוכלוסיות מיוחדות; protected areas: prices, plans, report; schema, needs `/migration`).
    - Groups are data, not code: two to start (קומונרים, שמוץ), names managed in the app. The manager tags a customer with at most one group (logged).
-   - Every group pays the same group prices, set in settings and changing from a given month like today's prices. **Still open:** a separate price table or a % reduction off the normal prices; the developer settles it with the manager before planning, since it decides the schema.
+   - Every group pays the same group prices: set amounts, not a % off the normal ones, and not a price per group (settled 2026-12-20). One group price for each plan a group can have (monthly and the punch card), set on the Prices screen and changing from a given month like today's prices.
    - Groups have no single-entry option. The report shows group members in their own section.
    - Replaces the "one price per plan" part of decision 0036 (the under-18 price it dropped was a separate case); record a new decision.
 5. ~~The repeat window becomes 4 hours~~: done (decision 0063). A check-in within 4 hours of the last recorded one is "already checked in"; the desk dialog says so, the phone's "כבר נרשמת" is unchanged.
@@ -144,7 +144,6 @@ Not now:
 - The lock times (managers 5 min, instructors 60).
 - The instructor/manager permission split, still the design doc's proposal (one-line change in `ROLE_PERMISSIONS` plus its test). That now includes instructors seeing prices and their history (`prices.view`).
 - Enter the real prices on the Prices screen; none ship with the system.
-- Insurance with a "yes" on the health form (decision 0041): a customer whose form has a "yes" now trains before the manager reviews it. Confirm with the insurer that a signed form with a "yes" covers them, or go back to blocking until a doctor's note.
 - Health form: the confirmation checkbox's wording, whether the doctor's note must be at most 3 months old, and that names on the form must be in Hebrew or Latin letters (decision 0031).
 
 ## Code review leftovers (low priority)
