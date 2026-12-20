@@ -8,7 +8,7 @@ Work through it in order. Every secret you create along the way goes on the list
 
 - A dedicated machine (64-bit, a few GB of RAM and disk are plenty) with a keyboard and screen for the install.
 - A domain on Cloudflare (step 4), and a Cloudflare account.
-- The gym's Google account: it sends the monthly report.
+- A Google account that sends the monthly report (the **sending account**). It can be the gym's account or one used only for sending; either way the gym owns it. This installation uses a sending-only one.
 - A Google account for the off-site backups (the **backup account**). It can be the gym's account or one used only for backups; either way the gym owns it. This installation uses a backups-only one.
 - A password manager or a printed sheet in the manager's office, for the keys.
 - A PC to run the server from, with Tailscale on it, and a Tailscale account (the developer's own for now): step 9.
@@ -268,7 +268,7 @@ In a password manager or printed in the manager's office, never only on the serv
 | The Google client ID and secret | `rclone/rclone.conf` | a new client can't see the existing off-site copies (step 6a) |
 | The owner's PIN | the admin app | reset on the server: `docker compose exec admin python -m app.reset_owner_pin` |
 | The Cloudflare account login | the domain, the tunnel and Access | the domain, the tunnel and the admin app's gate (who may sign in) can't be managed |
-| The gym's Google account login | the report email | the reports can't be sent once the app password needs replacing |
+| The sending account's login | the report email | the reports can't be sent once the app password needs replacing |
 | The backup account login (and its backup codes) | the Drive, the Google client | the off-site backups can't be reached |
 | The Tailscale account login | Tailscale on the server and the PCs (step 9) | no SSH from outside the local network (the server's own keyboard still works) |
 | Each device's SSH key | `~/.ssh` on that device | (replaceable: add a new device's key from the server's keyboard or another device, step 9c) |
