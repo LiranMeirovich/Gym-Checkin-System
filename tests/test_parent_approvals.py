@@ -42,6 +42,7 @@ from app.core.models import (
     StaffUser,
 )
 from app.core.parent_approvals import (
+    PHONE_EMAILS_PER_ADDRESS,
     PHONE_EMAILS_PER_DAY,
     CheckedRequest,
     Delivery,
@@ -462,11 +463,36 @@ def test_an_email_still_going_out_counts(db: Session, child: Customer) -> None:
     assert send(db, child).email.outcome is EmailOutcome.FAILED
 
 
-def test_old_and_failed_emails_and_staffs_dont_count(
+def test_a_failed_email_counts(db: Session, child: Customer) -> None:
+    already_sent(db, child, PHONE_EMAILS_PER_DAY, outcome=EmailOutcome.FAILED)
+
+    assert send(db, child).email.outcome is EmailOutcome.FAILED
+
+
+@pytest.mark.parametrize(
+    ("earlier", "held_back"),
+    [
+        ("parent+1@example.com", True),
+        ("Parent+a+b@Example.com", True),
+        ("parents@example.com", False),
+        ("parent@example.org", False),
+    ],
+)
+def test_a_plus_tag_is_the_same_address(
+    db: Session, child: Customer, earlier: str, held_back: bool
+) -> None:
+    already_sent(db, child, PHONE_EMAILS_PER_ADDRESS, address=earlier)
+
+    link = send(db, child)
+
+    assert (link.email.outcome is EmailOutcome.FAILED) is held_back
+    assert link.email.address == ADDRESS
+
+
+def test_old_emails_and_staffs_dont_count(
     db: Session, child: Customer, instructor: StaffUser
 ) -> None:
     already_sent(db, child, PHONE_EMAILS_PER_DAY, at=NOW - timedelta(hours=24))
-    already_sent(db, child, PHONE_EMAILS_PER_DAY, outcome=EmailOutcome.FAILED)
     already_sent(db, child, PHONE_EMAILS_PER_DAY, by=instructor)
 
     assert send(db, child).email.outcome is None

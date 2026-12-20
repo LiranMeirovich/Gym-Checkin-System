@@ -1,6 +1,6 @@
 # 0068. Rate limits: one Cloudflare rule, and a daily limit on parent emails in the app
 
-- Status: Accepted; the app's part built in December 2026, the Cloudflare rule is set up by hand (amends 0029)
+- Status: Accepted; the app's part built in December 2026, the Cloudflare rule set up by hand and checked on 2026-12-20 (amends 0029)
 - Date: 2026-12-20
 
 ## Context
@@ -20,11 +20,11 @@ When the email limit is reached:
 ## Decision
 - **The Cloudflare rule**: more than 10 requests in 10 seconds from one IP to the login-free routes and the health form (`/api/link`, `/api/sign-up`, `/api/health-form`, `/api/health-form/for-parent`, `/api/health-form/for-parent/resend`, `/api/parent/form`, `/api/parent/sign`) blocks that IP from them for 10 seconds. Setup: `docs/docker.md`, "The rate limit".
 - **Check-in and page loads aren't limited**: everyone on the gym's Wi-Fi shares one IP. Nor is the admin app: Access and the PIN lockout cover it.
-- **Emails asked for from phones** are limited in any 24 hours to 50 for the gym and 5 to one address (`app/core/parent_approvals.py`). Past that, the form is saved, the child may check in, and the email is recorded as failed without being sent, so staff see it and can send it again. Staff's emails have no limit and don't count; failed ones don't count.
+- **Emails asked for from phones** are limited in any 24 hours to 50 for the gym and 5 to one address (`app/core/parent_approvals.py`). Past that, the form is saved, the child may check in, and the email is recorded as failed without being sent, so staff see it and can send it again. Every email a phone asks for counts, failed and held back too, so a mail server that refuses them isn't tried without end. A `+tag` is ignored when counting one address (`name+1@` is `name@`). Staff's emails have no limit and don't count.
 - The count comes from the `parent_form_emails` rows: no new table, no IP addresses stored, and a restart doesn't reset it.
 
 ## Consequences
-- Someone can use up the 50 on purpose. Parents' emails asked for from phones then wait for staff to send them; no child is turned away.
+- Someone can use up the 50 on purpose. Parents' emails asked for from phones then wait for staff to send them; no child is turned away. A mail server that's down for a while uses up the 50 the same way.
 - A phone that sends again past the limit ends the parent's earlier link without a new one going out, as any failed email does.
 - Staff see the ordinary "sending failed" message, which doesn't name the limit, and nothing announces that it was reached.
 - Fake sign-ups from many IPs, or slowly, are still possible. Stopping them needs the number verified (SMS, decision 0035).

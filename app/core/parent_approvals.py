@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core import email as mail
@@ -89,11 +89,11 @@ RESEND_AFTER_DAYS = 2
 # after this was cut off (the app stopped) and counts as failed.
 SEND_LIFETIME = timedelta(minutes=10)
 
-# How many emails phones may have sent in any ``DAILY_WINDOW``: far more than
+# How many emails phones may ask for in any ``DAILY_WINDOW``: far more than
 # the gym's under-18s need, far fewer than would get its sending account,
 # which sends the monthly report too, blocked.
 PHONE_EMAILS_PER_DAY = 50
-# To one address, so nobody can fill a stranger's inbox.
+# To one address, so nobody can fill a stranger's inbox (``_inbox()``).
 PHONE_EMAILS_PER_ADDRESS = 5
 DAILY_WINDOW = timedelta(hours=24)
 
@@ -490,18 +490,27 @@ def _new_link(
 
 
 def _over_daily_limit(db: Session, address: str) -> bool:
-    """Whether phones have already sent as many emails as they may in the
-    last ``DAILY_WINDOW``, in all or to ``address``. Staff's emails and
-    failed ones don't count; one still going out does."""
-    to_address = func.lower(ParentFormEmail.address) == address.lower()
-    in_all, to_this_one = db.execute(
-        select(func.count(), func.count().filter(to_address)).where(
+    """Whether phones have already asked for as many emails as they may in
+    the last ``DAILY_WINDOW``, in all or to ``address``. Every one counts,
+    failed and held back too: a mail server that refuses them must not be
+    tried without end. Staff's don't count."""
+    recent = db.scalars(
+        select(ParentFormEmail.address)
+        .where(
             ParentFormEmail.staff_user_id.is_(None),
             ParentFormEmail.created_at > utc_now() - DAILY_WINDOW,
-            or_(
-                ParentFormEmail.outcome.is_(None),
-                ParentFormEmail.outcome != EmailOutcome.FAILED,
-            ),
         )
-    ).one()
-    return in_all >= PHONE_EMAILS_PER_DAY or to_this_one >= PHONE_EMAILS_PER_ADDRESS
+        .limit(PHONE_EMAILS_PER_DAY)
+    ).all()
+    if len(recent) >= PHONE_EMAILS_PER_DAY:
+        return True
+    inbox = _inbox(address)
+    to_this_one = sum(_inbox(earlier) == inbox for earlier in recent)
+    return to_this_one >= PHONE_EMAILS_PER_ADDRESS
+
+
+def _inbox(address: str) -> str:
+    """``address`` without capitals or a "+tag": mail to ``name+1@`` usually
+    reaches ``name@``. Only for counting; emails go to the address given."""
+    name, _, domain = address.lower().rpartition("@")
+    return f"{name.partition('+')[0]}@{domain}"
