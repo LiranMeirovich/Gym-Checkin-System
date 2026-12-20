@@ -49,6 +49,7 @@ There are three roles. Staff (the manager and instructors) each have their own l
 | Action | Instructor | Manager |
 | --- | --- | --- |
 | See the dashboard, today's check-ins, customer list and customer pages | Yes | Yes |
+| See an earlier day's check-ins (a date field on the dashboard) | No | Yes |
 | Manual check-in (with no plan this month, an instructor's check-in records single entry) | Yes | Yes |
 | Pick a plan for a customer who has none this month | No | Yes |
 | Add a customer; edit name, phone and notes (a new customer can also sign up on their own phone, decision 0035) | Yes | Yes |
