@@ -7,12 +7,15 @@
 // an email failed) and when the last backup was made (red after 2 days
 // without one; the server decides).
 //
+// The owner and managers can also look at an earlier day's check-ins.
+//
 // Each list refreshes itself: today's check-ins every 15 seconds, the rest
 // every minute (they change a few times a day). Only the timed refreshes
 // are background refreshes (`usePolledQuery`), so a dashboard left open
 // still locks on time; they wait while the window is hidden.
-import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router";
 import { NoConnection } from "../../shared/NoConnection";
 import { StatusBadge } from "../../shared/Status";
 import { formatMonth } from "../../shared/plans";
@@ -28,6 +31,8 @@ import styles from "./Dashboard.module.css";
 
 const CHECKINS_EVERY_MS = 15_000;
 const LISTS_EVERY_MS = 60_000;
+// The server refuses an earlier day (FIRST_DAY in app/core/checkins.py).
+const FIRST_DAY = "2000-01-01";
 
 type CustomerName = Schemas["CustomerName"];
 
@@ -52,7 +57,7 @@ export function Dashboard() {
       <PageHead title={`שלום, ${session.staff.display_name}`} />
       <div className={styles.grid}>
         <div className={styles.main}>
-          <TodaysCheckins />
+          <Checkins />
         </div>
         <div className={styles.side}>
           {reports && <ReportCard />}
@@ -70,12 +75,15 @@ export function Dashboard() {
  * show. */
 function ListPanel<T>({
   title,
+  actions,
   query,
   empty,
   count = (rows) => rows.length,
   children,
 }: {
   title: ReactNode;
+  /** Controls at the end of the heading's row. */
+  actions?: ReactNode;
   query: { data: T[] | undefined; isPending: boolean; isError: boolean };
   empty: string;
   /** The heading's number: every row unless the list says otherwise. */
@@ -86,10 +94,13 @@ function ListPanel<T>({
   const shown = data ? count(data) : 0;
   return (
     <section className={ui.panel}>
-      <h2 className={styles.title}>
-        {title}
-        {shown > 0 && <span className={styles.count}>{shown}</span>}
-      </h2>
+      <div className={styles.head}>
+        <h2 className={styles.title}>
+          {title}
+          {shown > 0 && <span className={styles.count}>{shown}</span>}
+        </h2>
+        {actions}
+      </div>
       {data ? (
         data.length === 0 ? (
           <p className={ui.muted}>{empty}</p>
@@ -111,19 +122,66 @@ function CustomerLink({ customer }: { customer: CustomerName }) {
   );
 }
 
-function TodaysCheckins() {
-  const path = "/api/checkins/today";
-  const query = usePolledQuery({
+/** Who came in today, for every role, refreshing on its own. The owner and
+ * managers can also pick an earlier day, kept in the address (`?day=`) so
+ * coming back from a customer's page returns to it. The server decides who
+ * may (`checkins.view_past`) and what today is. */
+function Checkins() {
+  const session = useSession();
+  const [params, setParams] = useSearchParams();
+  const mayPick = can(session, "checkins.view_past");
+  const picked = mayPick ? readDay(params.get("day")) : undefined;
+
+  const todays = usePolledQuery({
     queryKey: ["dashboard", "checkins-today"],
-    fetch: (headers) =>
-      listOf(path, api.GET(path, { headers }), (answer) => answer.checkins),
-    everyMs: CHECKINS_EVERY_MS,
+    fetch: async (headers) => {
+      const { data, response } = await api.GET("/api/checkins/today", {
+        headers,
+      });
+      if (data) return data;
+      throw new Error(`GET /api/checkins/today failed: ${response.status}`);
+    },
+    // An earlier day is on screen: only today's date is needed.
+    everyMs: picked ? false : CHECKINS_EVERY_MS,
   });
+  const today = todays.data?.day;
+  // A day that isn't before today (an old or edited link) shows today.
+  const pastDay =
+    picked && (today === undefined || picked < today) ? picked : undefined;
+  const past = useQuery({
+    queryKey: ["dashboard", "checkins", pastDay],
+    queryFn: async () => {
+      const { data, response } = await api.GET("/api/checkins", {
+        params: { query: { day: pastDay ?? "" } },
+      });
+      if (data) return data;
+      throw new Error(`GET /api/checkins failed: ${response.status}`);
+    },
+    enabled: pastDay !== undefined,
+  });
+  const query = pastDay ? past : todays;
+
   return (
     <ListPanel
-      title="כניסות היום"
-      query={query}
-      empty="עוד אין כניסות היום."
+      title={pastDay ? `כניסות ב-${formatDate(pastDay)}` : "כניסות היום"}
+      actions={
+        mayPick &&
+        today && (
+          <DayPicker
+            day={pastDay ?? today}
+            today={today}
+            onPick={(day) =>
+              setParams(day === today ? {} : { day }, { replace: true })
+            }
+          />
+        )
+      }
+      query={{
+        data: query.data?.checkins,
+        isPending: query.isPending,
+        isError: query.isError,
+      }}
+      empty={pastDay ? "לא היו כניסות ביום הזה." : "עוד אין כניסות היום."}
       // Cancelled check-ins stay in the list, marked, but don't count.
       count={(rows) => rows.filter((row) => !row.cancelled_at).length}
     >
@@ -158,6 +216,55 @@ function TodaysCheckins() {
         </div>
       )}
     </ListPanel>
+  );
+}
+
+/** The address's day, if it's a real date the server would take; anything
+ * else is ignored. */
+function readDay(value: string | null): string | undefined {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  const real =
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value;
+  return real && value >= FIRST_DAY ? value : undefined;
+}
+
+/** The day on screen, and the way back to today. */
+function DayPicker({
+  day,
+  today,
+  onPick,
+}: {
+  day: string;
+  today: string;
+  onPick: (day: string) => void;
+}) {
+  // What's being typed while it isn't a day to show: typing the year 2026
+  // passes through the year 2. Leaving the field drops it.
+  const [draft, setDraft] = useState<string>();
+  return (
+    <div className={styles.dayPicker}>
+      {day !== today && (
+        <button type="button" onClick={() => onPick(today)}>
+          היום
+        </button>
+      )}
+      <input
+        type="date"
+        aria-label="כניסות בתאריך"
+        required
+        min={FIRST_DAY}
+        max={today}
+        value={draft ?? day}
+        onChange={(event) => {
+          const { value, validity } = event.target;
+          setDraft(validity.valid ? undefined : value);
+          if (validity.valid) onPick(value);
+        }}
+        onBlur={() => setDraft(undefined)}
+      />
+    </div>
   );
 }
 
