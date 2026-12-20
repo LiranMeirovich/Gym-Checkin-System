@@ -42,6 +42,7 @@ from app.core.models import (
     StaffUser,
 )
 from app.core.parent_approvals import (
+    PHONE_EMAILS_PER_DAY,
     CheckedRequest,
     Delivery,
     LinkToSend,
@@ -377,6 +378,131 @@ def test_an_unexpected_error_is_recorded_as_failed_too(
         deliver(link.email.id, link.token)
 
     db.rollback()  # A fresh look: deliver() wrote in its own session.
+    assert link.email.outcome is EmailOutcome.FAILED
+
+
+def already_sent(
+    db: Session,
+    child: Customer,
+    count: int,
+    *,
+    address: str | None = None,
+    at: datetime = NOW - timedelta(hours=1),
+    outcome: EmailOutcome | None = EmailOutcome.SENT,
+    by: StaffUser | None = None,
+) -> None:
+    """``count`` earlier emails, to ``address`` or each to its own, for an
+    old form that no longer waits."""
+    form = ParentForm(
+        customer_id=child.id,
+        form_version=CURRENT_VERSION,
+        answers_json="{}",
+        needs_doctor_note=False,
+        filled_on=date(2026, 3, 10),
+        expires_on=date(2026, 12, 31),
+    )
+    db.add(form)
+    db.flush()
+    db.add_all(
+        ParentFormEmail(
+            parent_form_id=form.id,
+            address=address or f"parent{n}@example.com",
+            token_hash=hash_token(f"{form.id}-{n}"),
+            staff_user_id=None if by is None else by.id,
+            created_at=at,
+            outcome=outcome,
+        )
+        for n in range(count)
+    )
+    db.commit()
+
+
+def test_past_the_daily_limit_the_form_waits_but_no_email_goes_out(
+    db: Session, child: Customer, isolated_env: Path
+) -> None:
+    already_sent(db, child, PHONE_EMAILS_PER_DAY)
+
+    link = send(db, child)
+    deliver(link.email.id, link.token)
+
+    assert in_outbox(isolated_env) == []
+    db.rollback()  # A fresh look: deliver() writes in its own session.
+    waiting = waiting_for_parent(db, child, TODAY)
+    assert waiting is not None
+    assert waiting.delivery is Delivery.FAILED
+    assert waiting.may_resend
+    assert state(db, child) is FormState.AWAITING_PARENT
+
+
+def test_the_last_email_under_the_daily_limit_goes_out(
+    db: Session, child: Customer, isolated_env: Path
+) -> None:
+    already_sent(db, child, PHONE_EMAILS_PER_DAY - 1)
+
+    link = send(db, child)
+    deliver(link.email.id, link.token)
+
+    assert len(in_outbox(isolated_env)) == 1
+
+
+@pytest.mark.parametrize(("earlier", "held_back"), [(4, False), (5, True)])
+def test_one_address_has_its_own_daily_limit(
+    db: Session, child: Customer, earlier: int, held_back: bool
+) -> None:
+    already_sent(db, child, earlier, address=ADDRESS.upper())
+
+    link = send(db, child)
+
+    assert (link.email.outcome is EmailOutcome.FAILED) is held_back
+
+
+def test_an_email_still_going_out_counts(db: Session, child: Customer) -> None:
+    already_sent(db, child, PHONE_EMAILS_PER_DAY, outcome=None)
+
+    assert send(db, child).email.outcome is EmailOutcome.FAILED
+
+
+def test_old_and_failed_emails_and_staffs_dont_count(
+    db: Session, child: Customer, instructor: StaffUser
+) -> None:
+    already_sent(db, child, PHONE_EMAILS_PER_DAY, at=NOW - timedelta(hours=24))
+    already_sent(db, child, PHONE_EMAILS_PER_DAY, outcome=EmailOutcome.FAILED)
+    already_sent(db, child, PHONE_EMAILS_PER_DAY, by=instructor)
+
+    assert send(db, child).email.outcome is None
+
+
+def test_staff_send_past_the_daily_limit(
+    db: Session, child: Customer, instructor: StaffUser, isolated_env: Path
+) -> None:
+    already_sent(db, child, PHONE_EMAILS_PER_DAY, address=ADDRESS)
+    assert send(db, child).email.outcome is EmailOutcome.FAILED
+
+    link = resend(db, child, ADDRESS, today=TODAY, by=instructor)
+    db.commit()
+    deliver(link.email.id, link.token)
+
+    assert len(in_outbox(isolated_env)) == 1
+
+
+def test_a_phone_sending_again_is_limited_too(
+    db: Session, child: Customer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    send(db, child)
+    other = Customer(
+        first_name="Adi",
+        last_name="Cohen",
+        phone="+972507654321",
+        date_of_birth=date(2012, 5, 1),
+    )
+    db.add(other)
+    db.flush()
+    later = NOW + timedelta(days=2)
+    monkeypatch.setattr(parent_approvals, "utc_now", lambda: later)
+    already_sent(db, other, PHONE_EMAILS_PER_DAY, at=later - timedelta(hours=1))
+
+    link = resend(db, child, ADDRESS, today=OVERDUE)
+
     assert link.email.outcome is EmailOutcome.FAILED
 
 

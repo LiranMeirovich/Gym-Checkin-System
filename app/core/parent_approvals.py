@@ -21,6 +21,12 @@ email can go out again (``resend()``): staff send it to another address at
 any time, and to the same one once it failed or ``RESEND_AFTER_DAYS`` have
 passed; the child's phone, only once those days have passed.
 
+Anyone can sign up as an under-18 and type any address, so emails asked for
+from phones have a daily limit, for the whole gym and for one address
+(``_over_daily_limit()``). Past it the form is saved and the child may check
+in as usual, but the email isn't sent: it's recorded as failed at once, and
+staff, who have no limit, can send it again.
+
 A link works until its form is signed, replaced by a newer one or past its
 last day, or a newer email goes out for it. Every reason is the same
 ``None``, so a link never says what became of it.
@@ -35,7 +41,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
 
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core import email as mail
@@ -82,6 +88,14 @@ RESEND_AFTER_DAYS = 2
 # A send takes at most a few times ``mail.TIMEOUT``. One with no outcome
 # after this was cut off (the app stopped) and counts as failed.
 SEND_LIFETIME = timedelta(minutes=10)
+
+# How many emails phones may have sent in any ``DAILY_WINDOW``: far more than
+# the gym's under-18s need, far fewer than would get its sending account,
+# which sends the monthly report too, blocked.
+PHONE_EMAILS_PER_DAY = 50
+# To one address, so nobody can fill a stranger's inbox.
+PHONE_EMAILS_PER_ADDRESS = 5
+DAILY_WINDOW = timedelta(hours=24)
 
 
 class SubmitRefusal(StrEnum):
@@ -310,13 +324,16 @@ def resend(
 
 
 def deliver(email_id: int, token: str) -> None:
-    """Send the email ``email_id`` with its link and record the outcome.
+    """Send the email ``email_id`` with its link and record the outcome,
+    unless it was held back by the daily limit (an outcome already).
     Runs after the transaction that made it committed, in its own short
     ones, so a slow mail server never holds the write lock."""
     outcome = EmailOutcome.FAILED
     try:
         with Session(get_engine()) as db, db.begin():
             row = db.get_one(ParentFormEmail, email_id)
+            if row.outcome is not None:
+                return
             address = row.address
             gym_name = load_gym_settings(db).gym_name
             text = body(gym_name, link_url(get_settings(), token))
@@ -329,7 +346,10 @@ def deliver(email_id: int, token: str) -> None:
         with Session(engine) as db, db.begin():
             db.execute(
                 update(ParentFormEmail)
-                .where(ParentFormEmail.id == email_id)
+                .where(
+                    ParentFormEmail.id == email_id,
+                    ParentFormEmail.outcome.is_(None),
+                )
                 .values(outcome=outcome)
             )
 
@@ -452,7 +472,9 @@ def _new_link(
     db: Session, form: ParentForm, address: str, *, by: StaffUser | None
 ) -> LinkToSend:
     """A new email for ``form``. Being the newest, it takes over from any
-    earlier one."""
+    earlier one. One a phone asks for past the daily limit is failed from the
+    start, and ``deliver()`` leaves it alone."""
+    held_back = by is None and _over_daily_limit(db, address)
     token = secrets.token_urlsafe(TOKEN_BYTES)
     email = ParentFormEmail(
         parent_form_id=form.id,
@@ -460,7 +482,26 @@ def _new_link(
         token_hash=hash_token(token),
         staff_user_id=None if by is None else by.id,
         created_at=utc_now(),
+        outcome=EmailOutcome.FAILED if held_back else None,
     )
     db.add(email)
     db.flush()
     return LinkToSend(email, token)
+
+
+def _over_daily_limit(db: Session, address: str) -> bool:
+    """Whether phones have already sent as many emails as they may in the
+    last ``DAILY_WINDOW``, in all or to ``address``. Staff's emails and
+    failed ones don't count; one still going out does."""
+    to_address = func.lower(ParentFormEmail.address) == address.lower()
+    in_all, to_this_one = db.execute(
+        select(func.count(), func.count().filter(to_address)).where(
+            ParentFormEmail.staff_user_id.is_(None),
+            ParentFormEmail.created_at > utc_now() - DAILY_WINDOW,
+            or_(
+                ParentFormEmail.outcome.is_(None),
+                ParentFormEmail.outcome != EmailOutcome.FAILED,
+            ),
+        )
+    ).one()
+    return in_all >= PHONE_EMAILS_PER_DAY or to_this_one >= PHONE_EMAILS_PER_ADDRESS
