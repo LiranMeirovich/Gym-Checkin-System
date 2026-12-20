@@ -13,14 +13,16 @@
 // every minute (they change a few times a day). Only the timed refreshes
 // are background refreshes (`usePolledQuery`), so a dashboard left open
 // still locks on time; they wait while the window is hidden.
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import dayjs from "dayjs";
 import { Link, useSearchParams } from "react-router";
 import { NoConnection } from "../../shared/NoConnection";
 import { StatusBadge } from "../../shared/Status";
 import { formatMonth } from "../../shared/plans";
 import { api, type Schemas } from "../backend/client";
 import { formatDate, formatPhone, formatTime } from "../customers";
+import { DayField, isRealDay } from "../layout/DayField";
 import { PageHead } from "../layout/ui";
 import ui from "../layout/ui.module.css";
 import { usePolledQuery } from "../polling";
@@ -222,12 +224,11 @@ function Checkins() {
 /** The address's day, if it's a real date the server would take; anything
  * else is ignored. */
 function readDay(value: string | null): string | undefined {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  const real =
-    !Number.isNaN(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === value;
-  return real && value >= FIRST_DAY ? value : undefined;
+  return value && isRealDay(value) && value >= FIRST_DAY ? value : undefined;
+}
+
+function daysBefore(day: string, days: number): string {
+  return dayjs(day).subtract(days, "day").format("YYYY-MM-DD");
 }
 
 /** The day on screen, and the way back to today. */
@@ -240,9 +241,6 @@ function DayPicker({
   today: string;
   onPick: (day: string) => void;
 }) {
-  // What's being typed while it isn't a day to show: typing the year 2026
-  // passes through the year 2. Leaving the field drops it.
-  const [draft, setDraft] = useState<string>();
   return (
     <div className={styles.dayPicker}>
       {day !== today && (
@@ -250,19 +248,16 @@ function DayPicker({
           היום
         </button>
       )}
-      <input
-        type="date"
-        aria-label="כניסות בתאריך"
-        required
+      <DayField
+        label="כניסות בתאריך"
+        value={day}
         min={FIRST_DAY}
         max={today}
-        value={draft ?? day}
-        onChange={(event) => {
-          const { value, validity } = event.target;
-          setDraft(validity.valid ? undefined : value);
-          if (validity.valid) onPick(value);
-        }}
-        onBlur={() => setDraft(undefined)}
+        presets={[
+          { value: daysBefore(today, 1), label: "אתמול" },
+          { value: daysBefore(today, 2), label: "שלשום" },
+        ]}
+        onPick={onPick}
       />
     </div>
   );
