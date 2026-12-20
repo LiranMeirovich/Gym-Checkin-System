@@ -98,6 +98,7 @@ def test_linking_answers_with_the_first_name_only(
     assert response.json() == {
         "first_name": "Noa",
         "health_form": {"state": "missing", "valid_until": None},
+        "remind_parent_email": None,
     }
     assert response.headers["cache-control"] == "no-store"
 
@@ -129,6 +130,7 @@ def test_a_linked_phone_knows_whose_it_is(
     assert response.json() == {
         "first_name": "Noa",
         "health_form": {"state": "missing", "valid_until": None},
+        "remind_parent_email": None,
     }
 
 

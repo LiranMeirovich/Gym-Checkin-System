@@ -1,7 +1,10 @@
 // The health declaration (design doc: "Health form"; decision 0031): the
 // official form's wording from the server, every question answered yes
 // or no, a confirmation box, the signer's name and a finger-drawn
-// signature. A parent signs for an under-18 (the server says when).
+// signature. An under-18 (the server says when) answers the questions and
+// gives a parent's email instead: the parent reads the form and signs it
+// from the link they get. The declaration isn't shown then; it's the
+// parent's to make.
 //
 // Shared by both builds: the customer's phone (public app) and the admin
 // PC at the desk (decision 0031). Neither app's API client is imported
@@ -12,6 +15,11 @@ import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SignaturePad } from "./SignaturePad";
 import { formatDay } from "./dates";
+import {
+  FIELD_ERRORS,
+  fieldErrors,
+  type HealthFormField,
+} from "./healthFormErrors";
 import { NoConnection, NO_CONNECTION_TRY_AGAIN } from "./NoConnection";
 import styles from "./HealthForm.module.css";
 
@@ -33,15 +41,18 @@ export type HealthFormPage = {
   valid_until_if_signed: string;
 };
 
-export type HealthFormField =
-  "answers" | "details" | "gender" | "signer_name" | "confirmed" | "signature";
-
-/** The filled-in form, as both APIs take it. */
-export type FilledInForm = {
+type FormAnswers = {
   version: string;
   answers: Record<string, boolean>;
   details: Record<string, string>;
   gender: string;
+};
+
+/** A form an under-18 filled in, for a parent to sign. */
+export type FormForParent = FormAnswers & { parent_email: string };
+
+/** The filled-in form, as both APIs take it. */
+export type FilledInForm = FormAnswers & {
   signer_name: string;
   confirmed: boolean;
   signature: string;
@@ -58,17 +69,6 @@ export type SubmitOutcome<Status> =
   | { outcome: "refused"; message: string };
 
 type Page = HealthFormPage;
-type Field = HealthFormField;
-
-const FIELD_ERRORS: Record<Field, string> = {
-  answers: "יש לענות כן או לא על כל השאלות.",
-  details:
-    "הפירוט ארוך מדי או כולל תווים שאי אפשר להדפיס (עד 200 תווים, בעברית או באותיות לועזיות).",
-  gender: "יש לבחור מין.",
-  signer_name: "יש לכתוב שם מלא, באותיות עבריות או לועזיות.",
-  confirmed: "יש לסמן את תיבת האישור.",
-  signature: "יש לחתום בתיבת החתימה.",
-};
 
 type Props<Status> = {
   /** The TanStack Query key the form is cached under. */
@@ -77,6 +77,8 @@ type Props<Status> = {
   load: () => Promise<Page>;
   /** Sends the filled-in form; throws only when the server can't be reached. */
   submit: (form: FilledInForm) => Promise<SubmitOutcome<Status>>;
+  /** Sends an under-18's form to a parent; throws like `submit`. */
+  submitForParent: (form: FormForParent) => Promise<SubmitOutcome<Status>>;
   /** Called with the new status once the form is saved. */
   onSigned: (status: Status) => void;
 };
@@ -87,6 +89,7 @@ export function HealthForm<Status>({
   queryKey,
   load,
   submit,
+  submitForParent,
   onSigned,
 }: Props<Status>) {
   // Kept here, not in the form: a new version remounts the form, which
@@ -108,6 +111,7 @@ export function HealthForm<Status>({
         key={page.version}
         page={page}
         submit={submit}
+        submitForParent={submitForParent}
         onSigned={onSigned}
         onVersionChanged={() => {
           setVersionChanged(true);
@@ -121,11 +125,13 @@ export function HealthForm<Status>({
 function FilledForm<Status>({
   page,
   submit: send,
+  submitForParent,
   onSigned,
   onVersionChanged,
 }: {
   page: Page;
   submit: (form: FilledInForm) => Promise<SubmitOutcome<Status>>;
+  submitForParent: (form: FormForParent) => Promise<SubmitOutcome<Status>>;
   onSigned: (status: Status) => void;
   onVersionChanged: () => void;
 }) {
@@ -135,10 +141,12 @@ function FilledForm<Status>({
   const [signerName, setSignerName] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [signature, setSignature] = useState<string | null>(null);
+  const [parentEmail, setParentEmail] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
 
-  const guardian = page.guardian_consent !== null;
+  // An under-18 asks a parent to sign by email.
+  const askParent = page.guardian_consent !== null;
   const unanswered = page.questions.some((q) => !(q.key in answers));
 
   async function submit(event: FormEvent) {
@@ -147,23 +155,27 @@ function FilledForm<Status>({
     const missing: string[] = [];
     if (unanswered) missing.push(FIELD_ERRORS.answers);
     if (!gender) missing.push(FIELD_ERRORS.gender);
-    if (!signerName.trim()) missing.push(FIELD_ERRORS.signer_name);
-    if (!confirmed) missing.push(FIELD_ERRORS.confirmed);
-    if (!signature) missing.push(FIELD_ERRORS.signature);
+    if (askParent) {
+      if (!parentEmail.trim()) missing.push(FIELD_ERRORS.parent_email);
+    } else {
+      if (!signerName.trim()) missing.push(FIELD_ERRORS.signer_name);
+      if (!confirmed) missing.push(FIELD_ERRORS.confirmed);
+      if (!signature) missing.push(FIELD_ERRORS.signature);
+    }
     setErrors(missing);
-    if (missing.length > 0 || !signature) return;
+    if (missing.length > 0) return;
 
     setSending(true);
     try {
-      const result = await send({
-        version: page.version,
-        answers,
-        details,
-        gender,
-        signer_name: signerName,
-        confirmed,
-        signature,
-      });
+      const filledIn = { version: page.version, answers, details, gender };
+      const result = askParent
+        ? await submitForParent({ ...filledIn, parent_email: parentEmail })
+        : await send({
+            ...filledIn,
+            signer_name: signerName,
+            confirmed,
+            signature: signature ?? "",
+          });
       switch (result.outcome) {
         case "signed":
           onSigned(result.status);
@@ -172,11 +184,7 @@ function FilledForm<Status>({
           onVersionChanged();
           return;
         case "invalid":
-          setErrors(
-            result.fields.map(
-              (field) => FIELD_ERRORS[field] ?? FIELD_ERRORS.answers,
-            ),
-          );
+          setErrors(fieldErrors(result.fields));
           return;
         case "refused":
           setErrors([result.message]);
@@ -190,7 +198,7 @@ function FilledForm<Status>({
   }
 
   return (
-    <form onSubmit={submit} className={styles.form}>
+    <form onSubmit={submit} className={styles.form} noValidate>
       <h1 className={styles.title}>{page.title}</h1>
 
       <dl className={styles.person}>
@@ -291,51 +299,60 @@ function FilledForm<Status>({
         ))}
       </ol>
 
-      <h2 className={styles.part}>{page.part_b_title}</h2>
-      {page.declaration.map((paragraph) => (
-        <p key={paragraph}>{paragraph}</p>
-      ))}
-      <p className={styles.validUntil}>
-        תוקף ההצהרה עד: <bdi>{formatDay(page.valid_until_if_signed)}</bdi>
-      </p>
-
-      {guardian && (
+      {askParent ? (
+        <div className={styles.signing}>
+          <h2>חתימת הורה</h2>
+          <p>
+            מתחת לגיל 18 הורה חותם על ההצהרה. נשלח להורה קישור באימייל לקריאת
+            הטופס ולחתימה. בינתיים אפשר להתאמן.
+          </p>
+          <p>
+            <label htmlFor="parent-email">אימייל של הורה</label>
+            <input
+              id="parent-email"
+              type="email"
+              dir="ltr"
+              value={parentEmail}
+              maxLength={254}
+              onChange={(event) => setParentEmail(event.target.value)}
+            />
+          </p>
+        </div>
+      ) : (
         <>
-          <h2 className={styles.part}>{page.guardian_title}</h2>
-          <p>{page.guardian_consent}</p>
+          <h2 className={styles.part}>{page.part_b_title}</h2>
+          {page.declaration.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <p className={styles.validUntil}>
+            תוקף ההצהרה עד: <bdi>{formatDay(page.valid_until_if_signed)}</bdi>
+          </p>
+
+          <div className={styles.signing}>
+            <p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(event) => setConfirmed(event.target.checked)}
+                />{" "}
+                קראתי את הטופס ואני מאשר/ת את ההצהרה.
+              </label>
+            </p>
+            <p>
+              <label htmlFor="signer-name">שם ושם משפחה</label>
+              <input
+                id="signer-name"
+                autoComplete="name"
+                value={signerName}
+                maxLength={100}
+                onChange={(event) => setSignerName(event.target.value)}
+              />
+            </p>
+            <SignaturePad label="חתימה" onChange={setSignature} />
+          </div>
         </>
       )}
-
-      <div className={styles.signing}>
-        <p>
-          <label>
-            <input
-              type="checkbox"
-              checked={confirmed}
-              onChange={(event) => setConfirmed(event.target.checked)}
-            />{" "}
-            {guardian
-              ? "קראתי את הטופס ואני מאשר/ת את ההצהרה וההסכמה."
-              : "קראתי את הטופס ואני מאשר/ת את ההצהרה."}
-          </label>
-        </p>
-        <p>
-          <label htmlFor="signer-name">
-            {guardian ? "שם ההורה" : "שם ושם משפחה"}
-          </label>
-          <input
-            id="signer-name"
-            autoComplete="name"
-            value={signerName}
-            maxLength={100}
-            onChange={(event) => setSignerName(event.target.value)}
-          />
-        </p>
-        <SignaturePad
-          label={guardian ? "חתימת הורה" : "חתימה"}
-          onChange={setSignature}
-        />
-      </div>
 
       {errors.length > 0 && (
         <ul role="alert" className={styles.errors}>
@@ -345,7 +362,7 @@ function FilledForm<Status>({
         </ul>
       )}
       <button type="submit" className={styles.send} disabled={sending}>
-        שליחת הטופס
+        {askParent ? "שליחה להורה" : "שליחת הטופס"}
       </button>
     </form>
   );

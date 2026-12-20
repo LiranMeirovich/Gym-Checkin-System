@@ -20,6 +20,7 @@ from app.core.models.opening_hours import (
     OpeningHoursPicture,
     Shift,
 )
+from app.core.models.parent_forms import ParentForm, ParentFormEmail
 from app.core.models.phone_links import DeviceSession, LinkCode
 from app.core.models.plan_choices import ChosenBy, PlanChoice
 from app.core.models.prices import Plan, Price
@@ -60,6 +61,8 @@ __all__ = [
     "OpeningHours",
     "OpeningHoursChange",
     "OpeningHoursPicture",
+    "ParentForm",
+    "ParentFormEmail",
     "Plan",
     "PlanChoice",
     "Price",

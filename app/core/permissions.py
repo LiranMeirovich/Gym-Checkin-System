@@ -73,7 +73,8 @@ class Permission(StrEnum):
     # Accept a form with a "yes" answer without a doctor's note (the
     # manager's, decision 0041).
     HEALTH_FORMS_ACCEPT = "health_forms.accept"
-    # Open the form on the desk PC for a customer to fill in and sign.
+    # Open the form on the desk PC for a customer to fill in and sign, and
+    # send an under-18's link to their parent again.
     HEALTH_FORMS_FILL_IN = "health_forms.fill_in"
 
     # The price table, upcoming changes and the history.

@@ -418,6 +418,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customers/{customer_id}/health-form/for-parent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send To Parent */
+        post: operations["send_to_parent_api_customers__customer_id__health_form_for_parent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/{customer_id}/health-form/parent-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resend To Parent */
+        post: operations["resend_to_parent_api_customers__customer_id__health_form_parent_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers/{customer_id}/health-form/doctor-note": {
         parameters: {
             query?: never;
@@ -1411,6 +1445,8 @@ export interface components {
             /** Cancelled At */
             cancelled_at: string | null;
             customer: components["schemas"]["CustomerName"];
+            /** Parent Signature Missing */
+            parent_signature_missing: boolean;
         };
         /**
          * DayCheckIns
@@ -1437,6 +1473,12 @@ export interface components {
              */
             error: "invalid_day";
         };
+        /**
+         * Delivery
+         * @description What became of an email.
+         * @enum {string}
+         */
+        Delivery: "sending" | "sent" | "failed";
         /**
          * DoctorNoteConflict
          * @description 409, from adding a doctor's note or accepting a form without one.
@@ -1479,12 +1521,12 @@ export interface components {
          * @description The fields a refused form can name.
          * @enum {string}
          */
-        FormField: "answers" | "details" | "gender" | "signer_name" | "confirmed" | "signature";
+        FormField: "answers" | "details" | "gender" | "signer_name" | "confirmed" | "signature" | "parent_email";
         /**
          * FormState
          * @enum {string}
          */
-        FormState: "valid" | "needs_doctor_note" | "missing";
+        FormState: "valid" | "needs_doctor_note" | "awaiting_parent" | "missing";
         /**
          * GymSettingsAnswer
          * @description The current settings. ``problems`` lists the settings whose stored
@@ -1518,7 +1560,9 @@ export interface components {
         /**
          * HealthFormConflict
          * @description 409. ``form_version_changed``: the form changed while the page was
-         *     open; reload it and fill it in again. ``customer_inactive``:
+         *     open, or the customer's age now calls for the other way of signing;
+         *     reload it and fill it in again. ``already_signed``: an under-18's form
+         *     a parent has signed is there already. ``customer_inactive``:
          *     reactivate them first. Nothing was saved.
          */
         HealthFormConflict: {
@@ -1526,7 +1570,28 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "form_version_changed" | "customer_inactive";
+            error: "form_version_changed" | "already_signed" | "customer_inactive";
+        };
+        /**
+         * HealthFormForParentRequest
+         * @description A form an under-18 filled in, for a parent to sign from a link sent
+         *     to ``parent_email``. The same caps as ``HealthFormRequest``.
+         */
+        HealthFormForParentRequest: {
+            /** Version */
+            version: string;
+            /** Answers */
+            answers: {
+                [key: string]: boolean;
+            };
+            /** Details */
+            details?: {
+                [key: string]: string;
+            };
+            /** Gender */
+            gender: string;
+            /** Parent Email */
+            parent_email: string;
         };
         /**
          * HealthFormList
@@ -1631,10 +1696,12 @@ export interface components {
          * HealthFormStatus
          * @description What staff see: ``valid``, ``needs_doctor_note`` (a "yes" answer
          *     waiting for the manager's review; only staff who review forms see it,
-         *     decision 0041) or ``missing`` (none, or expired). ``valid_until``: the
+         *     decision 0041), ``awaiting_parent`` (an under-18's form a parent hasn't
+         *     signed yet) or ``missing`` (none, or expired). ``valid_until``: the
          *     last day of the form that counts, or null for ``missing``.
          *     ``allows_check_in``: whether the customer may check in with it, the
-         *     server's rule, so the desk doesn't repeat it. Never the answers.
+         *     server's rule, so the desk doesn't repeat it. ``parent_request``: set
+         *     while ``awaiting_parent``, for every role. Never the answers.
          */
         HealthFormStatus: {
             state: components["schemas"]["FormState"];
@@ -1642,6 +1709,7 @@ export interface components {
             valid_until: string | null;
             /** Allows Check In */
             allows_check_in: boolean;
+            parent_request: components["schemas"]["ParentRequest"] | null;
         };
         /**
          * HealthFormSummary
@@ -1667,6 +1735,8 @@ export interface components {
             signer_name: string;
             /** Signed By Guardian */
             signed_by_guardian: boolean;
+            /** Parent Email */
+            parent_email: string | null;
             /** Needs Doctor Note */
             needs_doctor_note: boolean;
             /** Doctor Note Ids */
@@ -1880,6 +1950,43 @@ export interface components {
          * @enum {string}
          */
         Outcome: "checked_in" | "already_checked_in";
+        /**
+         * ParentEmailConflict
+         * @description 409. ``not_waiting``: no form waits for a parent any more (signed
+         *     meanwhile, or past its last day). ``too_soon``: the same address was
+         *     sent to less than 2 days ago. ``customer_inactive``: reactivate them
+         *     first. Nothing was sent.
+         */
+        ParentEmailConflict: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "not_waiting" | "too_soon" | "customer_inactive";
+        };
+        /** ParentEmailRequest */
+        ParentEmailRequest: {
+            /** Parent Email */
+            parent_email: string;
+        };
+        /**
+         * ParentRequest
+         * @description An under-18's form waiting for a parent: where the last link went,
+         *     when (Israel time) and whether it got out. ``may_resend``: the same
+         *     address may be sent to again now; a corrected one always may.
+         */
+        ParentRequest: {
+            /** Address */
+            address: string;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+            delivery: components["schemas"]["Delivery"];
+            /** May Resend */
+            may_resend: boolean;
+        };
         /**
          * Permission
          * @description Everything a role can be allowed to do, named ``<area>.<action>``.
@@ -4099,6 +4206,158 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthFormConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_to_parent_api_customers__customer_id__health_form_for_parent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthFormForParentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_to_parent_api_customers__customer_id__health_form_parent_email_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParentEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParentEmailConflict"];
                 };
             };
             /** @description Validation Error */

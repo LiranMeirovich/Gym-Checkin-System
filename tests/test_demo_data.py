@@ -51,9 +51,9 @@ def test_fills_a_fresh_database_with_every_kind_of_customer() -> None:
 
     with Session(get_engine()) as db:
         assert count(db, StaffUser) == 3
-        assert count(db, Customer) == 13
-        # Today's 4, and last month's 13.
-        assert count(db, CheckIn) == 17
+        assert count(db, Customer) == 14
+        # Today's 5, and last month's 13.
+        assert count(db, CheckIn) == 18
         customers = db.scalars(select(Customer)).all()
         states = {
             health_form_status(db, c, local_today()).state
@@ -63,6 +63,7 @@ def test_fills_a_fresh_database_with_every_kind_of_customer() -> None:
         assert states == {
             FormState.VALID,
             FormState.NEEDS_DOCTOR_NOTE,
+            FormState.AWAITING_PARENT,
             FormState.MISSING,
         }
         assert any(not c.active for c in customers)

@@ -1,6 +1,6 @@
 # 0004. A valid health form is required for every check-in
 
-- Status: Accepted
+- Status: Accepted; amended by [0067](0067-a-parent-signs-an-under-18s-health-form-from-an-emailed-link.md) (an under-18's form still waiting for a parent's signature lets them in)
 - Date: 2026-10-14
 
 ## Context

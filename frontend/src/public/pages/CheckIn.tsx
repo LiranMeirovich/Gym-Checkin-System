@@ -5,12 +5,15 @@
 // no valid health form gets the form first (decision 0004). Otherwise the
 // phone shows the "כניסה" button, which sends the check-in (a form waiting
 // for a doctor's note is "valid" here: the manager reviews it, decision
-// 0041) (CheckInStep), after linking or signing the form too.
+// 0041) (CheckInStep), after linking or signing the form too. An under-18
+// whose parent hasn't signed for 2 days is first asked about the parent's
+// email (RemindParent); it never stops them checking in.
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas } from "../backend/client";
 import { CheckInStep } from "./CheckInStep";
 import { HealthForm } from "./HealthForm";
+import { RemindParent } from "./RemindParent";
 import { SignUpForm } from "./SignUpForm";
 import {
   NoConnection,
@@ -54,6 +57,21 @@ function Linked({ me }: { me: Me }) {
 
   if (form.state === "missing") {
     return <HealthForm onSigned={setForm} />;
+  }
+  if (me.remind_parent_email !== null) {
+    return (
+      <RemindParent
+        firstName={me.first_name}
+        address={me.remind_parent_email}
+        onDone={() =>
+          queryClient.setQueryData<Me>(ME_KEY, {
+            ...me,
+            remind_parent_email: null,
+          })
+        }
+        onNotLinked={() => queryClient.setQueryData(ME_KEY, null)}
+      />
+    );
   }
   return (
     <CheckInStep

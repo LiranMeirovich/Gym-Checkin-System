@@ -26,6 +26,7 @@ from app.core.health_forms import (
     Gender,
     HealthFormStatus,
     InvalidHealthFormError,
+    ParentSignsError,
     check_form,
     expires_on,
     form_page,
@@ -570,21 +571,14 @@ def test_a_form_signed_on_31_december_lasts_that_day(
     assert not health_form_status(db, customer, date(2027, 1, 1)).allows_check_in
 
 
-def test_a_parent_signs_for_an_under_18_customer(
-    db: Session, customer: Customer
-) -> None:
+def test_an_under_18_cant_sign_for_themselves(db: Session, customer: Customer) -> None:
     customer.date_of_birth = date(2010, 5, 1)
     db.commit()
 
-    form = save_form(
-        db,
-        customer,
-        check_form(**filled(signer_name="Dana Levi")),
-        today=date(2026, 11, 4),
-    )
+    with pytest.raises(ParentSignsError):
+        save_form(db, customer, check_form(**filled()), today=date(2026, 11, 4))
 
-    assert form.signed_by_guardian is True
-    assert form.signer_name == "Dana Levi"
+    assert db.scalars(select(HealthForm)).all() == []
 
 
 def test_an_inactive_customer_cant_sign(db: Session, customer: Customer) -> None:

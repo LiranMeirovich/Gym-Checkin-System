@@ -96,7 +96,7 @@ Staff reach the admin app at `admin.<domain>` from any computer, through the sam
 
 ## Email
 
-The apps send the monthly report through Gmail's SMTP with a Google account the gym owns, its main one or one used only for sending ([decision 0045](decisions/0045-report-delivery-steps-email-and-the-scheduled-job.md)). Prod refuses to start without `GYM_SMTP_HOST`, `GYM_SMTP_USER` and `GYM_SMTP_PASSWORD` (`GYM_SMTP_PORT` defaults to 587).
+The apps send the monthly report, and parents' links to sign an under-18's health form ([decision 0067](decisions/0067-a-parent-signs-an-under-18s-health-form-from-an-emailed-link.md)), through Gmail's SMTP with a Google account the gym owns, its main one or one used only for sending ([decision 0045](decisions/0045-report-delivery-steps-email-and-the-scheduled-job.md)). Prod refuses to start without `GYM_SMTP_HOST`, `GYM_SMTP_USER` and `GYM_SMTP_PASSWORD` (`GYM_SMTP_PORT` defaults to 587).
 
 1. In that account, turn on 2-Step Verification, then create an app password at myaccount.google.com/apppasswords (e.g. "gym server"). Google shows 16 letters once.
 2. In `.env`:

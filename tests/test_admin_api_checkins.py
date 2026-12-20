@@ -293,6 +293,7 @@ def test_no_health_form_is_409_with_its_status(
             "state": "missing",
             "valid_until": None,
             "allows_check_in": False,
+            "parent_request": None,
         },
     }
     assert recorded(db) == []

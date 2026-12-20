@@ -11,7 +11,8 @@ flow"; decision 0028).
   ``/api/link``. 400 names every invalid field; 409 ``phone_taken`` if
   the number is already a customer's, active or not (they go to the desk).
 - ``GET /api/me``: whose phone this is and their health form status
-  (so the page knows to show the form), or 401 ``not_linked``. Doesn't
+  (so the page knows to show the form), with the parent's address when an
+  under-18's parent hasn't signed for 2 days, or 401 ``not_linked``. Doesn't
   count as using the phone; a check-in does (``POST /api/check-in``).
 """
 
@@ -23,6 +24,7 @@ from app.core.customers import InvalidCustomerError, PhoneTakenError
 from app.core.db import DbSession
 from app.core.health_forms import health_form_status, local_today
 from app.core.models import Customer
+from app.core.parent_approvals import waiting_for_parent
 from app.core.phone_links import LinkRefusedError, link_phone, sign_up
 from app.public.api.health_form import status_answer
 from app.public.api.schemas import (
@@ -114,5 +116,12 @@ def me(request: Request, db: DbSession) -> Me | JSONResponse:
 
 
 def _me(db: Session, customer: Customer) -> Me:
-    found = health_form_status(db, customer, local_today())
-    return Me(first_name=customer.first_name, health_form=status_answer(found))
+    today = local_today()
+    waiting = waiting_for_parent(db, customer, today)
+    return Me(
+        first_name=customer.first_name,
+        health_form=status_answer(health_form_status(db, customer, today)),
+        remind_parent_email=(
+            waiting.email.address if waiting is not None and waiting.overdue else None
+        ),
+    )

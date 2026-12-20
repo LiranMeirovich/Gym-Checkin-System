@@ -32,6 +32,9 @@ choice"; decisions 0004, 0017, 0032).
   managers): the same answer for any day up to today. 400 ``invalid_day``
   for a day after today, or too long ago to have check-ins.
 
+A day's list says which customers' forms still wait for a parent's
+signature now (``parent_signature_missing``).
+
 All three lists include cancelled check-ins, with ``cancelled_at``. The
 customer's history also says which ones the logged-in staff member may
 cancel now (``cancellable``), by core's rule (``cancellable()``).
@@ -100,6 +103,7 @@ from app.core.checkins import (
 from app.core.clock import local_today, to_local
 from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
+from app.core.health_forms import awaiting_parent
 from app.core.models import CheckIn
 from app.core.permissions import Permission, has_permission
 from app.core.plans import PriceNotSetError
@@ -184,14 +188,17 @@ def on_day(day: date, db: DbSession, _login: CanViewPast) -> DayCheckIns | JSONR
 
 
 def _day_answer(db: Session, day: date) -> DayCheckIns:
+    found = checkins_on(db, day)
+    unsigned = awaiting_parent(db, (c.customer_id for c in found), local_today())
     return DayCheckIns(
         day=day,
         checkins=[
             DayCheckIn(
                 **entry(checkin).model_dump(),
                 customer=CustomerName.of(checkin.customer),
+                parent_signature_missing=checkin.customer_id in unsigned,
             )
-            for checkin in checkins_on(db, day)
+            for checkin in found
         ],
     )
 

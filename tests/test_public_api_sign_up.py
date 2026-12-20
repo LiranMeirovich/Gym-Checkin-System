@@ -78,6 +78,7 @@ def test_signing_up_answers_like_linking(client: TestClient) -> None:
     assert response.json() == {
         "first_name": "Yael",
         "health_form": {"state": "missing", "valid_until": None},
+        "remind_parent_email": None,
     }
     assert response.headers["cache-control"] == "no-store"
 

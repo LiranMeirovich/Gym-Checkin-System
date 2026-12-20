@@ -90,6 +90,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/health-form/for-parent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send To Parent */
+        post: operations["send_to_parent_api_health_form_for_parent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/health-form/for-parent/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resend To Parent */
+        post: operations["resend_to_parent_api_health_form_for_parent_resend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/parent/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Form To Sign */
+        post: operations["form_to_sign_api_parent_form_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/parent/sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign Form */
+        post: operations["sign_form_api_parent_sign_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/check-in": {
         parameters: {
             query?: never;
@@ -128,6 +196,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnsweredQuestion */
+        AnsweredQuestion: {
+            /** Text */
+            text: string;
+            /** Answer */
+            answer: boolean;
+            /** Details */
+            details: string | null;
+        };
         /**
          * Branding
          * @description The gym's name (null before first-run setup), whether
@@ -194,16 +271,17 @@ export interface components {
          * @description The fields a refused form can name.
          * @enum {string}
          */
-        FormField: "answers" | "details" | "gender" | "signer_name" | "confirmed" | "signature";
+        FormField: "answers" | "details" | "gender" | "signer_name" | "confirmed" | "signature" | "parent_email";
         /**
          * FormState
          * @enum {string}
          */
-        FormState: "valid" | "needs_doctor_note" | "missing";
+        FormState: "valid" | "needs_doctor_note" | "awaiting_parent" | "missing";
         /**
          * FormVersionChanged
-         * @description 409: the form changed while the page was open. Reload the form
-         *     and fill it in again.
+         * @description 409: the form changed while the page was open: its wording, or who
+         *     signs it (the customer turned 18, or their birth date was corrected).
+         *     Reload the form and fill it in again.
          */
         FormVersionChanged: {
             /**
@@ -213,6 +291,12 @@ export interface components {
              */
             detail: "form_version_changed";
         };
+        /**
+         * Gender
+         * @description The form's gender question. Stored only in the form's answers.
+         * @enum {string}
+         */
+        Gender: "male" | "female";
         /**
          * GymClosed
          * @description 409: the gym is closed now, by its opening hours; nothing was
@@ -232,6 +316,26 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HealthFormForParentRequest
+         * @description A form an under-18 filled in, for a parent to sign.
+         */
+        HealthFormForParentRequest: {
+            /** Parent Email */
+            parent_email: string;
+            /** Version */
+            version: string;
+            /** Answers */
+            answers: {
+                [key: string]: boolean;
+            };
+            /** Details */
+            details?: {
+                [key: string]: string;
+            };
+            /** Gender */
+            gender: string;
         };
         /**
          * HealthFormPage
@@ -291,11 +395,15 @@ export interface components {
         };
         /**
          * HealthFormRequest
-         * @description A filled-in form. ``signature`` is the signature pad's PNG as a
-         *     data URL (``data:image/png;base64,...``). The caps only keep junk out;
-         *     ``app.core.health_forms`` has the real rules.
+         * @description A form filled in and signed by an adult.
          */
         HealthFormRequest: {
+            /** Signer Name */
+            signer_name: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Signature */
+            signature: string;
             /** Version */
             version: string;
             /** Answers */
@@ -308,12 +416,6 @@ export interface components {
             };
             /** Gender */
             gender: string;
-            /** Signer Name */
-            signer_name: string;
-            /** Confirmed */
-            confirmed: boolean;
-            /** Signature */
-            signature: string;
         };
         /**
          * HealthFormRequired
@@ -331,15 +433,28 @@ export interface components {
         };
         /**
          * HealthFormStatus
-         * @description The customer's health form today. ``valid`` lets them check in;
-         *     ``needs_doctor_note`` (a "yes" answer) and ``missing`` (none, or
-         *     expired) don't. ``valid_until``: the last day of the form that counts,
+         * @description The customer's health form today: ``valid`` lets them check in,
+         *     ``missing`` (none, or expired) doesn't. The other states are the
+         *     staff's business and are sent as ``valid``. ``valid_until``: the last day of the form that counts,
          *     or null for ``missing``.
          */
         HealthFormStatus: {
             state: components["schemas"]["FormState"];
             /** Valid Until */
             valid_until: string | null;
+        };
+        /**
+         * LinkNotValid
+         * @description 404: the link doesn't work. One answer for every reason (unknown,
+         *     signed already, replaced or expired).
+         */
+        LinkNotValid: {
+            /**
+             * Detail
+             * @default link_not_valid
+             * @constant
+             */
+            detail: "link_not_valid";
         };
         /**
          * LinkRefused
@@ -369,6 +484,8 @@ export interface components {
             /** First Name */
             first_name: string;
             health_form: components["schemas"]["HealthFormStatus"];
+            /** Remind Parent Email */
+            remind_parent_email: string | null;
         };
         /**
          * NotLinked
@@ -389,6 +506,89 @@ export interface components {
          * @enum {string}
          */
         Outcome: "checked_in" | "already_checked_in";
+        /**
+         * ParentEmail
+         * @description Where the link for a parent to sign goes.
+         */
+        ParentEmail: {
+            /** Parent Email */
+            parent_email: string;
+        };
+        /**
+         * ParentFormPage
+         * @description The form a child filled in, for a parent to read and sign.
+         */
+        ParentFormPage: {
+            /** Title */
+            title: string;
+            /** Customer Name */
+            customer_name: string;
+            /**
+             * Date Of Birth
+             * Format: date
+             */
+            date_of_birth: string;
+            /** Phone */
+            phone: string;
+            gender: components["schemas"]["Gender"];
+            /** Wording Note */
+            wording_note: string;
+            /** Part A Title */
+            part_a_title: string;
+            /** Part A Notes */
+            part_a_notes: string[];
+            /** Questions Intro */
+            questions_intro: string;
+            /** Questions */
+            questions: components["schemas"]["AnsweredQuestion"][];
+            /** Part B Title */
+            part_b_title: string;
+            /** Declaration */
+            declaration: string[];
+            /** Guardian Title */
+            guardian_title: string;
+            /** Guardian Consent */
+            guardian_consent: string;
+            /**
+             * Valid Until If Signed
+             * Format: date
+             */
+            valid_until_if_signed: string;
+        };
+        /**
+         * ParentLink
+         * @description The token from the emailed link. In the body, never the address, so
+         *     it reaches no log.
+         */
+        ParentLink: {
+            /** Token */
+            token: string;
+        };
+        /**
+         * ParentSigned
+         * @description The form is signed, and counts until ``valid_until``.
+         */
+        ParentSigned: {
+            /**
+             * Valid Until
+             * Format: date
+             */
+            valid_until: string;
+        };
+        /**
+         * ParentSigningRequest
+         * @description The parent's name, confirmation and signature.
+         */
+        ParentSigningRequest: {
+            /** Signer Name */
+            signer_name: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Signature */
+            signature: string;
+            /** Token */
+            token: string;
+        };
         /**
          * PhoneTaken
          * @description 409: the number is already a customer's (active or not). Nothing
@@ -754,6 +954,210 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FormVersionChanged"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_to_parent_api_health_form_for_parent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthFormForParentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLinked"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormVersionChanged"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_to_parent_api_health_form_for_parent_resend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParentEmail"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLinked"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    form_to_sign_api_parent_form_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParentLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParentFormPage"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkNotValid"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_form_api_parent_sign_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParentSigningRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParentSigned"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormRefused"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkNotValid"];
                 };
             };
             /** @description Validation Error */
