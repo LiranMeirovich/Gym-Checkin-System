@@ -28,7 +28,11 @@ choice"; decisions 0004, 0017, 0032).
   for the dashboard. A self-refreshing screen marks its repeats as
   background refreshes, so they don't hold off the auto-lock.
 
-Both lists include cancelled check-ins, with ``cancelled_at``. The
+- ``GET /api/checkins?day=YYYY-MM-DD`` (``checkins.view_past``, owner and
+  managers): the same answer for any day up to today. 400 ``invalid_day``
+  for a day after today, or too long ago to have check-ins.
+
+All three lists include cancelled check-ins, with ``cancelled_at``. The
 customer's history also says which ones the logged-in staff member may
 cancel now (``cancellable``), by core's rule (``cancellable()``).
 
@@ -46,10 +50,12 @@ The dialog reads what it shows beforehand from ``GET .../health-form`` and
 ``GET .../plan``; this route only acts.
 """
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
 
 from app.admin.api.customers import NOT_FOUND, CanView, CustomerId, customer_or_404
 from app.admin.api.health_forms import status_answer
@@ -70,15 +76,17 @@ from app.admin.api.schemas import (
     CheckInRefusedOther,
     CoveringPlan,
     CustomerName,
+    DayCheckIn,
+    DayCheckIns,
+    DayCheckInsRefused,
     ManualCheckInRequest,
     NotLoggedIn,
     PunchCardBalance,
-    TodaysCheckIn,
-    TodaysCheckIns,
 )
 from app.admin.security import StaffLogin, require_permission
 from app.core.checkins import (
     CancelRefusedError,
+    DayOutOfRangeError,
     GymClosedError,
     HealthFormRequiredError,
     PlanNotAllowedError,
@@ -116,6 +124,9 @@ CanCheckIn = Annotated[
 CanCancel = Annotated[
     StaffLogin, Depends(require_permission(Permission.CHECKINS_CANCEL))
 ]
+CanViewPast = Annotated[
+    StaffLogin, Depends(require_permission(Permission.CHECKINS_VIEW_PAST))
+]
 CheckInId = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 
@@ -151,15 +162,37 @@ def history(customer_id: CustomerId, db: DbSession, login: CanView) -> CheckInHi
 
 
 @gym_router.get("/today", responses={status.HTTP_403_FORBIDDEN: {}})
-def today(db: DbSession, _login: CanView) -> TodaysCheckIns:
-    return TodaysCheckIns(
+def today(db: DbSession, _login: CanView) -> DayCheckIns:
+    return _day_answer(db, local_today())
+
+
+@gym_router.get(
+    "",
+    response_model=DayCheckIns,
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"model": DayCheckInsRefused},
+        status.HTTP_403_FORBIDDEN: {},
+    },
+)
+def on_day(day: date, db: DbSession, _login: CanViewPast) -> DayCheckIns | JSONResponse:
+    try:
+        return _day_answer(db, day)
+    except DayOutOfRangeError:
+        return JSONResponse(
+            DayCheckInsRefused().model_dump(), status.HTTP_400_BAD_REQUEST
+        )
+
+
+def _day_answer(db: Session, day: date) -> DayCheckIns:
+    return DayCheckIns(
+        day=day,
         checkins=[
-            TodaysCheckIn(
+            DayCheckIn(
                 **entry(checkin).model_dump(),
                 customer=CustomerName.of(checkin.customer),
             )
-            for checkin in checkins_on(db, local_today())
-        ]
+            for checkin in checkins_on(db, day)
+        ],
     )
 
 

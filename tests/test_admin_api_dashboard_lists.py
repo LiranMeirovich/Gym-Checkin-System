@@ -4,7 +4,7 @@ customers.
 Who may read them and what each answer holds; the rules behind each list
 are tested in ``test_dashboard_lists``. Names and numbers are made up."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -19,6 +19,7 @@ from app.core import clock, pins
 from app.core.db import get_engine
 from app.core.models import (
     CheckIn,
+    CheckInCancellation,
     CheckInMethod,
     Customer,
     HealthForm,
@@ -197,6 +198,102 @@ def test_todays_check_ins_newest_first_with_who(
         "last_name": "Levi",
     }
     assert answer["checkins"][0]["method"] == "manual"
+    # The gym's day, so the screen never asks the PC's clock.
+    assert answer["day"] == "2026-11-15"
+
+
+# ── An earlier day's check-ins (owner and managers) ─────────────────────
+
+
+@pytest.fixture
+def as_manager(
+    db: Session, client: TestClient, instructor: StaffUser
+) -> Callable[[Role], TestClient]:
+    """Logs in as the owner or as another manager."""
+
+    def log_in_as(role: Role) -> TestClient:
+        owner = db.scalars(select(StaffUser).where(StaffUser.role == Role.OWNER)).one()
+        if role is Role.OWNER:
+            return log_in(client, owner)
+        manager = create_staff_user(db, "מנהל נוסף", role, PIN, by=owner)
+        db.commit()
+        return log_in(client, manager)
+
+    return log_in_as
+
+
+@pytest.mark.parametrize("role", [Role.OWNER, Role.MANAGER])
+def test_an_earlier_days_check_ins(
+    db: Session,
+    instructor: StaffUser,
+    as_manager: Callable[[Role], TestClient],
+    role: Role,
+) -> None:
+    noa, dan = add_customer(db, "Noa"), add_customer(db, "Dan")
+    yesterday = DAY_START - timedelta(days=1)
+    add_check_in(db, noa, yesterday - timedelta(minutes=1), instructor)
+    add_check_in(db, noa, yesterday, instructor)
+    add_check_in(db, dan, DAY_START - timedelta(minutes=1), instructor)
+    add_check_in(db, noa, DAY_START, instructor)
+
+    answer = as_manager(role).get("/api/checkins", params={"day": "2026-11-14"})
+
+    assert answer.status_code == 200
+    assert answer.json()["day"] == "2026-11-14"
+    assert [
+        (row["customer"]["first_name"], row["checked_in_at"])
+        for row in answer.json()["checkins"]
+    ] == [
+        ("Dan", "2026-11-14T23:59:00+02:00"),
+        ("Noa", "2026-11-14T00:00:00+02:00"),
+    ]
+
+
+def test_a_cancelled_check_in_stays_in_its_day_marked(
+    db: Session, instructor: StaffUser, as_manager: Callable[[Role], TestClient]
+) -> None:
+    add_check_in(
+        db, add_customer(db, "Noa"), DAY_START - timedelta(hours=5), instructor
+    )
+    checkin = db.scalars(select(CheckIn)).one()
+    db.add(CheckInCancellation(checkin=checkin, staff_user_id=instructor.id))
+    db.commit()
+
+    answer = as_manager(Role.OWNER).get("/api/checkins", params={"day": "2026-11-14"})
+
+    (row,) = answer.json()["checkins"]
+    assert row["cancelled_at"] is not None
+
+
+def test_today_by_date_is_the_same_list(
+    db: Session, instructor: StaffUser, as_manager: Callable[[Role], TestClient]
+) -> None:
+    add_check_in(db, add_customer(db, "Noa"), DAY_START, instructor)
+    client = as_manager(Role.OWNER)
+
+    by_date = client.get("/api/checkins", params={"day": "2026-11-15"}).json()
+
+    assert len(by_date["checkins"]) == 1
+    assert by_date == client.get("/api/checkins/today").json()
+
+
+@pytest.mark.parametrize(
+    "day", ["2026-11-16", "1999-12-31", "0001-01-01", "9999-12-31"]
+)
+def test_a_day_that_cant_have_check_ins_is_refused(
+    as_manager: Callable[[Role], TestClient], day: str
+) -> None:
+    answer = as_manager(Role.OWNER).get("/api/checkins", params={"day": day})
+
+    assert answer.status_code == 400
+    assert answer.json() == {"error": "invalid_day"}
+
+
+@pytest.mark.parametrize("day", ["2026-11-14", "2026-11-15"])
+def test_an_instructor_cant_ask_for_a_day(as_instructor: TestClient, day: str) -> None:
+    answer = as_instructor.get("/api/checkins", params={"day": day})
+
+    assert answer.status_code == 403
 
 
 def test_forms_to_review_and_expiring(

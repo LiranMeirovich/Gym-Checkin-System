@@ -24,6 +24,12 @@ Work found during earlier features that wasn't done there. Grouped by when it's 
 - Customer list search: names in other alphabets (Cyrillic, accented Latin) match only in the case typed, since SQLite's `LIKE` folds English letters only. If staff need it, a lowercased search column (schema change) fixes it. Name search reads the whole `customers` table (`LIKE '%…%'`); fine at hundreds of customers, FTS5 if it ever gets slow.
 - Customer list: the search text sits in the desk PC's address bar and browser history (the server log drops it). Acceptable on a staff-only PC; revisit if the admin app is ever used elsewhere.
 - Styling pass leftovers (decision 0034): the health form's yes/no answers hide their radio buttons visually (the labels are the controls), so check them with a real screen reader (NVDA on the desk PC, VoiceOver on a phone).
+- Check-ins by date on the dashboard (owner and managers, `checkins.view_past`):
+  - Shortcuts for אתמול and שלשום only, no previous/next day arrows (left out on purpose); add them if managers often browse several days in a row.
+  - Instructors still see a customer's last 10 check-ins, past days included, on the customer's page. If past visits should be hidden from them, that page needs its own decision; confirm with the manager.
+  - The activity log's date filters and the desk's date-of-birth fields still use the browser's date field, whose format follows each computer's settings. Move them to `DayField` (decision 0066) if it bothers staff.
+  - The earliest day (1 January 2000) is written twice: `FIRST_DAY` in `app/core/checkins.py` and in `Dashboard.tsx`. Change both together.
+- React screens have no automated tests (the whole project): the dashboard's `DayField` (typing, presets, the calendar) and the day in the address were only checked by hand in the browser.
 
 ## Report: later
 - Staff choose and correct only choices starting in the current month (decisions 0025, 0026). If the manager needs to fix last month before approving its report, that rule must widen (protected plan logic, its own fix). Not done in report delivery.

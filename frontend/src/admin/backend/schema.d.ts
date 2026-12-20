@@ -554,6 +554,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checkins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** On Day */
+        get: operations["on_day_api_checkins_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/checkins/{checkin_id}/cancel": {
         parameters: {
             query?: never;
@@ -1379,6 +1396,48 @@ export interface components {
             date_of_birth: string;
         };
         /**
+         * DayCheckIn
+         * @description One of a day's check-ins, with who checked in.
+         */
+        DayCheckIn: {
+            /** Id */
+            id: number;
+            /**
+             * Checked In At
+             * Format: date-time
+             */
+            checked_in_at: string;
+            method: components["schemas"]["CheckInMethod"];
+            /** Cancelled At */
+            cancelled_at: string | null;
+            customer: components["schemas"]["CustomerName"];
+        };
+        /**
+         * DayCheckIns
+         * @description Every check-in on ``day`` (the gym's local day), newest first.
+         */
+        DayCheckIns: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Checkins */
+            checkins: components["schemas"]["DayCheckIn"][];
+        };
+        /**
+         * DayCheckInsRefused
+         * @description 400: a day after today, or too long ago to have check-ins.
+         */
+        DayCheckInsRefused: {
+            /**
+             * Error
+             * @default invalid_day
+             * @constant
+             */
+            error: "invalid_day";
+        };
+        /**
          * DoctorNoteConflict
          * @description 409, from adding a doctor's note or accepting a form without one.
          *     ``no_note_needed``: the form that counts today isn't waiting for review
@@ -1826,7 +1885,7 @@ export interface components {
          * @description Everything a role can be allowed to do, named ``<area>.<action>``.
          * @enum {string}
          */
-        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "checkins.manual" | "checkins.cancel" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
+        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "checkins.manual" | "checkins.cancel" | "checkins.view_past" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
         /** PinReset */
         PinReset: {
             /** Pin */
@@ -2441,31 +2500,6 @@ export interface components {
             errors: {
                 [key: string]: "invalid";
             };
-        };
-        /**
-         * TodaysCheckIn
-         * @description One of today's check-ins, with who checked in.
-         */
-        TodaysCheckIn: {
-            /** Id */
-            id: number;
-            /**
-             * Checked In At
-             * Format: date-time
-             */
-            checked_in_at: string;
-            method: components["schemas"]["CheckInMethod"];
-            /** Cancelled At */
-            cancelled_at: string | null;
-            customer: components["schemas"]["CustomerName"];
-        };
-        /**
-         * TodaysCheckIns
-         * @description Every check-in today (the gym's local day), newest first.
-         */
-        TodaysCheckIns: {
-            /** Checkins */
-            checkins: components["schemas"]["TodaysCheckIn"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -4476,7 +4510,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodaysCheckIns"];
+                    "application/json": components["schemas"]["DayCheckIns"];
                 };
             };
             /** @description Unauthorized */
@@ -4494,6 +4528,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    on_day_api_checkins_get: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayCheckIns"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayCheckInsRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
