@@ -65,7 +65,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.activity_log import Action, Target, record
-from app.core.clock import start_of_local_day, to_local, utc_now
+from app.core.clock import local_today, start_of_local_day, to_local, utc_now
 from app.core.customers import CustomerInactiveError
 from app.core.health_forms import HealthFormStatus, health_form_status
 from app.core.models import (
@@ -100,6 +100,9 @@ from app.core.report_delivery import was_approved, was_generated
 REPEAT_WINDOW = timedelta(hours=4)
 # How many check-ins the customer page shows (decision 0037).
 HISTORY_LENGTH = 10
+# No check-in is older than the system. An earlier day is a typing mistake,
+# and one near year 1 can't be turned into UTC.
+FIRST_DAY = date(2000, 1, 1)
 
 
 class HealthFormRequiredError(ValueError):
@@ -135,6 +138,11 @@ class PlanRequiredError(ValueError):
 class PlanNotAllowedError(ValueError):
     """A staff member without ``plans.choose`` sent a plan with a manual
     check-in. Instructors never choose plans (decision 0017)."""
+
+
+class DayOutOfRangeError(ValueError):
+    """Check-ins were asked for on a day that can't have any: after today,
+    or before ``FIRST_DAY``."""
 
 
 class CancelRefusal(StrEnum):
@@ -362,9 +370,15 @@ def recent_checkins(
 def checkins_on(db: Session, day: date) -> list[CheckIn]:
     """Every check-in on the Israel-local ``day``, by any method and any
     customer, newest first, each with its customer and ``cancellation``
-    loaded; cancelled ones included. Only reads, and isn't logged: it's
-    what every staff member sees on the dashboard, the instructor's answer
-    to fake check-ins (design doc: "Fake check-ins")."""
+    loaded; cancelled ones included. Only reads, and isn't logged. Today's
+    are what every staff member sees on the dashboard, the instructor's
+    answer to fake check-ins (design doc: "Fake check-ins"); an earlier
+    day's are the caller's check (``checkins.view_past``).
+
+    Raises ``DayOutOfRangeError`` for a day after today or before
+    ``FIRST_DAY``."""
+    if not FIRST_DAY <= day <= local_today():
+        raise DayOutOfRangeError(f"no check-ins on {day}")
     return list(
         db.scalars(
             select(CheckIn)

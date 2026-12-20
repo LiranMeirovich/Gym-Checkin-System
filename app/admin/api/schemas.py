@@ -838,16 +838,23 @@ class CheckInHistory(Answer):
     checkins: list[CheckInHistoryEntry]
 
 
-class TodaysCheckIn(CheckInEntry):
-    """One of today's check-ins, with who checked in."""
+class DayCheckIn(CheckInEntry):
+    """One of a day's check-ins, with who checked in."""
 
     customer: CustomerName
 
 
-class TodaysCheckIns(Answer):
-    """Every check-in today (the gym's local day), newest first."""
+class DayCheckIns(Answer):
+    """Every check-in on ``day`` (the gym's local day), newest first."""
 
-    checkins: list[TodaysCheckIn]
+    day: date
+    checkins: list[DayCheckIn]
+
+
+class DayCheckInsRefused(Answer):
+    """400: a day after today, or too long ago to have check-ins."""
+
+    error: Literal["invalid_day"] = "invalid_day"
 
 
 # ── Staff accounts ──────────────────────────────────────────────────────

@@ -47,6 +47,9 @@ class Permission(StrEnum):
     # Cancel a check-in made by mistake (requested change 7): the visit
     # then counts nowhere, a punch-card entry comes back. Not instructors.
     CHECKINS_CANCEL = "checkins.cancel"
+    # Every check-in on an earlier day, from the dashboard. Today's list is
+    # CUSTOMERS_VIEW, for every role.
+    CHECKINS_VIEW_PAST = "checkins.view_past"
     # Link or unlink a customer's phone.
     PHONES_LINK = "phones.link"
 
