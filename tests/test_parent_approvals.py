@@ -25,6 +25,7 @@ from app.core.health_forms import (
     FormState,
     FormVersionChangedError,
     InvalidHealthFormError,
+    awaiting_parent,
     check_form,
     check_signing,
     forms_needing_doctor_note,
@@ -326,6 +327,8 @@ def in_outbox(folder: Path) -> list[email.message.EmailMessage]:
 def test_the_email_has_the_link_and_no_answers(
     db: Session, child: Customer, isolated_env: Path
 ) -> None:
+    # Whoever signs up types the name: it must not reach a stranger.
+    child.first_name = "You won a prize"
     link = send(
         db, child, answers=ALL_NO | {"other": True}, details={"other": "a knee"}
     )
@@ -335,10 +338,11 @@ def test_the_email_has_the_link_and_no_answers(
     (message,) = in_outbox(isolated_env)
     assert message["To"] == ADDRESS
     # A failed email's subject is logged: no names in it.
-    assert "Noa" not in message["Subject"]
+    assert "prize" not in message["Subject"]
     text = message.get_content()
     assert link_url(get_settings(), link.token) in text
-    assert "Noa" in text
+    assert "ילדכם" in text
+    assert "prize" not in text
     assert "Levi" not in text
     assert "knee" not in text
     db.rollback()  # A fresh look: deliver() wrote in its own session.
@@ -384,23 +388,6 @@ def test_the_token_comes_after_the_hash_sign(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("GYM_PUBLIC_HOSTNAME", "checkin.example.com")
     get_settings.cache_clear()
     assert link_url(get_settings(), "abc") == "https://checkin.example.com/parent#abc"
-
-
-@pytest.mark.parametrize(
-    ("name", "shown"),
-    [
-        ("נועה", True),
-        ("Noa-Lee", True),
-        ("O'Brien", True),
-        ("evil.example.com", False),
-        ("https://x", False),
-        ("a@b", False),
-    ],
-)
-def test_only_a_plain_name_is_repeated(name: str, shown: bool) -> None:
-    text = parent_approvals.body(name, None, "URL")
-
-    assert (name in text) is shown
 
 
 # ── Sending it again ───────────────────────────────────────────────────
@@ -606,6 +593,64 @@ def test_a_form_signed_another_way_ends_the_wait(db: Session, child: Customer) -
 
     assert state(db, child) is FormState.VALID
     assert open_link(db, link.token, TODAY) is None
+
+
+def signed_as_an_adult(db: Session, child: Customer) -> None:
+    """The child signed on TODAY under a wrong birth date, since corrected."""
+    right = child.date_of_birth
+    child.date_of_birth = date(1990, 5, 1)
+    yes = check_form(**filled(answers=ALL_NO | {"heart_problems": True}))
+    save_form(db, child, yes, today=TODAY)
+    db.commit()
+    assert state(db, child) is FormState.NEEDS_DOCTOR_NOTE
+    child.date_of_birth = right
+    db.commit()
+
+
+def test_a_form_a_child_signed_as_an_adult_stops_counting(
+    db: Session, child: Customer
+) -> None:
+    signed_as_an_adult(db, child)
+
+    assert state(db, child) is FormState.MISSING
+    assert not health_form_status(db, child, TODAY).allows_check_in
+    # Nor is it in the manager's list of forms to review.
+    assert forms_needing_doctor_note(db, TODAY) == []
+
+
+def test_a_parent_signs_after_the_birth_date_is_corrected(
+    db: Session, child: Customer
+) -> None:
+    signed_as_an_adult(db, child)
+
+    link = send(db, child)
+    assert state(db, child) is FormState.AWAITING_PARENT
+    assert awaiting_parent(db, [child.id], TODAY) == {child.id}
+
+    opened = open_link(db, link.token, TODAY)
+    assert opened is not None
+    sign(db, opened, signing(), today=TODAY)
+    db.commit()
+    assert state(db, child) is FormState.VALID
+    assert awaiting_parent(db, [child.id], TODAY) == set()
+
+
+@pytest.mark.parametrize(
+    ("born", "counts"),
+    [
+        (date(2009, 3, 10), True),  # 18 on the signing day.
+        (date(2009, 3, 11), False),  # 18 the day after.
+    ],
+)
+def test_signing_for_yourself_counts_from_the_18th_birthday(
+    db: Session, child: Customer, born: date, counts: bool
+) -> None:
+    signed_as_an_adult(db, child)
+    child.date_of_birth = born
+    db.commit()
+
+    # Looked at later, when both are adults: the signing day decides.
+    assert health_form_status(db, child, LAST_DAY).allows_check_in is counts
 
 
 # ── Signing ────────────────────────────────────────────────────────────

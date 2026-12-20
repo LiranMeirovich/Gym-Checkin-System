@@ -241,14 +241,14 @@ Every customer needs a valid signed health declaration before they can train. Wi
 **Under 18: a parent signs** (decision 0067)
 
 1. The child fills in the questions, on the phone or at the desk PC, and gives a parent's email. They don't sign, and go straight on to check in.
-2. The parent gets an email with the child's first name and a personal link, never an answer. The page needs no login and shows the whole form, read-only; the parent confirms, writes their name and signs. If something is wrong they don't sign: staff have the child fill it in again at the desk, which replaces the waiting form.
+2. The parent gets an email with a personal link, never an answer or the child's name. The page needs no login and shows the whole form, read-only; the parent confirms, writes their name and signs. If something is wrong they don't sign: staff have the child fill it in again at the desk, which replaces the waiting form.
 3. Signing creates the form and its PDF, valid until 31 December of the year the parent signs. A "yes" reaches the manager's review only now.
 
 - While it waits, the child may check in, until 31 December of the year the form was filled in (a pilot form: until the launch). After that a new form is needed.
 - Every staff member sees it: the child's check-ins are amber with "חתימת הורה דרושה", on earlier days too, until the parent signs. The customer page shows the parent's email, when the link was sent and whether sending failed.
 - After 2 days without a signature, the child's next visit on the phone first asks them to check the address and send it again. Staff can send it again from the customer page: to the same address after 2 days or if sending failed, to another at any time (logged). Each new email cancels the older link; otherwise a link works until the form is signed, replaced or past its last day.
 - The address the parent signed from is kept with the signed form, and the manager sees it there. Nothing proves it's really a parent's.
-- The server refuses an under-18's own signature, on the phone and at the desk.
+- The server refuses an under-18's own signature, on the phone and at the desk. If a child signed as an adult and staff then correct the birth date, that form stops counting: no check-in until the form is filled in again with a parent's email.
 
 **The manager's review and doctor's notes**
 

@@ -13,6 +13,7 @@ import {
   customerKey,
   formatDate,
   formatPhone,
+  healthFormKey,
   type Customer,
   type CustomerField,
 } from "../customers";
@@ -104,6 +105,10 @@ function CustomerDetails({ customer }: { customer: Customer }) {
       if (data) {
         queryClient.setQueryData(customerKey(data.id), data);
         void queryClient.invalidateQueries({ queryKey: CUSTOMER_LIST_KEY });
+        // A corrected birth date can mean a parent has to sign the form.
+        void queryClient.invalidateQueries({
+          queryKey: healthFormKey(data.id),
+        });
         setReactivated(false);
         return { saved: true };
       }

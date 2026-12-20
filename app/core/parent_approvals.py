@@ -319,11 +319,7 @@ def deliver(email_id: int, token: str) -> None:
             row = db.get_one(ParentFormEmail, email_id)
             address = row.address
             gym_name = load_gym_settings(db).gym_name
-            text = body(
-                row.parent_form.customer.first_name,
-                gym_name,
-                link_url(get_settings(), token),
-            )
+            text = body(gym_name, link_url(get_settings(), token))
         mail.send([address], subject(gym_name), text)
         outcome = EmailOutcome.SENT
     except mail.EmailNotSentError:
@@ -354,16 +350,14 @@ def subject(gym_name: str | None) -> str:
     return title if gym_name is None else f"{title} – {gym_name}"
 
 
-def body(first_name: str, gym_name: str | None, url: str) -> str:
-    """The email's text: never an answer, nor that there was a "yes"."""
+def body(gym_name: str | None, url: str) -> str:
+    """The email's text: never an answer, nor that there was a "yes". Nor
+    the child's name: whoever signed up typed it, so it could carry a
+    message to a stranger in the gym's name."""
     gym = "בחדר הכושר" if gym_name is None else f"בחדר הכושר {gym_name}"
-    # The name was typed by whoever signed up. Mail programs turn text like
-    # "example.com" into a link, so only a plain name is repeated here.
-    plain = all(char.isalpha() or char in " -'\"׳״" for char in first_name)
-    child = first_name if plain else "ילדכם"
     return (
         "שלום,\n\n"
-        f"התקבלה הצהרת בריאות עבור {child} לאימונים {gym}.\n"
+        f"התקבלה הצהרת בריאות עבור ילדכם לאימונים {gym}.\n"
         "למתאמנים מתחת לגיל 18 נדרשת חתימה של הורה.\n\n"
         "לקריאת ההצהרה ולחתימה:\n"
         f"{url}\n\n"

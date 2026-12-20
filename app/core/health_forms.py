@@ -12,7 +12,8 @@ the manager's review, a doctor's note or their acceptance (decision 0041).
 
 An under-18's form is signed by a parent from a link in an email
 (``app.core.parent_approvals``). Until then it lets the child in too, as
-``AWAITING_PARENT``.
+``AWAITING_PARENT``. A form an under-18 signed themselves, seen once their
+birth date is corrected, doesn't count (``_counts()``).
 """
 
 import json
@@ -369,6 +370,26 @@ def _last_day_column() -> ColumnElement[date]:
     )
 
 
+def _counts(today: date) -> ColumnElement[bool]:
+    """The form in the query may count on ``today``: it hasn't expired, and
+    the right person signed it. One that a customer signed themselves while
+    under 18, by the birth date we have now, never counts: it was signed
+    under a wrong birth date, since corrected, and needs a parent."""
+    signed_as_adult = (
+        exists()
+        .where(
+            Customer.id == HealthForm.customer_id,
+            # As ``signed_by_guardian()``: born on 29 February, 18 on 1 March.
+            HealthForm.signed_on
+            >= func.date(Customer.date_of_birth, f"+{ADULT_AGE} years"),
+        )
+        .correlate(HealthForm)
+    )
+    return (_last_day_column() >= today) & (
+        HealthForm.signed_by_guardian | signed_as_adult
+    )
+
+
 def signed_by_guardian(customer: Customer, signed_on: date) -> bool:
     """Whether a parent or guardian signs: the customer is under 18 on
     the signing day."""
@@ -664,7 +685,7 @@ def awaiting_parent(db: Session, customer_ids: Iterable[int], today: date) -> se
         ParentFormEmail.health_form_id.is_not(None),
     )
     counts = exists().where(
-        HealthForm.customer_id == ParentForm.customer_id, _last_day_column() >= today
+        HealthForm.customer_id == ParentForm.customer_id, _counts(today)
     )
     return set(
         db.scalars(
@@ -680,11 +701,11 @@ def awaiting_parent(db: Session, customer_ids: Iterable[int], today: date) -> se
 
 def counting_form(db: Session, customer: Customer, today: date) -> HealthForm | None:
     """The form that counts for ``customer`` on ``today``: the newest one
-    that hasn't expired, even if an older one has no "yes" (a newer "yes"
+    that hasn't expired and the right person signed (``_counts()``), even if an older one has no "yes" (a newer "yes"
     means their health changed). ``None`` when there is none."""
     return db.scalars(
         select(HealthForm)
-        .where(HealthForm.customer_id == customer.id, _last_day_column() >= today)
+        .where(HealthForm.customer_id == customer.id, _counts(today))
         .order_by(HealthForm.signed_on.desc(), HealthForm.id.desc())
         .limit(1)
     ).first()
@@ -739,7 +760,7 @@ def forms_expiring(db: Session, today: date) -> list[CustomerForm]:
 
 def _counting_forms(today: date) -> Select[tuple[HealthForm, Customer]]:
     """Each active customer's form that counts on ``today``, the same
-    rule as ``counting_form()``: their newest form that hasn't expired."""
+    rule as ``counting_form()``: their newest one that ``_counts()``."""
     ranked = (
         select(
             HealthForm.id,
@@ -750,7 +771,7 @@ def _counting_forms(today: date) -> Select[tuple[HealthForm, Customer]]:
             )
             .label("rank"),
         )
-        .where(_last_day_column() >= today)
+        .where(_counts(today))
         .subquery()
     )
     return (
