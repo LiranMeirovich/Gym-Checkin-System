@@ -880,3 +880,23 @@ def test_a_cancellation_stops_the_cancellations_downgrade(
         command.downgrade(alembic_config, OPENING_HOURS)
 
     assert current_revision() == CHECKIN_CANCELLATIONS
+
+
+# --- Customer groups (60578658abcf) ---
+
+PARENT_FORMS = "35006843663e"
+CUSTOMER_GROUPS = "60578658abcf"
+
+
+def test_a_group_stops_the_groups_downgrade(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, CUSTOMER_GROUPS)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO customer_groups (name, created_at)"
+            " VALUES ('Drivers', '2026-12-20 10:00:00.000000')"
+        )
+
+    with pytest.raises(RuntimeError, match="can't remove customer groups"):
+        command.downgrade(alembic_config, PARENT_FORMS)
+
+    assert current_revision() == CUSTOMER_GROUPS

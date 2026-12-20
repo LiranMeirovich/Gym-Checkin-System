@@ -25,6 +25,7 @@ import ui from "../layout/ui.module.css";
 import { StatusBadge } from "../../shared/Status";
 import styles from "./CustomerPage.module.css";
 import { CustomerCheckins } from "./CustomerCheckins";
+import { CustomerGroupForm } from "./CustomerGroupForm";
 import { CustomerHealthForm } from "./CustomerHealthForm";
 import { CustomerPhones } from "./CustomerPhones";
 import { CustomerPlan } from "./CustomerPlan";
@@ -190,6 +191,8 @@ function CustomerDetails({ customer }: { customer: Customer }) {
                 </dd>
                 <dt>תאריך לידה</dt>
                 <dd>{formatDate(customer.date_of_birth)}</dd>
+                <dt>אוכלוסייה מיוחדת</dt>
+                <dd>{customer.group?.name ?? "—"}</dd>
                 <dt>הערות</dt>
                 <dd className={styles.notes}>{customer.notes || "—"}</dd>
                 <dt>נוסף/ה</dt>
@@ -208,6 +211,16 @@ function CustomerDetails({ customer }: { customer: Customer }) {
                         }),
                       )
                     }
+                  />
+                </div>
+              )}
+
+              {customer.active && can(session, "customers.set_group") && (
+                <div className={ui.subsection}>
+                  {/* Keyed so it starts from the stored group. */}
+                  <CustomerGroupForm
+                    key={`${customer.id}-${customer.group?.id ?? 0}`}
+                    customer={customer}
                   />
                 </div>
               )}

@@ -47,6 +47,12 @@ class Action(StrEnum):
     CUSTOMER_CHANGE_DATE_OF_BIRTH = "customer.change_date_of_birth"
     CUSTOMER_DEACTIVATE = "customer.deactivate"
     CUSTOMER_REACTIVATE = "customer.reactivate"
+    # The customer's special group (its name, or None) before and after.
+    CUSTOMER_SET_GROUP = "customer.set_group"
+
+    # A special group added or renamed.
+    GROUP_ADD = "group.add"
+    GROUP_RENAME = "group.rename"
 
     PRICE_ADD = "price.add"
 
@@ -120,6 +126,7 @@ class Target(StrEnum):
     # before/after.
     SETTINGS = "settings"
     CUSTOMER = "customer"
+    CUSTOMER_GROUP = "customer_group"
     PRICE = "price"
     PLAN_CHOICE = "plan_choice"
     PUNCH_CARD = "punch_card"

@@ -42,6 +42,9 @@ class Permission(StrEnum):
     # The only way to remove a customer: nothing is deleted, the data and
     # the activity log stay (decision 0021).
     CUSTOMERS_ARCHIVE = "customers.archive"
+    # Put a customer in a special group or take them out: decides the prices
+    # they pay. Every role sees the group.
+    CUSTOMERS_SET_GROUP = "customers.set_group"
 
     CHECKINS_MANUAL = "checkins.manual"
     # Cancel a check-in made by mistake (requested change 7): the visit

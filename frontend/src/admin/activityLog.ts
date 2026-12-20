@@ -31,6 +31,9 @@ export const ACTION_NAMES: Record<string, string> = {
   "customer.change_date_of_birth": "תאריך לידה שונה",
   "customer.deactivate": "לקוח הושבת",
   "customer.reactivate": "לקוח הופעל מחדש",
+  "customer.set_group": "אוכלוסייה מיוחדת של לקוח שונתה",
+  "group.add": "אוכלוסייה מיוחדת נוספה",
+  "group.rename": "שם של אוכלוסייה מיוחדת שונה",
   "price.add": "מחיר נקבע",
   "plan.choose": "מסלול נבחר",
   "plan.correct": "מסלול תוקן",
@@ -71,6 +74,7 @@ export const TARGET_NAMES: Record<string, string> = {
   settings: "הגדרות",
   report: "דוח חודשי",
   opening_hours: "שעות פתיחה",
+  customer_group: "אוכלוסייה מיוחדת",
 };
 
 const FIELD_NAMES: Record<string, string> = {
@@ -81,6 +85,9 @@ const FIELD_NAMES: Record<string, string> = {
   date_of_birth: "תאריך לידה",
   notes: "הערות",
   active: "פעיל",
+  group: "אוכלוסייה מיוחדת",
+  // Special groups
+  name: "שם",
   // Staff
   display_name: "שם",
   role: "תפקיד",

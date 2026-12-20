@@ -32,6 +32,10 @@ PIN = "482913"
 MANAGER_ONLY = {
     ("PUT", "/api/customers/{customer_id}/date-of-birth"),
     ("POST", "/api/customers/{customer_id}/deactivate"),
+    ("PUT", "/api/customers/{customer_id}/group"),
+    ("GET", "/api/groups"),
+    ("POST", "/api/groups"),
+    ("PUT", "/api/groups/{group_id}"),
     ("POST", "/api/prices"),
     ("POST", "/api/customers/{customer_id}/plan"),
     ("POST", "/api/customers/{customer_id}/plan/corrections"),
@@ -134,6 +138,7 @@ def test_an_instructor_is_refused(
     # check comes first, so the answer is a 403, not a 404 or a 422.
     url = path.format(
         customer_id=1,
+        group_id=1,
         form_id=1,
         note_id=1,
         staff_id=1,

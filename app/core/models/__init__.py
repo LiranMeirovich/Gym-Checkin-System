@@ -10,6 +10,7 @@ from app.core.models.checkins import (
     CheckInMethod,
     not_cancelled,
 )
+from app.core.models.customer_groups import CustomerGroup, CustomerGroupChange
 from app.core.models.customers import Customer
 from app.core.models.doctor_notes import DoctorNote, ImageType
 from app.core.models.health_form_acceptances import HealthFormAcceptance
@@ -49,6 +50,8 @@ __all__ = [
     "CheckInMethod",
     "ChosenBy",
     "Customer",
+    "CustomerGroup",
+    "CustomerGroupChange",
     "DeliveryKind",
     "DeviceSession",
     "DoctorNote",

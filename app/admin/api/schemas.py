@@ -199,13 +199,44 @@ class LatestCustomers(Answer):
     customers: list[LatestCustomer]
 
 
+class GroupAnswer(Answer):
+    """A special group."""
+
+    id: int
+    name: str
+
+
+class GroupList(Answer):
+    """Every special group, by name."""
+
+    groups: list[GroupAnswer]
+
+
+class GroupNameRequest(BaseModel):
+    name: str = Field(max_length=200)
+
+
+class GroupRefused(Answer):
+    """400. ``invalid_name``: empty, over 50 characters or with invisible
+    ones. ``name_taken``: another group has it. Nothing was saved."""
+
+    error: Literal["invalid_name", "name_taken"]
+
+
+class CustomerGroupChoice(BaseModel):
+    """The customer's group from now on; ``None`` for none."""
+
+    group_id: int | None = Field(ge=1, le=MAX_ID)
+
+
 class CustomerDetails(CustomerSummary):
     """One customer's page. ``created_at`` is the gym's local time, with
-    its offset."""
+    its offset. ``group`` is their special group, if any."""
 
     date_of_birth: date
     notes: str
     created_at: datetime
+    group: GroupAnswer | None
 
 
 class NewCustomer(BaseModel):
