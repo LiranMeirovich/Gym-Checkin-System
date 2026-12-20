@@ -143,8 +143,10 @@ function Checkins() {
       if (data) return data;
       throw new Error(`GET /api/checkins/today failed: ${response.status}`);
     },
-    // An earlier day is on screen: only today's date is needed.
-    everyMs: picked ? false : CHECKINS_EVERY_MS,
+    // Paused only while an earlier day is on screen. A `?day=` of today or
+    // later shows today, so it keeps refreshing.
+    everyMs: (data) =>
+      data && picked && picked < data.day ? false : CHECKINS_EVERY_MS,
   });
   const today = todays.data?.day;
   // A day that isn't before today (an old or edited link) shows today.
@@ -172,9 +174,11 @@ function Checkins() {
           <DayPicker
             day={pastDay ?? today}
             today={today}
-            onPick={(day) =>
-              setParams(day === today ? {} : { day }, { replace: true })
-            }
+            onPick={(day) => {
+              setParams(day === today ? {} : { day }, { replace: true });
+              // Today's list was paused: don't wait for the next refresh.
+              if (day === today) void todays.refetch();
+            }}
           />
         )
       }
