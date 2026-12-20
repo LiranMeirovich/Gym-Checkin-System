@@ -2232,6 +2232,11 @@ export interface components {
             plan: components["schemas"]["Plan"];
             /** Amount Agorot */
             amount_agorot: number;
+            /**
+             * For Groups
+             * @default false
+             */
+            for_groups: boolean;
         };
         /**
          * PriceChanges
@@ -2245,10 +2250,13 @@ export interface components {
         };
         /**
          * PriceInEffect
-         * @description One plan's price this month. Both are ``None`` if it's not set yet.
+         * @description One plan's price this month, the regular one or the special
+         *     groups'. Both are ``None`` if it's not set yet.
          */
         PriceInEffect: {
             plan: components["schemas"]["Plan"];
+            /** For Groups */
+            for_groups: boolean;
             /** Amount Agorot */
             amount_agorot: number | null;
             /** Valid From Month */
@@ -2282,6 +2290,8 @@ export interface components {
             /** Id */
             id: number;
             plan: components["schemas"]["Plan"];
+            /** For Groups */
+            for_groups: boolean;
             /** Amount Agorot */
             amount_agorot: number;
             /** Valid From Month */
@@ -2295,7 +2305,8 @@ export interface components {
         /**
          * PricesRefused
          * @description 400: every part that breaks its rule, at once: ``valid_from_month``,
-         *     or a price by its plan (``monthly``). Nothing was saved.
+         *     or a price by its plan (``monthly``, or ``groups.monthly`` for the
+         *     special groups'). Nothing was saved.
          */
         PricesRefused: {
             /** Errors */

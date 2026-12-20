@@ -125,13 +125,18 @@ class PlanOverview:
 def plan_options(db: Session, month: Month) -> list[PlanOption]:
     """Each plan that can be chosen for a month, with what it costs in
     ``month``: what the customer page offers."""
-    return [PlanOption(plan, price_for(db, plan, month)) for plan in CHOOSABLE_PLANS]
+    return [
+        PlanOption(plan, price_for(db, plan, month, for_groups=False))
+        for plan in CHOOSABLE_PLANS
+    ]
 
 
 def check_in_options(db: Session, month: Month) -> list[PlanOption]:
     """What a check-in with no plan offers: the plans, then the punch
     card, each with what it costs in ``month``."""
-    return [PlanOption(plan, price_for(db, plan, month)) for plan in Plan]
+    return [
+        PlanOption(plan, price_for(db, plan, month, for_groups=False)) for plan in Plan
+    ]
 
 
 def covering_choice(db: Session, customer: Customer, month: Month) -> PlanChoice | None:
@@ -253,7 +258,7 @@ def _new_choice(
     covered = _first_active(db, customer, month, month)
     if covered is not None:
         raise MonthCoveredError(covered)
-    price = price_for(db, plan, month)
+    price = price_for(db, plan, month, for_groups=False)
     if price is None:
         raise PriceNotSetError(plan)
     choice = PlanChoice(
@@ -320,7 +325,7 @@ def correct_plan(
         covered = _first_active(db, customer, month, month, besides=choice)
         if covered is not None:
             raise MonthCoveredError(covered)
-        price = price_for(db, plan, month)
+        price = price_for(db, plan, month, for_groups=False)
         if price is None:
             raise PriceNotSetError(plan)
         if (plan, price.amount_agorot) == (choice.plan, choice.unit_price_agorot):

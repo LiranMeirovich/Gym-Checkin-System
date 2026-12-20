@@ -93,6 +93,7 @@ const FIELD_NAMES: Record<string, string> = {
   role: "תפקיד",
   // Prices and plans
   plan: "מסלול",
+  for_groups: "לאוכלוסיות מיוחדות",
   amount_agorot: "מחיר",
   unit_price_agorot: "מחיר",
   valid_from_month: "בתוקף מ־",

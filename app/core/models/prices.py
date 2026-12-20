@@ -1,10 +1,12 @@
 """The ``prices`` table: the manager's price table, one row per price change,
-one price per plan (design doc: "Plans, prices and billing", "Data model").
+one price per plan, and one per plan for the special groups (design doc:
+"Plans, prices and billing", "Special groups", "Data model").
 
 Rows are only ever added, so the table is also the price history. The row
 that applies to a month is the one with the latest ``valid_from_month`` up to
 that month, and among rows for the same month the newest (highest ``id``): a
-correction or a cancelled change is a new row too. The rules the database
+correction or a cancelled change is a new row too. The regular prices and
+the groups' (``for_groups``) never mix. The rules the database
 can't check (which months can be chosen, sensible amounts) live in
 ``app.core.prices``.
 """
@@ -12,7 +14,7 @@ can't check (which months can be chosen, sensible amounts) live in
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, Enum, Index, Integer
+from sqlalchemy import Boolean, CheckConstraint, Enum, Index, Integer
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.clock import utc_now
@@ -52,6 +54,11 @@ class Price(Base):
             " AND date(valid_from_month || '-01') IS valid_from_month || '-01'",
             name="valid_from_month_is_a_month",
         ),
+        # The special groups have no single entry.
+        CheckConstraint(
+            "NOT (for_groups AND plan = 'single_entry')",
+            name="groups_have_no_single_entry",
+        ),
         Index(None, "plan", "valid_from_month"),
     )
 
@@ -65,6 +72,10 @@ class Price(Base):
             length=20,
             values_callable=lambda plans: [plan.value for plan in plans],
         )
+    )
+    # The price every special group pays, instead of the regular one.
+    for_groups: Mapped[bool] = mapped_column(
+        Boolean(create_constraint=True, name="for_groups"), default=False
     )
     amount_agorot: Mapped[int] = mapped_column(Integer)
     valid_from_month: Mapped[Month]

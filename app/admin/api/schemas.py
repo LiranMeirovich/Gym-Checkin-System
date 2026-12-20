@@ -296,9 +296,11 @@ MonthText = Annotated[str, Field(pattern=r"^[1-9][0-9]{3}-(0[1-9]|1[0-2])$")]
 
 
 class PriceInEffect(Answer):
-    """One plan's price this month. Both are ``None`` if it's not set yet."""
+    """One plan's price this month, the regular one or the special
+    groups'. Both are ``None`` if it's not set yet."""
 
     plan: Plan
+    for_groups: bool
     amount_agorot: int | None
     valid_from_month: MonthText | None
 
@@ -309,6 +311,7 @@ class PriceRow(Answer):
 
     id: int
     plan: Plan
+    for_groups: bool
     amount_agorot: int
     valid_from_month: MonthText
     created_at: datetime
@@ -336,6 +339,8 @@ class PriceChange(BaseModel):
     plan: Plan
     # Strict, so "100" and 100.0 are malformed rather than quietly converted.
     amount_agorot: int = Field(strict=True)
+    # The special groups' price; the regular one by default.
+    for_groups: StrictBool = False
 
 
 class PriceChanges(BaseModel):
@@ -347,7 +352,8 @@ class PriceChanges(BaseModel):
 
 class PricesRefused(Answer):
     """400: every part that breaks its rule, at once: ``valid_from_month``,
-    or a price by its plan (``monthly``). Nothing was saved."""
+    or a price by its plan (``monthly``, or ``groups.monthly`` for the
+    special groups'). Nothing was saved."""
 
     errors: dict[str, Literal["invalid"]]
 

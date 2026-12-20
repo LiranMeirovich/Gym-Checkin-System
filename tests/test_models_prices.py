@@ -25,6 +25,7 @@ def insert(db: Session, **values: object) -> None:
     hand edit or a buggy query would."""
     row = {
         "plan": "monthly",
+        "for_groups": 0,
         "amount_agorot": 10000,
         "valid_from_month": "2026-11",
         "created_at": "2026-10-30 09:00:00.000000",
@@ -32,8 +33,9 @@ def insert(db: Session, **values: object) -> None:
     }
     db.execute(
         text(
-            "INSERT INTO prices (plan, amount_agorot, valid_from_month, created_at)"
-            " VALUES (:plan, :amount_agorot, :valid_from_month, :created_at)"
+            "INSERT INTO prices (plan, for_groups, amount_agorot,"
+            " valid_from_month, created_at) VALUES (:plan, :for_groups,"
+            " :amount_agorot, :valid_from_month, :created_at)"
         ),
         row,
     )
@@ -53,6 +55,7 @@ def test_a_row_reads_back_with_its_types_and_timestamp(db: Session) -> None:
 
     row = db.query(Price).one()
     assert row.plan is Plan.SINGLE_ENTRY
+    assert row.for_groups is False
     assert row.valid_from_month == Month(2026, 11)
     assert row.created_at.tzinfo is not None
 
@@ -70,6 +73,9 @@ def test_the_same_price_and_month_can_have_several_rows(db: Session) -> None:
         {"plan": "weekly"},
         # Tri-monthly plans were removed (decision 0058).
         {"plan": "tri_monthly"},
+        # The special groups have no single entry.
+        {"plan": "single_entry", "for_groups": 1},
+        {"for_groups": 2},
         {"amount_agorot": -1},
         {"amount_agorot": 100.5},
         {"amount_agorot": "a lot"},
@@ -87,7 +93,9 @@ def test_the_database_refuses_bad_rows(db: Session, bad: dict[str, object]) -> N
         insert(db, **bad)
 
 
-@pytest.mark.parametrize("missing", ["plan", "amount_agorot", "valid_from_month"])
+@pytest.mark.parametrize(
+    "missing", ["plan", "for_groups", "amount_agorot", "valid_from_month"]
+)
 def test_every_field_is_required(db: Session, missing: str) -> None:
     with pytest.raises(IntegrityError):
         insert(db, **{missing: None})

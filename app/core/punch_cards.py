@@ -209,7 +209,7 @@ def buy_card(
     current = active_card(db, customer, today)
     if current is not None:
         raise PunchCardActiveError(current.card)
-    price = price_for(db, Plan.PUNCH_CARD, month)
+    price = price_for(db, Plan.PUNCH_CARD, month, for_groups=False)
     if price is None:
         raise PriceNotSetError(Plan.PUNCH_CARD)
     stored = card_month(month)
