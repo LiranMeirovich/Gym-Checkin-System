@@ -94,6 +94,24 @@ Staff reach the admin app at `admin.<domain>` from any computer, through the sam
 
 **Everyone gets "Cloudflare Access required"** after Cloudflare's sign-in: the AUD tag or team domain in `.env` doesn't match the application. To see which, copy the `CF_Authorization` cookie's value in the browser's developer tools (Application → Cookies) and decode its middle part in that tab's Console: `JSON.parse(atob("<value>".split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))`. `aud` must equal `GYM_ACCESS_AUD`, and `iss` must be `https://` followed by `GYM_ACCESS_TEAM_DOMAIN`. The cookie is a month's sign-in: don't paste it anywhere else. Fix `.env`, then recreate the apps as in step 2. **"Cloudflare Access unavailable"** (503): the app couldn't fetch Cloudflare's signing keys; `docker compose logs admin` shows it, and it recovers on its own once Cloudflare is reachable.
 
+## The rate limit
+
+One Cloudflare rule slows down anyone guessing link codes or flooding the sign-up, health form and parent pages ([decision 0068](decisions/0068-rate-limits-at-cloudflare-and-a-daily-limit-on-parent-emails.md)). The Free plan allows one such rule, with these times fixed at 10 seconds.
+
+1. In the Cloudflare dashboard, open the **domain** → **Security → Security rules** (in older layouts **Security → WAF → Rate limiting rules**) → **Create rule → Rate limiting rule**. If a rule already exists there, stop: the Free plan has room for one only.
+2. Name it "Public forms", choose **Edit expression** and paste:
+   ```
+   (http.request.uri.path in {"/api/link" "/api/sign-up" "/api/health-form" "/api/health-form/for-parent" "/api/health-form/for-parent/resend" "/api/parent/form" "/api/parent/sign"})
+   ```
+3. Count by **IP**, **10** requests per **10 seconds**; action **Block**, for **10 seconds**. Leave the response as it is, then **Deploy**.
+4. Check it from any computer with bash (Git Bash on Windows). It sends 30 empty requests, which the app refuses, so nothing is saved:
+   ```bash
+   for i in $(seq 30); do curl -s -o /dev/null -w "%{http_code} " -d "" https://checkin.<domain>/api/parent/form; done; echo
+   ```
+   It prints `403` (the app's refusal), then `429` (Cloudflare's block). Cloudflare counts with a short delay, so the first `429` may come after more than 10. After 10 seconds without requests it's `403` again. Only `403`s: the rule isn't deployed, or its paths don't match.
+
+Check-in isn't in the rule on purpose: every phone on the gym's Wi-Fi shares one IP. A new public route that needs no login must be added to the expression by hand.
+
 ## Email
 
 The apps send the monthly report, and parents' links to sign an under-18's health form ([decision 0067](decisions/0067-a-parent-signs-an-under-18s-health-form-from-an-emailed-link.md)), through Gmail's SMTP with a Google account the gym owns, its main one or one used only for sending ([decision 0045](decisions/0045-report-delivery-steps-email-and-the-scheduled-job.md)). Prod refuses to start without `GYM_SMTP_HOST`, `GYM_SMTP_USER` and `GYM_SMTP_PASSWORD` (`GYM_SMTP_PORT` defaults to 587).
