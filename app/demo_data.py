@@ -35,6 +35,7 @@ from datetime import UTC, date, datetime
 from PIL import Image, ImageDraw
 from sqlalchemy.orm import Session
 
+from app.core import parent_approvals
 from app.core.checkins import check_in_manually
 from app.core.config import get_settings
 from app.core.customers import add_customer, deactivate_customer
@@ -46,6 +47,7 @@ from app.core.health_forms import (
     FORMS,
     Gender,
     check_form,
+    check_signing,
     local_today,
     save_form,
 )
@@ -54,6 +56,7 @@ from app.core.models import (
     CheckInMethod,
     ChosenBy,
     Customer,
+    EmailOutcome,
     Plan,
     PlanChoice,
     Price,
@@ -117,7 +120,6 @@ def _sign_form(
     gender: Gender,
     *,
     yes: tuple[str, ...] = (),
-    signer: str | None = None,
 ) -> None:
     """The customer signs today's form on their phone, answering "yes"
     to the questions in ``yes`` and "no" to the rest."""
@@ -127,11 +129,38 @@ def _sign_form(
         answers={q.key: q.key in yes for q in form.questions},
         details={},
         gender=gender,
-        signer_name=signer or f"{customer.first_name} {customer.last_name}",
+        signer_name=f"{customer.first_name} {customer.last_name}",
         confirmed=True,
         signature_png=_signature(),
     )
     save_form(db, customer, checked, today=local_today())
+
+
+def _ask_parent(db: Session, child: Customer, gender: Gender, address: str) -> str:
+    """The under-18 fills in today's form on their phone, all "no", and a
+    parent's email went out. Returns its link's token."""
+    checked = parent_approvals.check_request(
+        version=CURRENT_VERSION,
+        answers={q.key: False for q in FORMS[CURRENT_VERSION].questions},
+        details={},
+        gender=gender,
+        parent_email=address,
+    )
+    link = parent_approvals.submit(db, child, checked, today=local_today())
+    link.email.outcome = EmailOutcome.SENT
+    db.flush()
+    return link.token
+
+
+def _parent_signs(db: Session, token: str, signer: str) -> None:
+    today = local_today()
+    email = parent_approvals.open_link(db, token, today)
+    if email is None:
+        raise RuntimeError("the demo parent's link doesn't work")
+    signing = check_signing(
+        signer_name=signer, confirmed=True, signature_png=_signature()
+    )
+    parent_approvals.sign(db, email, signing, today=today)
 
 
 def _customer(
@@ -280,10 +309,16 @@ def fill(db: Session) -> None:
     _sign_form(db, maya, FEMALE)
     check_in_manually(db, maya, by=instructor)
 
-    # Under 18: the form is signed by a parent.
+    # Under 18: a parent signed from the emailed link.
     eitan = add("איתן", "גולן", "050-555-0105", date(2011, 2, 14))
-    _sign_form(db, eitan, MALE, signer="אבי גולן")
+    _parent_signs(db, _ask_parent(db, eitan, MALE, "avi@example.com"), "אבי גולן")
     choose_plan(db, eitan, Plan.MONTHLY, month, by=owner)
+
+    # Under 18, the parent hasn't signed yet: in today, marked on the
+    # check-in list.
+    roni = add("רוני", "שדה", "050-555-0114", date(2012, 8, 9))
+    _ask_parent(db, roni, FEMALE, "parent@example.com")
+    check_in_manually(db, roni, by=instructor)
 
     # Valid form, a punch card from last month with entries left, and its
     # partner: the card covers both.

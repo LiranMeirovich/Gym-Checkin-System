@@ -44,6 +44,7 @@ export const ACTION_NAMES: Record<string, string> = {
   "health_form.add_doctor_note": "אישור רפואי נוסף",
   "health_form.accept": "הצהרת בריאות אושרה בלי אישור רפואי",
   "health_form.fill_in": "הצהרת בריאות מולאה בעמדה",
+  "health_form.resend_to_parent": "מייל לחתימת הורה נשלח שוב",
   "doctor_note.open": "אישור רפואי נפתח",
   "checkin.manual": "כניסה ידנית",
   "checkin.cancel": "ביטול כניסה",
@@ -124,6 +125,7 @@ const FIELD_NAMES: Record<string, string> = {
   partner_customer_id: "שותף",
   link_code_id: "קוד חיבור",
   doctor_note_id: "אישור רפואי",
+  parent_email: "אימייל ההורה",
   revoked: "נותק",
 };
 

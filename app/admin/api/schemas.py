@@ -19,6 +19,7 @@ from app.core.health_form_pdf import SIGNATURE_MAX_BYTES
 from app.core.health_forms import FormField, FormState
 from app.core.http import Answer, DateOfBirth
 from app.core.models import CheckInMethod, ChosenBy, Customer, Plan
+from app.core.parent_approvals import Delivery
 from app.core.permissions import Permission, Role
 
 # SQLite's integer range. A bigger id can't exist, and SQLite would refuse
@@ -525,17 +526,31 @@ class LinkedPhones(Answer):
 # ── Health forms ────────────────────────────────────────────────────────
 
 
+class ParentRequest(Answer):
+    """An under-18's form waiting for a parent: where the last link went,
+    when (Israel time) and whether it got out. ``may_resend``: the same
+    address may be sent to again now; a corrected one always may."""
+
+    address: str
+    sent_at: datetime
+    delivery: Delivery
+    may_resend: bool
+
+
 class HealthFormStatus(Answer):
     """What staff see: ``valid``, ``needs_doctor_note`` (a "yes" answer
     waiting for the manager's review; only staff who review forms see it,
-    decision 0041) or ``missing`` (none, or expired). ``valid_until``: the
+    decision 0041), ``awaiting_parent`` (an under-18's form a parent hasn't
+    signed yet) or ``missing`` (none, or expired). ``valid_until``: the
     last day of the form that counts, or null for ``missing``.
     ``allows_check_in``: whether the customer may check in with it, the
-    server's rule, so the desk doesn't repeat it. Never the answers."""
+    server's rule, so the desk doesn't repeat it. ``parent_request``: set
+    while ``awaiting_parent``, for every role. Never the answers."""
 
     state: FormState
     valid_until: date | None
     allows_check_in: bool
+    parent_request: ParentRequest | None = None
 
 
 class CustomerFormEntry(Answer):
@@ -563,6 +578,9 @@ class HealthFormSummary(Answer):
     expires_on: date
     signer_name: str
     signed_by_guardian: bool
+    # The address whose emailed link the parent signed from, kept for good;
+    # null for a form signed any other way.
+    parent_email: str | None
     needs_doctor_note: bool
     # The doctor's notes added for this form, oldest first; each image is
     # opened (and logged) on its own.
@@ -635,6 +653,33 @@ class HealthFormRequest(BaseModel):
     signature: str = Field(max_length=SIGNATURE_DATA_URL_MAX_LENGTH)
 
 
+class HealthFormForParentRequest(BaseModel):
+    """A form an under-18 filled in, for a parent to sign from a link sent
+    to ``parent_email``. The same caps as ``HealthFormRequest``."""
+
+    version: str = Field(max_length=20)
+    answers: dict[str, StrictBool] = Field(max_length=50)
+    details: dict[
+        Annotated[str, StringConstraints(max_length=50)],
+        Annotated[str, StringConstraints(max_length=1000)],
+    ] = Field(default_factory=dict, max_length=10)
+    gender: str = Field(max_length=20)
+    parent_email: str = Field(max_length=300)
+
+
+class ParentEmailRequest(BaseModel):
+    parent_email: str = Field(max_length=300)
+
+
+class ParentEmailConflict(Answer):
+    """409. ``not_waiting``: no form waits for a parent any more (signed
+    meanwhile, or past its last day). ``too_soon``: the same address was
+    sent to less than 2 days ago. ``customer_inactive``: reactivate them
+    first. Nothing was sent."""
+
+    error: Literal["not_waiting", "too_soon", "customer_inactive"]
+
+
 class HealthFormRefused(Answer):
     """400: every field that breaks its rule, at once. Nothing was
     saved."""
@@ -644,10 +689,12 @@ class HealthFormRefused(Answer):
 
 class HealthFormConflict(Answer):
     """409. ``form_version_changed``: the form changed while the page was
-    open; reload it and fill it in again. ``customer_inactive``:
+    open, or the customer's age now calls for the other way of signing;
+    reload it and fill it in again. ``already_signed``: an under-18's form
+    a parent has signed is there already. ``customer_inactive``:
     reactivate them first. Nothing was saved."""
 
-    error: Literal["form_version_changed", "customer_inactive"]
+    error: Literal["form_version_changed", "already_signed", "customer_inactive"]
 
 
 # A shrunk phone photo is far smaller; 12 MB of image is 16 MB of base64.
@@ -842,6 +889,9 @@ class DayCheckIn(CheckInEntry):
     """One of a day's check-ins, with who checked in."""
 
     customer: CustomerName
+    # The customer's form still waits for a parent's signature now, however
+    # old the check-in is. Every role.
+    parent_signature_missing: bool
 
 
 class DayCheckIns(Answer):

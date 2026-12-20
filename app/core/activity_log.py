@@ -83,8 +83,12 @@ class Action(StrEnum):
     # (decision 0041).
     HEALTH_FORM_ACCEPT = "health_form.accept"
     # Staff opened the form on the admin PC and the customer signed it
-    # there (never the answers).
+    # there (never the answers). An under-18 doesn't sign: the target is the
+    # customer, and the parent's address is in after.
     HEALTH_FORM_FILL_IN = "health_form.fill_in"
+    # Staff sent a parent the link to sign an under-18's form again (the
+    # address before and after).
+    HEALTH_FORM_RESEND_TO_PARENT = "health_form.resend_to_parent"
     # The manager opened a doctor's note (its image).
     DOCTOR_NOTE_OPEN = "doctor_note.open"
 

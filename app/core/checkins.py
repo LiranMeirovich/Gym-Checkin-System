@@ -11,7 +11,8 @@ Every check-in runs the same checks in order:
 1. **A signed health form** that hasn't expired on the day, in Israel
    time. Without one, nothing is recorded (``HealthFormRequiredError``):
    the gym isn't insured (decision 0004). A form waiting for a doctor's
-   note lets the customer in; the manager reviews it (decision 0041).
+   note lets the customer in; the manager reviews it (decision 0041). So
+   does an under-18's form still waiting for a parent's signature.
 2. **Not a repeat:** a second check-in by the same customer within
    ``REPEAT_WINDOW`` of the last one that wasn't cancelled, by any method,
    in the same month, is

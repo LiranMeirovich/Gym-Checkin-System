@@ -7,7 +7,9 @@
 // an email failed) and when the last backup was made (red after 2 days
 // without one; the server decides).
 //
-// The owner and managers can also look at an earlier day's check-ins.
+// The owner and managers can also look at an earlier day's check-ins. A
+// row is amber while the customer's form still waits for a parent's
+// signature, whatever day it's from.
 //
 // Each list refreshes itself: today's check-ins every 15 seconds, the rest
 // every minute (they change a few times a day). Only the timed refreshes
@@ -202,7 +204,14 @@ function Checkins() {
             </thead>
             <tbody>
               {checkins.map((checkin) => (
-                <tr key={checkin.id}>
+                <tr
+                  key={checkin.id}
+                  className={
+                    checkin.parent_signature_missing
+                      ? styles.unsigned
+                      : undefined
+                  }
+                >
                   <td className={styles.time}>
                     {formatTime(checkin.checked_in_at)}
                   </td>
@@ -213,6 +222,11 @@ function Checkins() {
                         {" "}
                         <StatusBadge tone="stop">בוטלה</StatusBadge>
                       </>
+                    )}
+                    {checkin.parent_signature_missing && (
+                      <span className={styles.unsignedNote}>
+                        חתימת הורה דרושה
+                      </span>
                     )}
                   </td>
                 </tr>

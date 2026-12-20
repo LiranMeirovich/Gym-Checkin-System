@@ -68,6 +68,30 @@
   color: var(--steel);
 }
 
+/* A question the child answered, as the parent reads it. */
+.answered {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.answered span::before {
+  content: counter(question) ". ";
+  font-weight: 800;
+  color: var(--steel);
+}
+
+/* A "yes" is what the parent must not miss. */
+.yes {
+  align-self: start;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+
 /* Yes / No, and male / female: two big halves of one control. */
 .answers {
   display: grid;

@@ -1,12 +1,14 @@
 // The health form on the customer's phone: the shared form
-// (src/shared/HealthForm.tsx) wired to the public API.
+// (src/shared/HealthForm.tsx) wired to the public API. An under-18's goes
+// to a parent by email to sign; the child carries on to check in.
 import {
   HealthForm as SharedHealthForm,
   type FilledInForm,
-  type HealthFormField,
+  type FormForParent,
   type HealthFormPage,
   type SubmitOutcome,
 } from "../../shared/HealthForm";
+import type { HealthFormField } from "../../shared/healthFormErrors";
 import { api, type Schemas } from "../backend/client";
 
 type Status = Schemas["HealthFormStatus"];
@@ -20,15 +22,33 @@ async function load(): Promise<HealthFormPage> {
 }
 
 async function submit(form: FilledInForm): Promise<SubmitOutcome<Status>> {
-  const { data, error, response } = await api.POST("/api/health-form", {
-    body: form,
-  });
+  return outcomeOf(await api.POST("/api/health-form", { body: form }));
+}
+
+async function submitForParent(
+  form: FormForParent,
+): Promise<SubmitOutcome<Status>> {
+  return outcomeOf(
+    await api.POST("/api/health-form/for-parent", { body: form }),
+  );
+}
+
+function outcomeOf({
+  data,
+  error,
+  response,
+}: {
+  data?: Status;
+  error?: unknown;
+  response: Response;
+}): SubmitOutcome<Status> {
   if (data) return { outcome: "signed", status: data };
   if (response.status === 409) return { outcome: "version_changed" };
-  if (response.status === 400 && error && "errors" in error) {
+  if (response.status === 400) {
+    const { errors } = error as Schemas["HealthFormRefused"];
     return {
       outcome: "invalid",
-      fields: Object.keys(error.errors) as HealthFormField[],
+      fields: Object.keys(errors) as HealthFormField[],
     };
   }
   return { outcome: "refused", message: "משהו השתבש. נסו שוב בעוד רגע." };
@@ -45,6 +65,7 @@ export function HealthForm({ onSigned }: Props) {
       queryKey={QUERY_KEY}
       load={load}
       submit={submit}
+      submitForParent={submitForParent}
       onSigned={onSigned}
     />
   );

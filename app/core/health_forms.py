@@ -9,9 +9,15 @@ is a new version; ``CURRENT_VERSION`` is the one customers fill in.
 
 A form with any "yes" answer counts and lets the customer in; it waits for
 the manager's review, a doctor's note or their acceptance (decision 0041).
+
+An under-18's form is signed by a parent from a link in an email
+(``app.core.parent_approvals``). Until then it lets the child in too, as
+``AWAITING_PARENT``. A form an under-18 signed themselves, seen once their
+birth date is corrected, doesn't count (``_counts()``).
 """
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
@@ -36,6 +42,8 @@ from app.core.models import (
     DoctorNote,
     HealthForm,
     HealthFormAcceptance,
+    ParentForm,
+    ParentFormEmail,
     StaffUser,
 )
 from app.core.months import Month
@@ -163,6 +171,8 @@ class FormField(StrEnum):
     SIGNER_NAME = "signer_name"
     CONFIRMED = "confirmed"
     SIGNATURE = "signature"
+    # An under-18's form only: where the link for the parent goes.
+    PARENT_EMAIL = "parent_email"
 
 
 class InvalidHealthFormError(ValueError):
@@ -180,18 +190,20 @@ class FormVersionChangedError(ValueError):
     again."""
 
 
+class ParentSignsError(ValueError):
+    """The customer is under 18: a parent signs, from the link in an email
+    (``app.core.parent_approvals``). Nothing was saved."""
+
+
 @dataclass(frozen=True)
-class CheckedForm:
-    """A filled-in form that passed every check, ready to be signed and
-    saved. ``details`` holds only the non-empty lines."""
+class CheckedAnswers:
+    """What the customer filled in, checked; not signed. ``details`` holds
+    only the non-empty lines."""
 
     form: FormText
     answers: dict[str, bool]
     details: dict[str, str]
     gender: Gender
-    signer_name: str
-    # The clean copy from ``check_signature()``.
-    signature_png: bytes
 
     @property
     def needs_doctor_note(self) -> bool:
@@ -205,12 +217,60 @@ class CheckedForm:
             "gender": self.gender.value,
         }
 
+    def answers_json(self) -> str:
+        return json.dumps(self.answers_json_value(), ensure_ascii=False)
+
+    @classmethod
+    def stored(cls, version: str, answers_json: str) -> "CheckedAnswers":
+        """Read back what ``answers_json_value()`` stored, on the version it
+        was filled in on."""
+        value = json.loads(answers_json)
+        return cls(
+            form=FORMS[version],
+            answers=value["answers"],
+            details=value["details"],
+            gender=Gender(value["gender"]),
+        )
+
+
+@dataclass(frozen=True)
+class CheckedSigning:
+    """What the signer added, checked."""
+
+    signer_name: str
+    # The clean copy from ``check_signature()``.
+    signature_png: bytes
+
+
+@dataclass(frozen=True)
+class CheckedForm(CheckedAnswers):
+    """A filled-in and signed form that passed every check, ready to be
+    saved."""
+
+    signer_name: str
+    signature_png: bytes
+
+    @classmethod
+    def of(cls, filled_in: CheckedAnswers, signing: CheckedSigning) -> "CheckedForm":
+        return cls(
+            form=filled_in.form,
+            answers=filled_in.answers,
+            details=filled_in.details,
+            gender=filled_in.gender,
+            signer_name=signing.signer_name,
+            signature_png=signing.signature_png,
+        )
+
 
 class FormState(StrEnum):
     VALID = "valid"
     # Signed with a "yes" answer and waiting for the manager: a doctor's
     # note or their acceptance. Lets the customer in meanwhile (0041).
     NEEDS_DOCTOR_NOTE = "needs_doctor_note"
+    # An under-18's form, filled in but not yet signed by a parent. Lets
+    # the child in meanwhile; a "yes" in it reaches the manager only once
+    # it's signed.
+    AWAITING_PARENT = "awaiting_parent"
     # Never signed, or the newest form has expired.
     MISSING = "missing"
 
@@ -218,8 +278,9 @@ class FormState(StrEnum):
 @dataclass(frozen=True)
 class HealthFormStatus:
     """What staff and the phone see. ``valid_until`` is the last day of
-    the form that counts (also for ``NEEDS_DOCTOR_NOTE``); ``None`` when
-    there is none."""
+    the form that counts (also for ``NEEDS_DOCTOR_NOTE``), or for
+    ``AWAITING_PARENT`` the last day it lets the child in unsigned;
+    ``None`` when there is none."""
 
     state: FormState
     valid_until: date | None
@@ -228,23 +289,27 @@ class HealthFormStatus:
     def allows_check_in(self) -> bool:
         """Any signed form that hasn't expired lets the customer in. One
         waiting for a doctor's note does too: the manager reviews it
-        afterwards (decision 0041). Only a missing or expired form blocks
+        afterwards (decision 0041), and so does one waiting for a parent's
+        signature. Only a missing or expired form blocks
         (decision 0004)."""
         return self.state is not FormState.MISSING
 
     def as_entry_status(self) -> "HealthFormStatus":
-        """What the form means for getting in, for the customer's phone and
-        for staff who don't review forms: one waiting for the manager's
-        review is simply valid (decision 0041)."""
-        if self.state is FormState.NEEDS_DOCTOR_NOTE:
+        """What the form means for getting in, for the customer's phone:
+        one waiting for the manager's review (decision 0041) or for a
+        parent's signature is simply valid."""
+        if self.allows_check_in:
             return HealthFormStatus(FormState.VALID, self.valid_until)
         return self
 
     def as_seen_by(self, role: Role | str) -> "HealthFormStatus":
         """The status as a staff member with ``role`` sees it: only those
         who review forms (``health_forms.accept``) see one waiting for
-        review; to the rest it's its entry status (decision 0041)."""
-        if has_permission(role, Permission.HEALTH_FORMS_ACCEPT):
+        review; to the rest it's its entry status (decision 0041). One
+        waiting for a parent shows to everyone."""
+        if self.state is not FormState.NEEDS_DOCTOR_NOTE or has_permission(
+            role, Permission.HEALTH_FORMS_ACCEPT
+        ):
             return self
         return self.as_entry_status()
 
@@ -305,6 +370,26 @@ def _last_day_column() -> ColumnElement[date]:
     )
 
 
+def _counts(today: date) -> ColumnElement[bool]:
+    """The form in the query may count on ``today``: it hasn't expired, and
+    the right person signed it. One that a customer signed themselves while
+    under 18, by the birth date we have now, never counts: it was signed
+    under a wrong birth date, since corrected, and needs a parent."""
+    signed_as_adult = (
+        exists()
+        .where(
+            Customer.id == HealthForm.customer_id,
+            # As ``signed_by_guardian()``: born on 29 February, 18 on 1 March.
+            HealthForm.signed_on
+            >= func.date(Customer.date_of_birth, f"+{ADULT_AGE} years"),
+        )
+        .correlate(HealthForm)
+    )
+    return (_last_day_column() >= today) & (
+        HealthForm.signed_by_guardian | signed_as_adult
+    )
+
+
 def signed_by_guardian(customer: Customer, signed_on: date) -> bool:
     """Whether a parent or guardian signs: the customer is under 18 on
     the signing day."""
@@ -315,20 +400,12 @@ def signed_by_guardian(customer: Customer, signed_on: date) -> bool:
     return age < ADULT_AGE
 
 
-def check_form(
-    *,
-    version: str,
-    answers: dict[str, bool],
-    details: dict[str, str],
-    gender: str,
-    signer_name: str,
-    confirmed: bool,
-    signature_png: bytes,
-) -> CheckedForm:
-    """Check a filled-in form against the current version: every question
-    answered, details only where the form has a line for them, a gender, a
-    name, the confirmation box ticked and a usable signature image. The
-    name and details must be text the PDF can print exactly (Hebrew or
+def check_answers(
+    *, version: str, answers: dict[str, bool], details: dict[str, str], gender: str
+) -> CheckedAnswers:
+    """Check what the customer fills in against the current version: every
+    question answered, details only where the form has a line for them, and
+    a gender. Details must be text the PDF can print exactly (Hebrew or
     Latin letters, digits, punctuation), so the signed record never loses
     or garbles them."""
     if version != CURRENT_VERSION:
@@ -351,6 +428,24 @@ def check_form(
     if gender not in set(Gender):
         bad.add(FormField.GENDER)
 
+    if bad:
+        raise InvalidHealthFormError(bad)
+    return CheckedAnswers(
+        form=form,
+        # In the form's order, so the stored JSON reads like the form.
+        answers={q.key: answers[q.key] for q in form.questions},
+        details={key: text for key, text in cleaned_details.items() if text},
+        gender=Gender(gender),
+    )
+
+
+def check_signing(
+    *, signer_name: str, confirmed: bool, signature_png: bytes
+) -> CheckedSigning:
+    """Check what the signer adds: a name the PDF can print, the
+    confirmation box ticked and a usable signature image."""
+    bad: set[FormField] = set()
+
     name = " ".join(signer_name.split())
     if not 1 <= len(name) <= SIGNER_NAME_MAX_LENGTH or not is_printable(name):
         bad.add(FormField.SIGNER_NAME)
@@ -365,15 +460,37 @@ def check_form(
 
     if bad:
         raise InvalidHealthFormError(bad)
-    return CheckedForm(
-        form=form,
-        # In the form's order, so the stored JSON reads like the form.
-        answers={q.key: answers[q.key] for q in form.questions},
-        details={key: text for key, text in cleaned_details.items() if text},
-        gender=Gender(gender),
-        signer_name=name,
-        signature_png=signature,
-    )
+    return CheckedSigning(signer_name=name, signature_png=signature)
+
+
+def check_form(
+    *,
+    version: str,
+    answers: dict[str, bool],
+    details: dict[str, str],
+    gender: str,
+    signer_name: str,
+    confirmed: bool,
+    signature_png: bytes,
+) -> CheckedForm:
+    """Check a form filled in and signed at once: ``check_answers()`` and
+    ``check_signing()``, naming every bad field together."""
+    bad: set[FormField] = set()
+    try:
+        filled_in = check_answers(
+            version=version, answers=answers, details=details, gender=gender
+        )
+    except InvalidHealthFormError as refused:
+        bad |= refused.fields
+    try:
+        signing = check_signing(
+            signer_name=signer_name, confirmed=confirmed, signature_png=signature_png
+        )
+    except InvalidHealthFormError as refused:
+        bad |= refused.fields
+    if bad:
+        raise InvalidHealthFormError(bad)
+    return CheckedForm.of(filled_in, signing)
 
 
 @dataclass(frozen=True)
@@ -393,9 +510,12 @@ class FormPage:
     valid_until_if_signed: date
 
 
-def form_page(db: Session, customer: Customer, today: date) -> FormPage:
-    """The current form for ``customer``, on the phone or at the desk."""
-    form = FORMS[CURRENT_VERSION]
+def form_page(
+    db: Session, customer: Customer, today: date, *, version: str = CURRENT_VERSION
+) -> FormPage:
+    """The form for ``customer``, on the phone or at the desk: the current
+    one, or for a parent to sign, the ``version`` it was filled in on."""
+    form = FORMS[version]
     name = f"{customer.first_name} {customer.last_name}"
     return FormPage(
         form=form,
@@ -425,6 +545,8 @@ def save_form(
 ) -> HealthForm:
     """Sign and store a checked form for ``customer`` on ``today``, with
     its PDF snapshot. Works in the caller's transaction and never commits.
+    Raises ``ParentSignsError`` for an under-18, on the phone and at the
+    desk alike, or ``CustomerInactiveError``.
 
     ``by``: the staff member who opened the form on the admin PC for the
     customer to sign there; logged as ``health_form.fill_in`` (never the
@@ -432,9 +554,33 @@ def save_form(
     (decision 0031). The PDF is built inside the transaction (decision
     0031: moved out only if it proves slow).
     """
+    if signed_by_guardian(customer, today):
+        raise ParentSignsError("a parent signs for an under-18")
+    form = add_signed_form(db, customer, checked, today=today, guardian=False)
+    if by is not None:
+        record(
+            db,
+            by,
+            Action.HEALTH_FORM_FILL_IN,
+            Target.HEALTH_FORM,
+            form.id,
+            after={"customer_id": customer.id},
+        )
+    return form
+
+
+def add_signed_form(
+    db: Session,
+    customer: Customer,
+    checked: CheckedForm,
+    *,
+    today: date,
+    guardian: bool,
+) -> HealthForm:
+    """Store a form signed on ``today``, with its PDF. ``guardian``: a
+    parent signed it. Not logged: the callers do that."""
     if not customer.active:
         raise CustomerInactiveError("reactivate the customer first")
-    guardian = signed_by_guardian(customer, today)
     ends_on = new_form_last_day(today)
     document = render_snapshot(
         checked,
@@ -452,7 +598,7 @@ def save_form(
     form = HealthForm(
         customer_id=customer.id,
         form_version=checked.form.version,
-        answers_json=json.dumps(checked.answers_json_value(), ensure_ascii=False),
+        answers_json=checked.answers_json(),
         needs_doctor_note=checked.needs_doctor_note,
         signer_name=checked.signer_name,
         signed_by_guardian=guardian,
@@ -462,15 +608,6 @@ def save_form(
     )
     db.add(form)
     db.flush()
-    if by is not None:
-        record(
-            db,
-            by,
-            Action.HEALTH_FORM_FILL_IN,
-            Target.HEALTH_FORM,
-            form.id,
-            after={"customer_id": customer.id},
-        )
     return form
 
 
@@ -504,17 +641,71 @@ def health_form_status(
     db: Session, customer: Customer, today: date
 ) -> HealthFormStatus:
     """The customer's health form on ``today`` (an Israel-local date): the
-    status of ``counting_form()``."""
+    status of ``counting_form()``, or without one, of the form waiting for
+    a parent (``waiting_form()``)."""
+    waiting = waiting_form(db, customer, today)
+    if waiting is not None:
+        return HealthFormStatus(FormState.AWAITING_PARENT, waiting.expires_on)
     return status_of(db, counting_form(db, customer, today))
+
+
+def waiting_form(db: Session, customer: Customer, today: date) -> ParentForm | None:
+    """The form waiting for a parent's signature on ``today``: the newest
+    one the customer filled in, if it isn't signed, hasn't passed its last
+    day, and no signed form counts. A signed form always comes first, so
+    one signed another way (a corrected birth date made the customer an
+    adult) ends the wait."""
+    if counting_form(db, customer, today) is not None:
+        return None
+    newest = db.scalar(
+        select(ParentForm)
+        .where(ParentForm.customer_id == customer.id)
+        .order_by(ParentForm.id.desc())
+        .limit(1)
+    )
+    if newest is None or newest.expires_on < today:
+        return None
+    signed = exists().where(
+        ParentFormEmail.parent_form_id == newest.id,
+        ParentFormEmail.health_form_id.is_not(None),
+    )
+    return None if db.scalar(select(signed)) else newest
+
+
+def awaiting_parent(db: Session, customer_ids: Iterable[int], today: date) -> set[int]:
+    """Which of these customers have a ``waiting_form()`` on ``today``, in
+    one query, for a list of check-ins."""
+    newest = (
+        select(func.max(ParentForm.id))
+        .where(ParentForm.customer_id.in_(set(customer_ids)))
+        .group_by(ParentForm.customer_id)
+    )
+    signed = exists().where(
+        ParentFormEmail.parent_form_id == ParentForm.id,
+        ParentFormEmail.health_form_id.is_not(None),
+    )
+    counts = exists().where(
+        HealthForm.customer_id == ParentForm.customer_id, _counts(today)
+    )
+    return set(
+        db.scalars(
+            select(ParentForm.customer_id).where(
+                ParentForm.id.in_(newest),
+                ParentForm.expires_on >= today,
+                ~signed,
+                ~counts,
+            )
+        )
+    )
 
 
 def counting_form(db: Session, customer: Customer, today: date) -> HealthForm | None:
     """The form that counts for ``customer`` on ``today``: the newest one
-    that hasn't expired, even if an older one has no "yes" (a newer "yes"
+    that hasn't expired and the right person signed (``_counts()``), even if an older one has no "yes" (a newer "yes"
     means their health changed). ``None`` when there is none."""
     return db.scalars(
         select(HealthForm)
-        .where(HealthForm.customer_id == customer.id, _last_day_column() >= today)
+        .where(HealthForm.customer_id == customer.id, _counts(today))
         .order_by(HealthForm.signed_on.desc(), HealthForm.id.desc())
         .limit(1)
     ).first()
@@ -569,7 +760,7 @@ def forms_expiring(db: Session, today: date) -> list[CustomerForm]:
 
 def _counting_forms(today: date) -> Select[tuple[HealthForm, Customer]]:
     """Each active customer's form that counts on ``today``, the same
-    rule as ``counting_form()``: their newest form that hasn't expired."""
+    rule as ``counting_form()``: their newest one that ``_counts()``."""
     ranked = (
         select(
             HealthForm.id,
@@ -580,7 +771,7 @@ def _counting_forms(today: date) -> Select[tuple[HealthForm, Customer]]:
             )
             .label("rank"),
         )
-        .where(_last_day_column() >= today)
+        .where(_counts(today))
         .subquery()
     )
     return (

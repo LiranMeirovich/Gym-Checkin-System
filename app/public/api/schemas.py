@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, StrictBool, StringConstraints
 
 from app.core.checkins import Outcome
 from app.core.health_form_pdf import SIGNATURE_MAX_BYTES
-from app.core.health_forms import FormField, FormState
+from app.core.health_forms import FormField, FormState, Gender
 from app.core.http import Answer, DateOfBirth
 from app.core.models import Plan
 
@@ -34,6 +34,9 @@ class Me(Answer):
 
     first_name: str
     health_form: "HealthFormStatus"
+    # An under-18 whose parent hasn't signed for 2 days: the address the
+    # link went to, for the page to ask about before checking in. Else null.
+    remind_parent_email: str | None
 
 
 class NotLinked(Answer):
@@ -89,9 +92,9 @@ class PhoneTaken(Answer):
 
 
 class HealthFormStatus(Answer):
-    """The customer's health form today. ``valid`` lets them check in;
-    ``needs_doctor_note`` (a "yes" answer) and ``missing`` (none, or
-    expired) don't. ``valid_until``: the last day of the form that counts,
+    """The customer's health form today: ``valid`` lets them check in,
+    ``missing`` (none, or expired) doesn't. The other states are the
+    staff's business and are sent as ``valid``. ``valid_until``: the last day of the form that counts,
     or null for ``missing``."""
 
     state: FormState
@@ -129,9 +132,8 @@ class HealthFormPage(Answer):
     valid_until_if_signed: date
 
 
-class HealthFormRequest(BaseModel):
-    """A filled-in form. ``signature`` is the signature pad's PNG as a
-    data URL (``data:image/png;base64,...``). The caps only keep junk out;
+class FormAnswers(BaseModel):
+    """What the customer fills in. The caps only keep junk out;
     ``app.core.health_forms`` has the real rules."""
 
     version: str = Field(max_length=20)
@@ -142,9 +144,29 @@ class HealthFormRequest(BaseModel):
         Annotated[str, StringConstraints(max_length=1000)],
     ] = Field(default_factory=dict, max_length=10)
     gender: str = Field(max_length=20)
+
+
+class FormSigning(BaseModel):
+    """What the signer adds. ``signature`` is the signature pad's PNG as a
+    data URL (``data:image/png;base64,...``)."""
+
     signer_name: str = Field(max_length=200)
     confirmed: StrictBool
     signature: str = Field(max_length=SIGNATURE_DATA_URL_MAX_LENGTH)
+
+
+class HealthFormRequest(FormAnswers, FormSigning):
+    """A form filled in and signed by an adult."""
+
+
+class ParentEmail(BaseModel):
+    """Where the link for a parent to sign goes."""
+
+    parent_email: str = Field(max_length=300)
+
+
+class HealthFormForParentRequest(FormAnswers, ParentEmail):
+    """A form an under-18 filled in, for a parent to sign."""
 
 
 class HealthFormRefused(Answer):
@@ -155,10 +177,67 @@ class HealthFormRefused(Answer):
 
 
 class FormVersionChanged(Answer):
-    """409: the form changed while the page was open. Reload the form
-    and fill it in again."""
+    """409: the form changed while the page was open: its wording, or who
+    signs it (the customer turned 18, or their birth date was corrected).
+    Reload the form and fill it in again."""
 
     detail: Literal["form_version_changed"] = "form_version_changed"
+
+
+# ── A parent signing (no login: the link's token is the key) ────────────
+
+
+class ParentLink(BaseModel):
+    """The token from the emailed link. In the body, never the address, so
+    it reaches no log."""
+
+    token: str = Field(max_length=100)
+
+
+class ParentSigningRequest(ParentLink, FormSigning):
+    """The parent's name, confirmation and signature."""
+
+
+class AnsweredQuestion(Answer):
+    text: str
+    answer: bool
+    # The free-text line after the question; null when it has none or it
+    # was left empty.
+    details: str | None
+
+
+class ParentFormPage(Answer):
+    """The form a child filled in, for a parent to read and sign."""
+
+    title: str
+    customer_name: str
+    date_of_birth: date
+    phone: str
+    gender: Gender
+    wording_note: str
+    part_a_title: str
+    part_a_notes: list[str]
+    questions_intro: str
+    questions: list[AnsweredQuestion]
+    part_b_title: str
+    declaration: list[str]
+    guardian_title: str
+    guardian_consent: str
+    # What the signed form's "valid until" will say if signed today.
+    valid_until_if_signed: date
+
+
+class ParentSigned(Answer):
+    """The form is signed, and counts until ``valid_until``."""
+
+    valid_until: date
+
+
+class LinkNotValid(Answer):
+    """404: the link doesn't work. One answer for every reason (unknown,
+    signed already, replaced or expired)."""
+
+    detail: Literal["link_not_valid"] = "link_not_valid"
 
 
 # ── Check-in ────────────────────────────────────────────────────────────
