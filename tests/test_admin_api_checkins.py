@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.admin.main import app
 from app.core import checkins, months, pins, punch_cards
 from app.core.db import get_engine
+from app.core.groups import add_group, set_group
 from app.core.models import (
     CheckIn,
     CheckInCancellation,
@@ -612,3 +613,48 @@ def test_an_instructor_may_cancel_none(
     now = desk_checkin(db, customer, instructor, NOW)
 
     assert history(as_instructor, customer) == {now: False}
+
+
+# A special group's member
+
+
+def join_group(db: Session, customer: Customer, by: StaffUser) -> None:
+    """Put the customer in a group, with the groups' monthly price set."""
+    set_group(db, customer, add_group(db, "Made-up group", by=by), by=by)
+    db.add(
+        Price(
+            plan=Plan.MONTHLY,
+            for_groups=True,
+            amount_agorot=15000,
+            valid_from_month=Month(2026, 1),
+        )
+    )
+    db.commit()
+
+
+def test_an_instructor_picks_for_a_special_groups_member(
+    as_instructor: Staff,
+    db: Session,
+    manager: StaffUser,
+    customer: Customer,
+    valid_form: None,
+    prices: None,
+) -> None:
+    join_group(db, customer, by=manager)
+
+    asked = as_instructor.check_in(customer.id)
+
+    assert asked.status_code == 409
+    assert asked.json()["error"] == "plan_required"
+    assert [(o["plan"], o["amount_agorot"]) for o in asked.json()["options"]] == [
+        ("monthly", 15000),
+        ("punch_card", None),
+    ]
+    assert recorded(db) == []
+
+    unset = as_instructor.check_in(customer.id, {"plan": "punch_card"})
+    assert (unset.status_code, unset.json()) == (409, {"error": "price_not_set"})
+
+    picked = as_instructor.check_in(customer.id, {"plan": "monthly"})
+    assert picked.status_code == 200
+    assert [choice.unit_price_agorot for choice in choices(db)] == [15000]

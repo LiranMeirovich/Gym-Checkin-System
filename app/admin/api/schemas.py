@@ -435,7 +435,7 @@ class PlanStatus(Answer):
     """``covering`` is the choice covering ``current_month``, or ``None``;
     ``correctable`` says whether it may be changed or cleared (it started
     this month) and no punch card counts. ``options`` are the plans the
-    customer page offers;
+    customer page offers this customer, at their prices;
     ``check_in_options`` what a check-in with no plan offers (the plans and
     the punch card). ``history`` is every choice, latest month first.
 
@@ -489,8 +489,8 @@ class PlanChoiceRequest(BaseModel):
 
 class PlanRefused(Answer):
     """400. ``month_not_choosable``: not the current month.
-    ``not_a_choice``: a punch card is bought at a check-in, never chosen
-    here. ``price_not_set``: the manager hasn't entered this plan's price.
+    ``not_a_choice``: a punch card, bought at a check-in and never chosen
+    here, or single entry for a special group's member. ``price_not_set``: the manager hasn't entered this plan's price.
     Nothing was saved."""
 
     error: Literal["month_not_choosable", "not_a_choice", "price_not_set"]
@@ -771,7 +771,8 @@ class ManualCheckInRequest(BaseModel):
     entry (ignored if a plan or an active card covers the customer). Only
     staff with ``plans.choose`` may send one; an instructor leaves it out
     and gets single entry when nothing covers the customer (decision
-    0017)."""
+    0017). For a special group's member, who has no single entry, every
+    role sends one."""
 
     plan: Plan | None = None
 
@@ -817,8 +818,8 @@ class CheckInHealthFormRequired(Answer):
 
 
 class CheckInPlanRequired(Answer):
-    """409: no plan covers ``month``, no punch card counts today, and the
-    manager didn't pick one; nothing was recorded. Ask for one from
+    """409: no plan covers ``month``, no punch card counts today, and none
+    this customer can have was picked; nothing was recorded. Ask for one from
     ``options`` (the plans and the punch card) and send it."""
 
     error: Literal["plan_required"] = "plan_required"
@@ -875,7 +876,8 @@ class HoursPictureRefused(Answer):
 
 
 class CheckInForbidden(Answer):
-    """403: a plan was sent by staff who may not choose plans."""
+    """403: a plan was sent by staff who may not choose plans, for a
+    customer who isn't in a special group."""
 
     error: Literal["plan_not_allowed"] = "plan_not_allowed"
 

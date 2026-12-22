@@ -58,7 +58,8 @@ class Permission(StrEnum):
 
     # Pick a plan for a month that has none. Instructors don't get it: their
     # manual check-in records single entry instead (design doc: "The
-    # monthly choice"). That rule lives in the check-in logic, not here.
+    # monthly choice"), or, for a special group's member, asks them for a
+    # plan or a punch card. That rule lives in the check-in logic, not here.
     PLANS_CHOOSE = "plans.choose"
     # Change or clear a plan already chosen.
     PLANS_CORRECT = "plans.correct"

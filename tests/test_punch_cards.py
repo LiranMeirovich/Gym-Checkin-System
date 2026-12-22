@@ -653,9 +653,13 @@ def test_a_punch_card_is_never_a_plan_choice(
     assert cards(db) == []
 
 
-def test_only_check_in_offers_the_card(db: Session, prices: None) -> None:
-    assert [o.plan for o in check_in_options(db, THIS_MONTH)] == list(Plan)
-    assert Plan.PUNCH_CARD not in [o.plan for o in plan_options(db, THIS_MONTH)]
+def test_only_check_in_offers_the_card(
+    db: Session, customer: Customer, prices: None
+) -> None:
+    assert [o.plan for o in check_in_options(db, customer, THIS_MONTH)] == list(Plan)
+    assert Plan.PUNCH_CARD not in [
+        o.plan for o in plan_options(db, customer, THIS_MONTH)
+    ]
 
 
 # History

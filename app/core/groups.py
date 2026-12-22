@@ -84,6 +84,12 @@ def group_of(db: Session, customer: Customer) -> CustomerGroup | None:
     return None if change is None else change.group
 
 
+def in_a_group(db: Session, customer: Customer) -> bool:
+    """Whether ``customer`` is in any special group now: then they pay the
+    groups' prices, and have no single entry."""
+    return group_of(db, customer) is not None
+
+
 def set_group(
     db: Session, customer: Customer, group: CustomerGroup | None, *, by: StaffUser
 ) -> None:

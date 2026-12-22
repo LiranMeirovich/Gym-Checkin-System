@@ -10,8 +10,8 @@ React shows:
   plan status too). The card says who bought it and who it's shared with.
 - ``POST /api/customers/{id}/plan``: choose a plan for the current month,
   answering with the updated status. Manager only (``plans.choose``). A
-  wrong month, the punch card (bought only at a check-in) or an unset
-  price is a 400; a covered month, an active punch card or an inactive
+  wrong month, the punch card (bought only at a check-in), single entry
+  for a special group's member or an unset price is a 400; a covered month, an active punch card or an inactive
   customer is a 409. Nothing is saved on either.
 - ``POST /api/customers/{id}/plan/corrections``: replace one of the
   customer's choices with another plan, or clear it (``plan: null``),
@@ -143,7 +143,8 @@ def status_of(db: DbSession, customer: Customer) -> PlanStatus:
         correctable=overview.correctable and active is None,
         options=plan_offers(overview.options, overview.current_month),
         check_in_options=plan_offers(
-            core.check_in_options(db, overview.current_month), overview.current_month
+            core.check_in_options(db, customer, overview.current_month),
+            overview.current_month,
         ),
         history=[_row(choice, overview.replaced_by) for choice in overview.history],
         punch_card=None if active is None else _card_row(db, active),
