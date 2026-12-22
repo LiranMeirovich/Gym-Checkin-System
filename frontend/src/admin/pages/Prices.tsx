@@ -1,5 +1,6 @@
 // The price table: what's in effect this month, upcoming changes and the
-// full history, for all staff. The manager also gets the change form. Hiding
+// full history, for all staff: the regular prices, and the ones every special
+// group pays. The manager also gets the change form. Hiding
 // the form is never the protection: the server checks `prices.edit`.
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,12 +8,15 @@ import { api, type Schemas } from "../backend/client";
 import { formatDate } from "../customers";
 import { can } from "../roles";
 import {
+  GROUP_PLANS,
   PLANS,
-  PLAN_NAMES,
   formatMonth,
   formatShekels,
+  priceField,
+  priceName,
   priceRowName,
   shekelsToAgorot,
+  type Plan,
 } from "../prices";
 import { useSession } from "../session";
 import { Field, PageHead } from "../layout/ui";
@@ -66,8 +70,11 @@ export function Prices() {
 }
 
 function Current({ overview }: { overview: Overview }) {
-  function cell(plan: string) {
-    const price = overview.current.find((c) => c.plan === plan);
+  function cell(plan: Plan, forGroups: boolean) {
+    if (forGroups && !GROUP_PLANS.includes(plan)) return <NoGroupPrice />;
+    const price = overview.current.find(
+      (c) => c.plan === plan && c.for_groups === forGroups,
+    );
     if (price?.amount_agorot == null || !price.valid_from_month) {
       return <span className={styles.notSet}>לא נקבע</span>;
     }
@@ -94,7 +101,8 @@ function Current({ overview }: { overview: Overview }) {
           <thead>
             <tr>
               <th>תוכנית</th>
-              <th>מחיר</th>
+              <th>מחיר רגיל</th>
+              <th>אוכלוסיות מיוחדות</th>
             </tr>
           </thead>
           <tbody>
@@ -103,7 +111,8 @@ function Current({ overview }: { overview: Overview }) {
                 <th scope="row">
                   {priceRowName(plan, overview.punch_card_entries)}
                 </th>
-                <td>{cell(plan)}</td>
+                <td>{cell(plan, false)}</td>
+                <td>{cell(plan, true)}</td>
               </tr>
             ))}
           </tbody>
@@ -111,6 +120,11 @@ function Current({ overview }: { overview: Overview }) {
       </div>
     </>
   );
+}
+
+/** Special groups have no single entry, so there's no price to show. */
+function NoGroupPrice() {
+  return <span className={ui.muted}>אין</span>;
 }
 
 function Rows({
@@ -143,7 +157,7 @@ function Rows({
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id}>
-                  <td>{PLAN_NAMES[row.plan]}</td>
+                  <td>{priceName(row.plan, row.for_groups)}</td>
                   <td>
                     <span dir="ltr">{formatShekels(row.amount_agorot)}</span>
                   </td>
@@ -180,13 +194,16 @@ function ChangeForm({ overview }: { overview: Overview }) {
 
     const prices: Schemas["PriceChange"][] = [];
     const notAmounts = new Set<string>();
-    // A price's field, and the API's name for it in a refusal, is its plan.
-    for (const plan of PLANS) {
-      const text = amounts[plan]?.trim();
-      if (!text) continue;
-      const amount_agorot = shekelsToAgorot(text);
-      if (amount_agorot === null) notAmounts.add(plan);
-      else prices.push({ plan, amount_agorot });
+    // A price's field is the API's name for it in a refusal.
+    for (const for_groups of [false, true]) {
+      for (const plan of for_groups ? GROUP_PLANS : PLANS) {
+        const field = priceField(plan, for_groups);
+        const text = amounts[field]?.trim();
+        if (!text) continue;
+        const amount_agorot = shekelsToAgorot(text);
+        if (amount_agorot === null) notAmounts.add(field);
+        else prices.push({ plan, amount_agorot, for_groups });
+      }
     }
     setErrors(notAmounts);
     if (notAmounts.size > 0) return;
@@ -222,6 +239,29 @@ function ChangeForm({ overview }: { overview: Overview }) {
     }
   }
 
+  function amountBox(plan: Plan, forGroups: boolean) {
+    const field = priceField(plan, forGroups);
+    return (
+      <>
+        <input
+          className={styles.amountInput}
+          aria-label={priceName(plan, forGroups)}
+          inputMode="decimal"
+          dir="ltr"
+          value={amounts[field] ?? ""}
+          onChange={(event) =>
+            setAmounts({ ...amounts, [field]: event.target.value })
+          }
+        />
+        {errors.has(field) && (
+          <span role="alert">
+            סכום בין ₪0.01 ל-₪10,000, עד שתי ספרות אחרי הנקודה
+          </span>
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       <h2 className={ui.sectionTitle}>שינוי מחירים</h2>
@@ -255,7 +295,8 @@ function ChangeForm({ overview }: { overview: Overview }) {
           <thead>
             <tr>
               <th>תוכנית</th>
-              <th>מחיר (₪)</th>
+              <th>מחיר רגיל (₪)</th>
+              <th>אוכלוסיות מיוחדות (₪)</th>
             </tr>
           </thead>
           <tbody>
@@ -264,21 +305,12 @@ function ChangeForm({ overview }: { overview: Overview }) {
                 <th scope="row">
                   {priceRowName(plan, overview.punch_card_entries)}
                 </th>
+                <td>{amountBox(plan, false)}</td>
                 <td>
-                  <input
-                    className={styles.amountInput}
-                    aria-label={priceRowName(plan, overview.punch_card_entries)}
-                    inputMode="decimal"
-                    dir="ltr"
-                    value={amounts[plan] ?? ""}
-                    onChange={(event) =>
-                      setAmounts({ ...amounts, [plan]: event.target.value })
-                    }
-                  />
-                  {errors.has(plan) && (
-                    <span role="alert">
-                      סכום בין ₪0.01 ל-₪10,000, עד שתי ספרות אחרי הנקודה
-                    </span>
+                  {GROUP_PLANS.includes(plan) ? (
+                    amountBox(plan, true)
+                  ) : (
+                    <NoGroupPrice />
                   )}
                 </td>
               </tr>

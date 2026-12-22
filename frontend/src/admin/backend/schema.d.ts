@@ -211,6 +211,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Groups */
+        get: operations["groups_api_groups_get"];
+        put?: never;
+        /** Add */
+        post: operations["add_api_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename */
+        put: operations["rename_api_groups__group_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/{customer_id}/group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Customer Group */
+        put: operations["set_customer_group_api_customers__customer_id__group_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/prices": {
         parameters: {
             query?: never;
@@ -1091,7 +1143,8 @@ export interface components {
         };
         /**
          * CheckInForbidden
-         * @description 403: a plan was sent by staff who may not choose plans.
+         * @description 403: a plan was sent by staff who may not choose plans, for a
+         *     customer who isn't in a special group.
          */
         CheckInForbidden: {
             /**
@@ -1166,8 +1219,8 @@ export interface components {
         CheckInMethod: "phone" | "manual";
         /**
          * CheckInPlanRequired
-         * @description 409: no plan covers ``month``, no punch card counts today, and the
-         *     manager didn't pick one; nothing was recorded. Ask for one from
+         * @description 409: no plan covers ``month``, no punch card counts today, and none
+         *     this customer can have was picked; nothing was recorded. Ask for one from
          *     ``options`` (the plans and the punch card) and send it.
          */
         CheckInPlanRequired: {
@@ -1293,7 +1346,7 @@ export interface components {
         /**
          * CustomerDetails
          * @description One customer's page. ``created_at`` is the gym's local time, with
-         *     its offset.
+         *     its offset. ``group`` is their special group, if any.
          */
         CustomerDetails: {
             /** Id */
@@ -1318,6 +1371,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            group: components["schemas"]["GroupAnswer"] | null;
         };
         /**
          * CustomerEdit
@@ -1359,6 +1413,14 @@ export interface components {
         CustomerForms: {
             /** Forms */
             forms: components["schemas"]["CustomerFormEntry"][];
+        };
+        /**
+         * CustomerGroupChoice
+         * @description The customer's group from now on; ``None`` for none.
+         */
+        CustomerGroupChoice: {
+            /** Group Id */
+            group_id: number | null;
         };
         /**
          * CustomerList
@@ -1527,6 +1589,41 @@ export interface components {
          * @enum {string}
          */
         FormState: "valid" | "needs_doctor_note" | "awaiting_parent" | "missing";
+        /**
+         * GroupAnswer
+         * @description A special group.
+         */
+        GroupAnswer: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * GroupList
+         * @description Every special group, by name.
+         */
+        GroupList: {
+            /** Groups */
+            groups: components["schemas"]["GroupAnswer"][];
+        };
+        /** GroupNameRequest */
+        GroupNameRequest: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * GroupRefused
+         * @description 400. ``invalid_name``: empty, over 50 characters or with invisible
+         *     ones. ``name_taken``: another group has it. Nothing was saved.
+         */
+        GroupRefused: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "invalid_name" | "name_taken";
+        };
         /**
          * GymSettingsAnswer
          * @description The current settings. ``problems`` lists the settings whose stored
@@ -1893,7 +1990,8 @@ export interface components {
          *     entry (ignored if a plan or an active card covers the customer). Only
          *     staff with ``plans.choose`` may send one; an instructor leaves it out
          *     and gets single entry when nothing covers the customer (decision
-         *     0017).
+         *     0017). For a special group's member, who has no single entry, every
+         *     role sends one.
          */
         ManualCheckInRequest: {
             plan?: components["schemas"]["Plan"] | null;
@@ -1992,7 +2090,7 @@ export interface components {
          * @description Everything a role can be allowed to do, named ``<area>.<action>``.
          * @enum {string}
          */
-        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "checkins.manual" | "checkins.cancel" | "checkins.view_past" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
+        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "customers.set_group" | "checkins.manual" | "checkins.cancel" | "checkins.view_past" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
         /** PinReset */
         PinReset: {
             /** Pin */
@@ -2090,8 +2188,8 @@ export interface components {
         /**
          * PlanRefused
          * @description 400. ``month_not_choosable``: not the current month.
-         *     ``not_a_choice``: a punch card is bought at a check-in, never chosen
-         *     here. ``price_not_set``: the manager hasn't entered this plan's price.
+         *     ``not_a_choice``: a punch card, bought at a check-in and never chosen
+         *     here, or single entry for a special group's member. ``price_not_set``: the manager hasn't entered this plan's price.
          *     Nothing was saved.
          */
         PlanRefused: {
@@ -2106,7 +2204,7 @@ export interface components {
          * @description ``covering`` is the choice covering ``current_month``, or ``None``;
          *     ``correctable`` says whether it may be changed or cleared (it started
          *     this month) and no punch card counts. ``options`` are the plans the
-         *     customer page offers;
+         *     customer page offers this customer, at their prices;
          *     ``check_in_options`` what a check-in with no plan offers (the plans and
          *     the punch card). ``history`` is every choice, latest month first.
          *
@@ -2136,6 +2234,11 @@ export interface components {
             plan: components["schemas"]["Plan"];
             /** Amount Agorot */
             amount_agorot: number;
+            /**
+             * For Groups
+             * @default false
+             */
+            for_groups: boolean;
         };
         /**
          * PriceChanges
@@ -2149,10 +2252,13 @@ export interface components {
         };
         /**
          * PriceInEffect
-         * @description One plan's price this month. Both are ``None`` if it's not set yet.
+         * @description One plan's price this month, the regular one or the special
+         *     groups'. Both are ``None`` if it's not set yet.
          */
         PriceInEffect: {
             plan: components["schemas"]["Plan"];
+            /** For Groups */
+            for_groups: boolean;
             /** Amount Agorot */
             amount_agorot: number | null;
             /** Valid From Month */
@@ -2186,6 +2292,8 @@ export interface components {
             /** Id */
             id: number;
             plan: components["schemas"]["Plan"];
+            /** For Groups */
+            for_groups: boolean;
             /** Amount Agorot */
             amount_agorot: number;
             /** Valid From Month */
@@ -2199,7 +2307,8 @@ export interface components {
         /**
          * PricesRefused
          * @description 400: every part that breaks its rule, at once: ``valid_from_month``,
-         *     or a price by its plan (``monthly``). Nothing was saved.
+         *     or a price by its plan (``monthly``, or ``groups.monthly`` for the
+         *     special groups'). Nothing was saved.
          */
         PricesRefused: {
             /** Errors */
@@ -2413,7 +2522,9 @@ export interface components {
          *     ``ends_on`` is the latest one's end, ``None`` for single entry.
          *     ``shared_card_of`` has, for each of ``plans``, the buyer's name when
          *     it's a punch card shared with this customer, else ``None``; it's empty
-         *     when none is (decision 0057).
+         *     when none is (decision 0057). ``group`` is the special group they were in
+         *     when the month ended, or ``None``; the rows come sorted by it, ``None``
+         *     first, for a section each.
          */
         ReportRowAnswer: {
             /** First Name */
@@ -2428,6 +2539,8 @@ export interface components {
             ends_on: string | null;
             /** Shared Card Of */
             shared_card_of: (string | null)[];
+            /** Group */
+            group: string | null;
         };
         /**
          * Role
@@ -3312,6 +3425,234 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    groups_api_groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_api_groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_api_groups__group_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_customer_group_api_customers__customer_id__group_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerGroupChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerConflict"];
+                };
             };
             /** @description Validation Error */
             422: {

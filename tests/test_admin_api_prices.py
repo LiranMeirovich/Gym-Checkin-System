@@ -134,15 +134,18 @@ def test_an_empty_table(as_manager: Staff) -> None:
     assert answer.headers["Cache-Control"] == "no-store"
     body = answer.json()
     assert body["current_month"] == "2026-10"
-    # The punch card is a third row, "not set" like the rest.
-    assert [row["plan"] for row in body["current"]] == [
-        "monthly",
-        "single_entry",
-        "punch_card",
+    # Every regular price, then the special groups' (no single entry).
+    assert [(row["plan"], row["for_groups"]) for row in body["current"]] == [
+        ("monthly", False),
+        ("single_entry", False),
+        ("punch_card", False),
+        ("monthly", True),
+        ("punch_card", True),
     ]
     assert body["punch_card_entries"] == 15
     assert body["current"][0] == {
         "plan": "monthly",
+        "for_groups": False,
         "amount_agorot": None,
         "valid_from_month": None,
     }
@@ -177,7 +180,11 @@ def test_a_save_answers_with_the_updated_overview(as_manager: Staff) -> None:
 def test_this_months_price_shows_as_current(as_manager: Staff) -> None:
     body = as_manager.post(SAVE).json()
 
-    assert body["current"][0] == {**MONTHLY, "valid_from_month": "2026-10"}
+    assert body["current"][0] == {
+        **MONTHLY,
+        "for_groups": False,
+        "valid_from_month": "2026-10",
+    }
     assert body["upcoming"] == []
 
 
@@ -203,7 +210,32 @@ def test_a_change_is_logged_against_the_acting_manager(
     assert entry.staff_user_id == manager.id
 
 
+def test_group_prices_are_saved_beside_the_regular_ones(as_manager: Staff) -> None:
+    group = {**MONTHLY, "amount_agorot": 15000, "for_groups": True}
+
+    body = as_manager.post({**SAVE, "prices": [MONTHLY, group]}).json()
+
+    set_now = [row for row in body["current"] if row["amount_agorot"] is not None]
+    assert [(row["for_groups"], row["amount_agorot"]) for row in set_now] == [
+        (False, 25000),
+        (True, 15000),
+    ]
+    assert {row["for_groups"] for row in body["history"]} == {False, True}
+
+
 # Refusals
+
+
+def test_a_group_price_for_single_entry_is_refused(
+    as_manager: Staff, db: Session
+) -> None:
+    bad = {"plan": "single_entry", "amount_agorot": 3000, "for_groups": True}
+
+    answer = as_manager.post({**SAVE, "prices": [MONTHLY, bad]})
+
+    assert answer.status_code == 400
+    assert answer.json() == {"errors": {"groups.single_entry": "invalid"}}
+    assert rows_in_db(db) == 0
 
 
 def test_a_broken_save_names_every_part_and_saves_nothing(

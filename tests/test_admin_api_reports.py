@@ -24,6 +24,8 @@ from app.core.models import (
     ActivityLogEntry,
     ChosenBy,
     Customer,
+    CustomerGroup,
+    CustomerGroupChange,
     Plan,
     PlanChoice,
     PunchCard,
@@ -221,8 +223,22 @@ def test_a_month_never_generated_is_empty(as_manager: Staff) -> None:
 
 
 def test_generating_answers_202_then_the_preview_shows_the_snapshot(
-    db: Session, as_manager: Staff, customers: None
+    db: Session, manager: StaffUser, as_manager: Staff, customers: None
 ) -> None:
+    noa = db.scalars(select(Customer).where(Customer.first_name == "Noa")).one()
+    group = CustomerGroup(name="Made-up group")
+    db.add(group)
+    db.flush()
+    db.add(
+        CustomerGroupChange(
+            customer_id=noa.id,
+            group_id=group.id,
+            staff_user_id=manager.id,
+            created_at=datetime(2026, 11, 2, 9, tzinfo=UTC),
+        )
+    )
+    db.commit()
+
     answer = as_manager.generate("2026-11")
 
     assert answer.status_code == 202
@@ -240,6 +256,7 @@ def test_generating_answers_202_then_the_preview_shows_the_snapshot(
             "payment_agorot": 0,
             "ends_on": "2026-12-31",
             "shared_card_of": [],
+            "group": None,
         },
         {
             "first_name": "Noa",
@@ -248,6 +265,7 @@ def test_generating_answers_202_then_the_preview_shows_the_snapshot(
             "payment_agorot": MONTHLY,
             "ends_on": "2026-11-30",
             "shared_card_of": [],
+            "group": "Made-up group",
         },
     ]
     assert preview["total_agorot"] == MONTHLY

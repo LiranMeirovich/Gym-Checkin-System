@@ -7,8 +7,9 @@
 // POST .../check-in decides again on the server, in the same order as the
 // phone. An active card pays with an entry, whoever checks in. With no plan
 // and no card, the manager picks a plan or sells a card; an instructor's
-// check-in records single entry (decisions 0017, 0042). No valid health
-// form, no check-in (decision 0004).
+// check-in records single entry (decisions 0017, 0042), except for a special
+// group's member: they have no single entry, so every role picks. No valid
+// health form, no check-in (decision 0004).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -143,6 +144,13 @@ function CheckInBody({
     return <NoConnection />;
   }
 
+  const singleEntry = plan.data.check_in_options.find(
+    (option) => option.plan === "single_entry",
+  );
+  // A special group's member isn't offered single entry, so an instructor
+  // picks for them too. The server checks it again.
+  const picks = manager || singleEntry === undefined;
+
   async function checkIn() {
     setMessage(null);
     setSending(true);
@@ -151,7 +159,7 @@ function CheckInBody({
         "/api/customers/{customer_id}/check-in",
         {
           params: { path: { customer_id: customerId } },
-          body: manager && picked ? { plan: picked } : {},
+          body: picks && picked ? { plan: picked } : {},
         },
       );
       if (data) {
@@ -176,7 +184,9 @@ function CheckInBody({
             );
             return;
           case "plan_required":
-            // A plan was cleared since the dialog opened: pick one.
+            // Since the dialog opened a plan was cleared, or the customer
+            // joined a special group: pick from what's offered now.
+            setPicked(null);
             void queryClient.invalidateQueries({
               queryKey: planKey(customerId),
             });
@@ -235,9 +245,6 @@ function CheckInBody({
   const waiting = health.data.state === "needs_doctor_note";
   const covering = plan.data.covering;
   const card = plan.data.punch_card;
-  const singleEntry = plan.data.options.find(
-    (option) => option.plan === "single_entry",
-  );
 
   let action: ReactNode;
   if (!formValid) {
@@ -251,7 +258,7 @@ function CheckInBody({
     );
   } else if (covering || card) {
     action = <CheckInSubmit sending={sending} onClick={checkIn} />;
-  } else if (manager) {
+  } else if (picks) {
     action = (
       <PlanPicker
         options={plan.data.check_in_options}
@@ -261,7 +268,7 @@ function CheckInBody({
         onSubmit={checkIn}
       />
     );
-  } else if (singleEntry?.amount_agorot == null) {
+  } else if (singleEntry.amount_agorot === null) {
     action = <p role="alert">{PRICE_NOT_SET}</p>;
   } else {
     action = (
@@ -331,7 +338,7 @@ function CheckInSubmit({
   );
 }
 
-/** The manager's pick for a month with no plan: a plan, or a punch card,
+/** The staff member's pick for a month with no plan: a plan, or a punch card,
  * at its price. One without a price can't be picked. */
 function PlanPicker({
   options,

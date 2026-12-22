@@ -1,6 +1,6 @@
 # 0017. Instructors never choose plans; their check-in falls back to single entry
 
-- Status: Accepted
+- Status: Accepted; amended by [0069](0069-special-groups-pay-group-prices-and-have-no-single-entry.md): for a special group's member, an instructor picks monthly or the punch card at the check-in
 - Date: 2026-10-25
 
 ## Context

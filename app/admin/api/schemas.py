@@ -199,13 +199,44 @@ class LatestCustomers(Answer):
     customers: list[LatestCustomer]
 
 
+class GroupAnswer(Answer):
+    """A special group."""
+
+    id: int
+    name: str
+
+
+class GroupList(Answer):
+    """Every special group, by name."""
+
+    groups: list[GroupAnswer]
+
+
+class GroupNameRequest(BaseModel):
+    name: str = Field(max_length=200)
+
+
+class GroupRefused(Answer):
+    """400. ``invalid_name``: empty, over 50 characters or with invisible
+    ones. ``name_taken``: another group has it. Nothing was saved."""
+
+    error: Literal["invalid_name", "name_taken"]
+
+
+class CustomerGroupChoice(BaseModel):
+    """The customer's group from now on; ``None`` for none."""
+
+    group_id: int | None = Field(ge=1, le=MAX_ID)
+
+
 class CustomerDetails(CustomerSummary):
     """One customer's page. ``created_at`` is the gym's local time, with
-    its offset."""
+    its offset. ``group`` is their special group, if any."""
 
     date_of_birth: date
     notes: str
     created_at: datetime
+    group: GroupAnswer | None
 
 
 class NewCustomer(BaseModel):
@@ -265,9 +296,11 @@ MonthText = Annotated[str, Field(pattern=r"^[1-9][0-9]{3}-(0[1-9]|1[0-2])$")]
 
 
 class PriceInEffect(Answer):
-    """One plan's price this month. Both are ``None`` if it's not set yet."""
+    """One plan's price this month, the regular one or the special
+    groups'. Both are ``None`` if it's not set yet."""
 
     plan: Plan
+    for_groups: bool
     amount_agorot: int | None
     valid_from_month: MonthText | None
 
@@ -278,6 +311,7 @@ class PriceRow(Answer):
 
     id: int
     plan: Plan
+    for_groups: bool
     amount_agorot: int
     valid_from_month: MonthText
     created_at: datetime
@@ -305,6 +339,8 @@ class PriceChange(BaseModel):
     plan: Plan
     # Strict, so "100" and 100.0 are malformed rather than quietly converted.
     amount_agorot: int = Field(strict=True)
+    # The special groups' price; the regular one by default.
+    for_groups: StrictBool = False
 
 
 class PriceChanges(BaseModel):
@@ -316,7 +352,8 @@ class PriceChanges(BaseModel):
 
 class PricesRefused(Answer):
     """400: every part that breaks its rule, at once: ``valid_from_month``,
-    or a price by its plan (``monthly``). Nothing was saved."""
+    or a price by its plan (``monthly``, or ``groups.monthly`` for the
+    special groups'). Nothing was saved."""
 
     errors: dict[str, Literal["invalid"]]
 
@@ -398,7 +435,7 @@ class PlanStatus(Answer):
     """``covering`` is the choice covering ``current_month``, or ``None``;
     ``correctable`` says whether it may be changed or cleared (it started
     this month) and no punch card counts. ``options`` are the plans the
-    customer page offers;
+    customer page offers this customer, at their prices;
     ``check_in_options`` what a check-in with no plan offers (the plans and
     the punch card). ``history`` is every choice, latest month first.
 
@@ -452,8 +489,8 @@ class PlanChoiceRequest(BaseModel):
 
 class PlanRefused(Answer):
     """400. ``month_not_choosable``: not the current month.
-    ``not_a_choice``: a punch card is bought at a check-in, never chosen
-    here. ``price_not_set``: the manager hasn't entered this plan's price.
+    ``not_a_choice``: a punch card, bought at a check-in and never chosen
+    here, or single entry for a special group's member. ``price_not_set``: the manager hasn't entered this plan's price.
     Nothing was saved."""
 
     error: Literal["month_not_choosable", "not_a_choice", "price_not_set"]
@@ -734,7 +771,8 @@ class ManualCheckInRequest(BaseModel):
     entry (ignored if a plan or an active card covers the customer). Only
     staff with ``plans.choose`` may send one; an instructor leaves it out
     and gets single entry when nothing covers the customer (decision
-    0017)."""
+    0017). For a special group's member, who has no single entry, every
+    role sends one."""
 
     plan: Plan | None = None
 
@@ -780,8 +818,8 @@ class CheckInHealthFormRequired(Answer):
 
 
 class CheckInPlanRequired(Answer):
-    """409: no plan covers ``month``, no punch card counts today, and the
-    manager didn't pick one; nothing was recorded. Ask for one from
+    """409: no plan covers ``month``, no punch card counts today, and none
+    this customer can have was picked; nothing was recorded. Ask for one from
     ``options`` (the plans and the punch card) and send it."""
 
     error: Literal["plan_required"] = "plan_required"
@@ -838,7 +876,8 @@ class HoursPictureRefused(Answer):
 
 
 class CheckInForbidden(Answer):
-    """403: a plan was sent by staff who may not choose plans."""
+    """403: a plan was sent by staff who may not choose plans, for a
+    customer who isn't in a special group."""
 
     error: Literal["plan_not_allowed"] = "plan_not_allowed"
 
@@ -1097,7 +1136,9 @@ class ReportRowAnswer(Answer):
     ``ends_on`` is the latest one's end, ``None`` for single entry.
     ``shared_card_of`` has, for each of ``plans``, the buyer's name when
     it's a punch card shared with this customer, else ``None``; it's empty
-    when none is (decision 0057)."""
+    when none is (decision 0057). ``group`` is the special group they were in
+    when the month ended, or ``None``; the rows come sorted by it, ``None``
+    first, for a section each."""
 
     first_name: str
     last_name: str
@@ -1105,6 +1146,7 @@ class ReportRowAnswer(Answer):
     payment_agorot: int
     ends_on: date | None
     shared_card_of: list[str | None]
+    group: str | None
 
 
 class ReportEmailAnswer(Answer):

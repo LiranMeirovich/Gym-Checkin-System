@@ -1,6 +1,6 @@
 # 0036. One price per plan, without an under-18 price
 
-- Status: Accepted
+- Status: Accepted; amended by [0069](0069-special-groups-pay-group-prices-and-have-no-single-entry.md): the special groups have their own price for monthly and the punch card
 - Date: 2026-11-08
 
 ## Context

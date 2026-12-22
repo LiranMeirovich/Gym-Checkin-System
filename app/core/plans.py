@@ -14,7 +14,10 @@ price, and covers nothing, so its months are free to choose again. Only a
 choice starting in the current month can be corrected; one that started
 earlier is already in a past month's report.
 
-Each plan has one price, the same for every customer (decision 0036).
+Each plan has one price, the same for every customer (decision 0036),
+except in a special group: whoever is in one when the plan is chosen or
+corrected pays the groups' price, and has no single entry
+(``app.core.groups``). Without a groups' price the plan can't be chosen.
 
 A punch card is priced like a plan but isn't one: it's bought into its own
 table (``app.core.punch_cards``), never chosen here. While a customer has an
@@ -40,6 +43,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.core.activity_log import Action, Target, record
 from app.core.customers import CustomerInactiveError
+from app.core.groups import in_a_group
 from app.core.models import (
     ChosenBy,
     Customer,
@@ -49,7 +53,7 @@ from app.core.models import (
     StaffUser,
 )
 from app.core.months import Month
-from app.core.prices import PriceNotSetError, price_for
+from app.core.prices import GROUP_PLANS, PriceNotSetError, price_for
 from app.core.punch_cards import PunchCardActiveError, active_card
 
 # The plans a month can be chosen for, each covering that month only: a
@@ -62,8 +66,9 @@ class MonthNotChoosableError(ValueError):
 
 
 class NotAChoiceError(ValueError):
-    """A punch card is bought at a check-in, never chosen for a month
-    (decision 0042)."""
+    """Not a plan this customer can have for a month: a punch card, which is
+    bought at a check-in (decision 0042), or single entry for a special
+    group's member."""
 
 
 class ChoiceReplacedError(ValueError):
@@ -111,8 +116,9 @@ class PlanOverview:
     covering: PlanChoice | None
     # Whether ``covering`` may be corrected or cleared (``is_correctable``).
     correctable: bool
-    # Every plan that can be chosen here, with its price for this month, in
-    # a fixed order. Never a punch card: it's bought only at a check-in.
+    # Every plan this customer can choose here, with their price for this
+    # month, in a fixed order. Never a punch card: it's bought only at a
+    # check-in.
     options: list[PlanOption]
     # Every choice ever made for the customer, latest month first, newest
     # first within it, replaced ones and "no plan" rows included.
@@ -122,16 +128,28 @@ class PlanOverview:
     replaced_by: dict[int, int]
 
 
-def plan_options(db: Session, month: Month) -> list[PlanOption]:
-    """Each plan that can be chosen for a month, with what it costs in
-    ``month``: what the customer page offers."""
-    return [PlanOption(plan, price_for(db, plan, month)) for plan in CHOOSABLE_PLANS]
+def plan_options(db: Session, customer: Customer, month: Month) -> list[PlanOption]:
+    """Each plan ``customer`` can choose for a month, with what it costs
+    them in ``month``: what the customer page offers."""
+    return _options(db, customer, month, CHOOSABLE_PLANS)
 
 
-def check_in_options(db: Session, month: Month) -> list[PlanOption]:
-    """What a check-in with no plan offers: the plans, then the punch
-    card, each with what it costs in ``month``."""
-    return [PlanOption(plan, price_for(db, plan, month)) for plan in Plan]
+def check_in_options(db: Session, customer: Customer, month: Month) -> list[PlanOption]:
+    """What a check-in with no plan offers ``customer``: the plans, then
+    the punch card, each with what it costs them in ``month``."""
+    return _options(db, customer, month, tuple(Plan))
+
+
+def _options(
+    db: Session, customer: Customer, month: Month, plans: tuple[Plan, ...]
+) -> list[PlanOption]:
+    """The ones of ``plans`` this customer can have, at their prices."""
+    for_groups = in_a_group(db, customer)
+    return [
+        PlanOption(plan, price_for(db, plan, month, for_groups=for_groups))
+        for plan in plans
+        if plan in GROUP_PLANS or not for_groups
+    ]
 
 
 def covering_choice(db: Session, customer: Customer, month: Month) -> PlanChoice | None:
@@ -170,7 +188,7 @@ def plan_overview(db: Session, customer: Customer) -> PlanOverview:
         current_month=today,
         covering=covering,
         correctable=covering is not None and is_correctable(covering),
-        options=plan_options(db, today),
+        options=plan_options(db, customer, today),
         history=history,
         # A correction is always the same customer's (a trigger checks), so
         # the history holds both ends of every replacement.
@@ -249,11 +267,12 @@ def _new_choice(
     may be chosen is the caller's check."""
     if not customer.active:
         raise CustomerInactiveError("reactivate the customer first")
-    _refuse_a_card(db, customer, plan)
+    for_groups = in_a_group(db, customer)
+    _refuse_by_plan_or_card(db, customer, plan, for_groups=for_groups)
     covered = _first_active(db, customer, month, month)
     if covered is not None:
         raise MonthCoveredError(covered)
-    price = price_for(db, plan, month)
+    price = price_for(db, plan, month, for_groups=for_groups)
     if price is None:
         raise PriceNotSetError(plan)
     choice = PlanChoice(
@@ -291,7 +310,8 @@ def correct_plan(
         raise ValueError(f"plan choice {choice.id} isn't customer {customer.id}'s")
     if not customer.active:
         raise CustomerInactiveError("reactivate the customer first")
-    _refuse_a_card(db, customer, plan)
+    for_groups = in_a_group(db, customer)
+    _refuse_by_plan_or_card(db, customer, plan, for_groups=for_groups)
     replacement = db.scalar(
         select(PlanChoice).where(PlanChoice.replaces_id == choice.id)
     )
@@ -320,7 +340,7 @@ def correct_plan(
         covered = _first_active(db, customer, month, month, besides=choice)
         if covered is not None:
             raise MonthCoveredError(covered)
-        price = price_for(db, plan, month)
+        price = price_for(db, plan, month, for_groups=for_groups)
         if price is None:
             raise PriceNotSetError(plan)
         if (plan, price.amount_agorot) == (choice.plan, choice.unit_price_agorot):
@@ -349,10 +369,15 @@ def correct_plan(
     return new
 
 
-def _refuse_a_card(db: Session, customer: Customer, plan: Plan | None) -> None:
-    """A punch card is never a choice, and nothing is chosen or corrected
+def _refuse_by_plan_or_card(
+    db: Session, customer: Customer, plan: Plan | None, *, for_groups: bool
+) -> None:
+    """A punch card is never a choice, nor is single entry for a special
+    group's member (``for_groups``), and nothing is chosen or corrected
     while the customer has an active card (decision 0042)."""
-    if plan is not None and plan not in CHOOSABLE_PLANS:
+    if plan is not None and (
+        plan not in CHOOSABLE_PLANS or (for_groups and plan not in GROUP_PLANS)
+    ):
         raise NotAChoiceError(f"{plan.value} isn't chosen for a month")
     card = active_card(db, customer)
     if card is not None:

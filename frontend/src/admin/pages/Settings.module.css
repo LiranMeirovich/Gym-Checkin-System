@@ -58,3 +58,8 @@
 .warning {
   margin-block: 0 var(--space-4);
 }
+
+/* The panels saved on their own, clear of the form's Save button. */
+.below {
+  margin-block-start: var(--space-5);
+}

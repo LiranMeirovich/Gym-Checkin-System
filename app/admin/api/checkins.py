@@ -10,13 +10,15 @@ choice"; decisions 0004, 0017, 0032).
     card pays whoever checks the customer in.
   - 403 ``plan_not_allowed``: a plan was sent by staff who may not choose
     plans. Instructors send none: with no plan this month and no active
-    card, their check-in records single entry (decision 0017).
+    card, their check-in records single entry (decision 0017). For a
+    special group's member, who has no single entry, they may send one.
   - 409 ``gym_closed``: outside the opening hours, with the next opening;
     no override.
   - 409 ``health_form_required``: show the form's status; nothing else
     can let the customer in (decision 0004).
-  - 409 ``plan_required``: the manager picks one of ``options`` (the
-    plans and the punch card) and sends it.
+  - 409 ``plan_required``: the manager (or, for a special group's member,
+    any staff) picks one of ``options`` (the plans and the punch card) and
+    sends it.
   - 409 ``price_not_set`` or ``customer_inactive``.
 
 - ``GET /api/customers/{id}/checkins`` (``customers.view``, every role):

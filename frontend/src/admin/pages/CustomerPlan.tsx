@@ -59,6 +59,8 @@ const STALE = new Set([
   "month_covered",
   "choice_replaced",
   "punch_card_active",
+  // Single entry, for a customer who joined a special group since.
+  "not_a_choice",
 ]);
 
 export async function fetchPlan(id: number): Promise<PlanStatus> {

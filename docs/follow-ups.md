@@ -116,11 +116,9 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - **On the server, after deploying:** check one email end to end on real phones: it arrives (not in spam), the link opens the form from the mail app's own browser, and a finger signature works there.
    - A bounced email goes unnoticed: "sent" means the mail server took it, and the bounce lands in the sending account. Someone should look in that mailbox now and then.
    - The desk check-in dialog shows "בתוקף" for a child whose parent hasn't signed; show the amber there too if the staff ask.
-4. **Special groups** (אוכלוסיות מיוחדות; protected areas: prices, plans, report; schema, needs `/migration`).
-   - Groups are data, not code: two to start (קומונרים, שמוץ), names managed in the app. The manager tags a customer with at most one group (logged).
-   - Every group pays the same group prices: set amounts, not a % off the normal ones, and not a price per group (settled 2026-12-20). One group price for each plan a group can have (monthly and the punch card), set on the Prices screen and changing from a given month like today's prices.
-   - Groups have no single-entry option. The report shows group members in their own section.
-   - Replaces the "one price per plan" part of decision 0036 (the under-18 price it dropped was a separate case); record a new decision.
+4. ~~Special groups~~: done (decision 0069). Groups are named in Settings and set on the customer page; group prices are on the Prices screen; the report has a section for each group.
+   - **On the server, with the deploy** (back up first: a migration rebuilds `prices`): enter the group prices, add the groups and put each member in theirs before they next buy, since a punch card bought at the regular price can't be corrected. After the launch wipe, do it all again.
+   - No way to cancel a punch card bought at the wrong price; add one if it comes up.
 5. ~~The repeat window becomes 4 hours~~: done (decision 0063). A check-in within 4 hours of the last recorded one is "already checked in"; the desk dialog says so, the phone's "כבר נרשמת" is unchanged.
    - The desk check-in dialog's result line doesn't wrap (`white-space: nowrap`), so a long message (the repeat message with the plan) runs past the dialog's edge. It did with the 10-minute wording too; let it wrap.
 6. ~~Opening hours; check-ins refused while closed~~: done (decision 0064). Entered with `python -m app.opening_hours` (`docs/docker.md`, "Maintenance commands"); the week's picture is uploaded on Settings.

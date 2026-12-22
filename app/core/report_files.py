@@ -4,9 +4,10 @@ report", "Format and storage").
 Both are made from a ``MonthReport`` and work nothing out themselves: the
 amounts, end dates and plans come from ``app.core.reports``. Both are in
 Hebrew, right to left, with the columns first name, last name, plan,
-payment and subscription end; no total row (the developer's call). Money
-stays whole agorot
-until it's written: Excel gets an exact ``Decimal`` in shekels, the PDF
+payment and subscription end; no total row (the developer's call). Each
+special group's customers come after everyone else, under a row with the
+group's name. Money stays whole agorot until it's written: Excel gets an
+exact ``Decimal`` in shekels, the PDF
 the same text as the screens (₪250, ₪19.90).
 
 The PDF uses fpdf2 with uharfbuzz shaping and the bundled Heebo font, as
@@ -22,6 +23,7 @@ from fpdf import FPDF
 from fpdf.enums import Align, TableBordersLayout
 from fpdf.fonts import FontFace
 from openpyxl import Workbook
+from openpyxl.cell import Cell, MergedCell
 from openpyxl.styles import Alignment, Font
 
 from app.core.health_form_pdf import FONT
@@ -84,7 +86,8 @@ def plan_names(row: ReportRow) -> str:
 
 def excel(report: MonthReport) -> bytes:
     """The report as an .xlsx workbook: one right-to-left sheet with the
-    title, the headings and a row per customer."""
+    title, the headings and a row per customer, each special group's under
+    its name."""
     book = Workbook()
     sheet = book.active
     if sheet is None:  # a new workbook always has one sheet
@@ -99,16 +102,27 @@ def excel(report: MonthReport) -> bytes:
     sheet.append(list(HEADINGS))
     for cell in sheet[3]:
         cell.font = bold
-    for row in report.rows:
-        sheet.append(
-            [
-                row.first_name,
-                row.last_name,
-                plan_names(row),
-                _shekels(row.payment_agorot),
-                row.ends_on,
-            ]
-        )
+    for group, rows in report.sections:
+        if group is not None:
+            sheet.append([])
+            sheet.append([group])
+            # ``max_row`` is the row just added.
+            name = sheet.cell(sheet.max_row, 1)
+            name.font = bold
+            _as_text(name)
+        for row in rows:
+            sheet.append(
+                [
+                    row.first_name,
+                    row.last_name,
+                    plan_names(row),
+                    _shekels(row.payment_agorot),
+                    row.ends_on,
+                ]
+            )
+            # The names and the plans, which may name a card's buyer.
+            for column in (1, 2, 3):
+                _as_text(sheet.cell(sheet.max_row, column))
 
     for (payment,) in sheet.iter_rows(min_row=4, min_col=4, max_col=4):
         payment.number_format = "#,##0.00"
@@ -124,6 +138,13 @@ def excel(report: MonthReport) -> bytes:
     return out.getvalue()
 
 
+def _as_text(cell: Cell | MergedCell) -> None:
+    """Keep a cell's text as text. Customers type their own names at the
+    phone sign-up, and openpyxl makes any text starting with "=" a formula,
+    which would run on the manager's computer."""
+    cell.data_type = "s"
+
+
 def _shekels(agorot: int) -> Decimal:
     # Exact: 1990 agorot is Decimal("19.90"), never a float.
     return Decimal(agorot).scaleb(-2)
@@ -134,7 +155,8 @@ def _shekels(agorot: int) -> Decimal:
 
 def pdf(report: MonthReport) -> bytes:
     """The report as an A4 PDF: the title, then a table with the headings
-    repeated on every page."""
+    repeated on every page and each special group's name above its
+    customers."""
     doc = FPDF(format="A4")
     doc.set_margins(15, 12, 15)
     doc.set_auto_page_break(auto=True, margin=15)
@@ -162,15 +184,20 @@ def pdf(report: MonthReport) -> bytes:
         repeat_headings=1,
     ) as table:
         table.row(tuple(reversed(HEADINGS)))
-        for row in report.rows:
-            cells = (
-                row.first_name,
-                row.last_name,
-                plan_names(row),
-                _ltr(_money(row.payment_agorot)),
-                "" if row.ends_on is None else _day(row.ends_on),
-            )
-            table.row(tuple(reversed(cells)))
+        for group, rows in report.sections:
+            if group is not None:
+                table.row().cell(
+                    group, colspan=len(HEADINGS), style=FontFace(emphasis="BOLD")
+                )
+            for row in rows:
+                cells = (
+                    row.first_name,
+                    row.last_name,
+                    plan_names(row),
+                    _ltr(_money(row.payment_agorot)),
+                    "" if row.ends_on is None else _day(row.ends_on),
+                )
+                table.row(tuple(reversed(cells)))
     return bytes(doc.output())
 
 

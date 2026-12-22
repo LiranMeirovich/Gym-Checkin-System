@@ -1,6 +1,8 @@
 """Prices: what a plan costs in a month, and the manager's price changes
 (design doc: "Plans, prices and billing"). Each plan has one price, the same
-for every customer (decision 0036).
+for every customer (decision 0036), except the special groups: they all
+pay the group prices, one for each of ``GROUP_PLANS`` (they have no single
+entry). A group price that isn't set never falls back to the regular one.
 
 Prices are only ever added. A change applies from its ``valid_from_month`` on,
 until a later month's change; among rows for the same month the newest wins,
@@ -33,6 +35,8 @@ MAX_MONTHS_AHEAD = 24
 # ₪10,000. Refuses an amount typed with a few extra digits.
 MAX_AMOUNT_AGOROT = 1_000_000
 MONTH_FIELD = "valid_from_month"
+# The plans a special group's members can have.
+GROUP_PLANS = (Plan.MONTHLY, Plan.PUNCH_CARD)
 
 
 @dataclass(frozen=True)
@@ -41,11 +45,14 @@ class PriceChange:
 
     plan: Plan
     amount_agorot: int
+    # The special groups' price, not the regular one.
+    for_groups: bool = False
 
     @property
     def field(self) -> str:
-        """The name a refusal uses for this price: the plan."""
-        return self.plan.value
+        """The name a refusal uses for this price: the plan, or
+        ``groups.<plan>`` for the special groups' price."""
+        return f"groups.{self.plan.value}" if self.for_groups else self.plan.value
 
 
 class InvalidPricesError(ValueError):
@@ -73,6 +80,7 @@ class PriceInEffect:
     """One cell of the price table. ``price`` is ``None`` if it's not set."""
 
     plan: Plan
+    for_groups: bool
     price: Price | None
 
 
@@ -81,7 +89,7 @@ class PriceOverview:
     """Everything the Prices screen shows."""
 
     current_month: Month
-    # Every plan, in a fixed order.
+    # Every plan's regular price, then the groups' prices, in a fixed order.
     current: list[PriceInEffect]
     # The change waiting for each later month, soonest first. A row replaced
     # by a newer one for the same month isn't here.
@@ -90,12 +98,25 @@ class PriceOverview:
     history: list[Price]
 
 
-def price_for(db: Session, plan: Plan, month: Month) -> Price | None:
-    """The price that applies to ``month``, or ``None`` if none does yet."""
+# Every price there is, as (plan, for_groups), in the order the screen lists
+# them.
+_PRICED = (
+    *((plan, False) for plan in Plan),
+    *((plan, True) for plan in GROUP_PLANS),
+)
+
+
+def price_for(
+    db: Session, plan: Plan, month: Month, *, for_groups: bool
+) -> Price | None:
+    """The price that applies to ``month``, or ``None`` if none does yet:
+    the regular one, or with ``for_groups`` the special groups'. No default:
+    a caller that forgot would charge the wrong price."""
     return db.scalar(
         select(Price)
         .where(
             Price.plan == plan,
+            Price.for_groups.is_(for_groups),
             Price.valid_from_month <= month,
         )
         .order_by(Price.valid_from_month.desc(), Price.id.desc())
@@ -112,21 +133,24 @@ def price_overview(db: Session) -> PriceOverview:
         )
     )
     # Oldest first, so a later row replaces an earlier one in both.
-    in_effect: dict[Plan, Price] = {}
-    upcoming: dict[tuple[Plan, Month], Price] = {}
+    in_effect: dict[tuple[Plan, bool], Price] = {}
+    upcoming: dict[tuple[Plan, bool, Month], Price] = {}
     for row in reversed(history):
         if row.valid_from_month <= today:
-            in_effect[row.plan] = row
+            in_effect[row.plan, row.for_groups] = row
         else:
-            upcoming[row.plan, row.valid_from_month] = row
+            upcoming[row.plan, row.for_groups, row.valid_from_month] = row
     return PriceOverview(
         current_month=today,
-        current=[PriceInEffect(plan, in_effect.get(plan)) for plan in Plan],
+        current=[
+            PriceInEffect(plan, for_groups, in_effect.get((plan, for_groups)))
+            for plan, for_groups in _PRICED
+        ],
         upcoming=[
-            upcoming[plan, month]
-            for month in sorted({month for _, month in upcoming})
-            for plan in Plan
-            if (plan, month) in upcoming
+            upcoming[plan, for_groups, month]
+            for month in sorted({month for _, _, month in upcoming})
+            for plan, for_groups in _PRICED
+            if (plan, for_groups, month) in upcoming
         ],
         history=history,
     )
@@ -151,11 +175,14 @@ def set_prices(
     _check(valid_from_month, changes)
     added = []
     for change in changes:
-        previous = price_for(db, change.plan, valid_from_month)
+        previous = price_for(
+            db, change.plan, valid_from_month, for_groups=change.for_groups
+        )
         if previous is not None and previous.amount_agorot == change.amount_agorot:
             continue
         price = Price(
             plan=change.plan,
+            for_groups=change.for_groups,
             amount_agorot=change.amount_agorot,
             valid_from_month=valid_from_month,
         )
@@ -172,6 +199,8 @@ def set_prices(
             ),
             after={
                 "plan": change.plan.value,
+                # Named only on the groups' prices.
+                **({"for_groups": True} if change.for_groups else {}),
                 "amount_agorot": change.amount_agorot,
                 "valid_from_month": str(valid_from_month),
             },
@@ -194,6 +223,8 @@ def _check(valid_from_month: Month, changes: list[PriceChange]) -> None:
             or not 1 <= change.amount_agorot <= MAX_AMOUNT_AGOROT
             # Two amounts for one price: neither can be the one meant.
             or change.field in seen
+            # A group has no single entry, so no price for one.
+            or (change.for_groups and change.plan not in GROUP_PLANS)
         ):
             invalid.add(change.field)
         seen.add(change.field)

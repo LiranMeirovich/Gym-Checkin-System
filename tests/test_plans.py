@@ -132,10 +132,10 @@ def add_choice(
     return choice
 
 
-def offered(db: Session) -> list[tuple[Plan, int | None]]:
+def offered(db: Session, customer: Customer) -> list[tuple[Plan, int | None]]:
     return [
         (o.plan, None if o.price is None else o.price.amount_agorot)
-        for o in plan_options(db, THIS_MONTH)
+        for o in plan_options(db, customer, THIS_MONTH)
     ]
 
 
@@ -146,17 +146,19 @@ def log_entries(db: Session) -> list[ActivityLogEntry]:
 # The plans on offer
 
 
-def test_options_show_every_plans_price(db: Session, prices: None) -> None:
-    assert offered(db) == [
+def test_options_show_every_plans_price(
+    db: Session, adult: Customer, prices: None
+) -> None:
+    assert offered(db, adult) == [
         (Plan.MONTHLY, 25000),
         (Plan.SINGLE_ENTRY, 4000),
     ]
 
 
-def test_an_option_without_a_price_says_so(db: Session) -> None:
+def test_an_option_without_a_price_says_so(db: Session, adult: Customer) -> None:
     add_price(db, Plan.MONTHLY, 25000)
 
-    options = plan_options(db, THIS_MONTH)
+    options = plan_options(db, adult, THIS_MONTH)
     # The customer page's options: never a punch card (bought only at a
     # check-in).
     assert [o.plan for o in options] == CHOOSABLE

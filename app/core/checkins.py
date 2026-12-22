@@ -29,14 +29,18 @@ Every check-in runs the same checks in order:
    (or buys the card and uses its first entry) and checks in, in the same
    transaction. An option sent when the month is already covered, or a
    card already counts (another phone, or the manager, got there first),
-   is ignored: the customer checks in under what covers them.
+   is ignored: the customer checks in under what covers them. One this
+   customer isn't offered (single entry, from a page opened before they
+   joined a special group) is answered with the options again.
 4. **Recorded**, and the phone counts as used (``last_seen_at``).
 
 A manual check-in at the desk (``check_in_manually``) runs the same order,
 records the staff member instead of a phone, and differs only at step 3:
 a staff member who may choose plans (the manager) is asked for one, like
 the phone, and may also sell a punch card; anyone else (an instructor)
-gets single entry for the month, chosen in their name (decision 0017). An
+gets single entry for the month, chosen in their name (decision 0017). A
+special group's member has no single entry, so for them an instructor is
+asked for a plan or a punch card too, at this check-in only. An
 active card pays for the visit whoever checks the customer in. A price
 that isn't set refuses it either way (``PriceNotSetError``). The
 single-entry price is always set in practice, so that refusal has no
@@ -68,6 +72,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.core.activity_log import Action, Target, record
 from app.core.clock import local_today, start_of_local_day, to_local, utc_now
 from app.core.customers import CustomerInactiveError
+from app.core.groups import in_a_group
 from app.core.health_forms import HealthFormStatus, health_form_status
 from app.core.models import (
     CheckIn,
@@ -138,7 +143,8 @@ class PlanRequiredError(ValueError):
 
 class PlanNotAllowedError(ValueError):
     """A staff member without ``plans.choose`` sent a plan with a manual
-    check-in. Instructors never choose plans (decision 0017)."""
+    check-in. Instructors choose one only for a special group's member
+    (decision 0017)."""
 
 
 class DayOutOfRangeError(ValueError):
@@ -228,8 +234,9 @@ def check_in_manually(
 ) -> CheckInResult:
     """Staff member ``by`` checks ``customer`` in at the desk. If no plan
     covers this month and no punch card counts today, ``by`` chooses
-    ``plan`` (or sells a punch card) when they may choose plans, and gets
-    single entry when they may not (decision 0017). A plan sent when the
+    ``plan`` (or sells a punch card) when they may choose plans or the
+    customer is in a special group, and gets single entry otherwise
+    (decision 0017). A plan sent when the
     customer is already covered is ignored, as on the phone.
 
     Raises ``PlanNotAllowedError`` (a plan sent by someone who may not
@@ -238,7 +245,10 @@ def check_in_manually(
     ``PriceNotSetError``, in that order. Nothing is recorded or logged
     when it raises, nor for a repeat.
     """
-    may_choose = has_permission(by.role, Permission.PLANS_CHOOSE)
+    # A special group's member has no single entry to fall back on.
+    may_choose = has_permission(by.role, Permission.PLANS_CHOOSE) or in_a_group(
+        db, customer
+    )
     if plan is not None and not may_choose:
         raise PlanNotAllowedError("only staff who choose plans may send one")
     visit = _first_checks(db, customer)
@@ -419,15 +429,17 @@ def _what_pays(
     one of the two comes back.
 
     Raises ``PlanRequiredError`` when nothing covers the customer and no
-    ``plan`` was sent, or what choosing or buying raises."""
+    ``plan`` this customer is offered was sent, or what choosing or buying
+    raises."""
     current = active_card(db, customer, visit.today)
     if current is not None:
         return None, current.card
     covering = covering_choice(db, customer, visit.month)
     if covering is not None:
         return covering, None
-    if plan is None:
-        raise PlanRequiredError(visit.month, check_in_options(db, visit.month))
+    options = check_in_options(db, customer, visit.month)
+    if plan is None or plan not in {option.plan for option in options}:
+        raise PlanRequiredError(visit.month, options)
     if plan is Plan.PUNCH_CARD:
         return None, buy_card(db, customer, visit.month, visit.today, by=by)
     if by is None:

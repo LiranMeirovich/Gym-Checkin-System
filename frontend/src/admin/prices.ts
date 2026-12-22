@@ -14,6 +14,24 @@ export {
 
 export const PLANS: Plan[] = ["monthly", "single_entry", "punch_card"];
 
+/** The plans a special group can have: no single entry (the server refuses
+ * a price for one). */
+export const GROUP_PLANS: Plan[] = ["monthly", "punch_card"];
+
+/** A price's name in the API's refusals: the plan, or "groups.<plan>" for
+ * the special groups' price. */
+export function priceField(plan: Plan, forGroups: boolean): string {
+  return forGroups ? `groups.${plan}` : plan;
+}
+
+/** A price in the changes and history lists: its plan, marked when it's the
+ * special groups'. */
+export function priceName(plan: Plan, forGroups: boolean): string {
+  return forGroups
+    ? `${PLAN_NAMES[plan]} (אוכלוסיות מיוחדות)`
+    : PLAN_NAMES[plan];
+}
+
 /** A row of the price table: the plan's name, with the card's size (from
  * the server). */
 export function priceRowName(plan: Plan, cardEntries: number): string {

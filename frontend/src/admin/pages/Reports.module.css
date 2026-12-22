@@ -27,3 +27,11 @@
   font-size: var(--text-s);
   line-height: 1.7;
 }
+
+/* A special group's name, above its customers. */
+.group {
+  padding-block-start: var(--space-5);
+  color: var(--navy);
+  font-size: var(--text-m);
+  font-weight: 700;
+}

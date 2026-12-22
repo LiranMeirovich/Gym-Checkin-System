@@ -163,6 +163,7 @@ def to_json(report: MonthReport) -> str:
                 "payment_agorot": row.payment_agorot,
                 "ends_on": None if row.ends_on is None else row.ends_on.isoformat(),
                 "shared_card_of": list(row.shared_card_of),
+                "group": row.group,
             }
             for row in report.rows
         ],
@@ -186,6 +187,8 @@ def from_json(month: Month, text: str) -> MonthReport:
                 else date.fromisoformat(row["ends_on"]),
                 # Snapshots from before decision 0057 have none.
                 shared_card_of=tuple(row.get("shared_card_of", [])),
+                # Snapshots from before special groups have none.
+                group=row.get("group"),
             )
             for row in json.loads(text)
         ),

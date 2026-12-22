@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core import checkins, health_forms, months, phone_links, punch_cards
 from app.core.db import get_engine
+from app.core.groups import add_group, set_group
 from app.core.health_forms import expires_on
 from app.core.models import (
     CheckIn,
@@ -454,3 +455,44 @@ def test_a_check_in_while_closed_is_gym_closed_with_the_next_opening(
         "next_opening": "2026-11-15T16:00:00+02:00",
     }
     assert visits(db) == []
+
+
+# A special group's member
+
+
+def join_group(db: Session, customer: Customer) -> None:
+    """Put the customer in a group, with the groups' monthly price set."""
+    staff = StaffUser(display_name="Dan", role=Role.MANAGER, pin_hash=FAKE_PIN_HASH)
+    db.add(staff)
+    db.flush()
+    set_group(db, customer, add_group(db, "Made-up group", by=staff), by=staff)
+    db.add(
+        Price(
+            plan=Plan.MONTHLY,
+            for_groups=True,
+            amount_agorot=15000,
+            valid_from_month=Month(2026, 1),
+        )
+    )
+    db.commit()
+
+
+def test_a_members_plan_page_has_the_groups_prices_and_no_single_entry(
+    linked: TestClient, db: Session, customer: Customer, valid_form: None, prices: None
+) -> None:
+    join_group(db, customer)
+
+    for body in ({}, {"plan": "single_entry"}):
+        asked = linked.post("/api/check-in", json=body, headers=SAME_ORIGIN)
+        assert asked.status_code == 409
+        assert asked.json()["detail"] == "plan_required"
+        assert [(o["plan"], o["price_agorot"]) for o in asked.json()["options"]] == [
+            ("monthly", 15000),
+            ("punch_card", None),
+        ]
+    # The phone isn't told why: not the group, nor its name.
+    assert "group" not in asked.text.lower()
+    assert visits(db) == []
+
+    chosen = linked.post("/api/check-in", json={"plan": "monthly"}, headers=SAME_ORIGIN)
+    assert chosen.status_code == 200

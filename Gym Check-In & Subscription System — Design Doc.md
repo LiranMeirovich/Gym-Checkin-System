@@ -14,7 +14,7 @@ The phone opens the gym's check-in page, which is served from the gym PC through
 - Hosting: the system runs on the gym PC; Cloudflare Tunnel makes the customer check-in page reachable from phones. No cloud server. **Under review:** the manager wants the system always on, so it will probably move to a server (the village's server or a paid VPS). See Open questions.
 - Plans: customers choose their own plan (monthly or single entry; tri-monthly was removed, decision 0058) on their phone at their first check-in of each month, which also confirms they're continuing. Punch cards are a fourth option (see Punch cards; decision 0042).
 - Health form: every customer must have a valid signed health form before any check-in. It's filled in on the phone, or on a gym device at the desk (see Health form).
-- Prices: the manager keeps an editable price table with one price for every plan, the same for every customer (decision 0036).
+- Prices: the manager keeps an editable price table with one price for every plan, the same for every customer (decision 0036), and lower ones for special groups (decision 0069).
 - Report: generated automatically on the 1st, emailed to the manager, and sent on to the other recipients once the manager approves it.
 
 **Goals**
@@ -50,8 +50,10 @@ There are three roles. Staff (the manager and instructors) each have their own l
 | --- | --- | --- |
 | See the dashboard, today's check-ins, customer list and customer pages | Yes | Yes |
 | See an earlier day's check-ins (a date field on the dashboard) | No | Yes |
-| Manual check-in (with no plan this month, an instructor's check-in records single entry) | Yes | Yes |
-| Pick a plan for a customer who has none this month | No | Yes |
+| Manual check-in (with no plan this month, an instructor's check-in records single entry, or asks them to pick for a special group's member, decision 0069) | Yes | Yes |
+| Pick a plan for a customer who has none this month | No (only for a special group's member, at a check-in) | Yes |
+| See a customer's special group | Yes | Yes |
+| Set a customer's special group; add and rename groups (decision 0069) | No | Yes |
 | Add a customer; edit name, phone and notes (a new customer can also sign up on their own phone, decision 0035) | Yes | Yes |
 | Link or unlink a customer's phone | Yes | Yes |
 | See whether a customer's health form is valid and when it expires | Yes | Yes |
@@ -157,7 +159,7 @@ A photo of the wall QR opens the page from anywhere, so a linked phone could che
 
 **Manual check-in**
 
-From the customer list or the customer's page, a staff member clicks "Check in". The dialog shows only the name, whether the health form is valid, and this month's plan. The check-in records who did it, is logged with method `manual`, and works even when the internet is down. It follows the phone's order: the opening hours, health form, the 4-hour repeat, then a plan. If the customer has no valid health form (missing or expired), there's no check-in button: the dialog links to the health form on the desk PC, and the customer is checked in after signing (decisions 0031, 0033, 0041). With no plan this month, the manager picks one in the dialog; an instructor's check-in records single entry, and is refused if the single-entry price isn't set.
+From the customer list or the customer's page, a staff member clicks "Check in". The dialog shows only the name, whether the health form is valid, and this month's plan. The check-in records who did it, is logged with method `manual`, and works even when the internet is down. It follows the phone's order: the opening hours, health form, the 4-hour repeat, then a plan. If the customer has no valid health form (missing or expired), there's no check-in button: the dialog links to the health form on the desk PC, and the customer is checked in after signing (decisions 0031, 0033, 0041). With no plan this month, the manager picks one in the dialog; an instructor's check-in records single entry, and is refused if the single-entry price isn't set. For a special group's member the instructor picks too (decision 0069).
 
 **Cancelling a check-in made by mistake** (decision 0065)
 
@@ -179,7 +181,7 @@ Customers choose their own plan on their phone at their first check-in of each m
 - At a customer's first check-in in a calendar month, if no plan covers that month, the phone shows the plan page: monthly, single entry and the punch card, with their prices. Tapping one confirms it and completes the check-in. The choice doubles as the customer's confirmation to keep training that month.
 - While a punch card is active there's nothing to choose; each check-in uses one of its entries. A card comes before the month's plan: a partner linked to a card during a single-entry month (decision 0057) uses the card from then on, and the visits before stay single entry.
 - Once chosen, the plan is fixed for that month on the phone. Corrections are manager-only, and the row records who made them.
-- Instructors never choose or change plans. If an instructor checks in someone who has no plan for the month, the check-in records single entry for that month (chosen by staff, with the instructor recorded), so the visit is counted and the month is never left without a plan. A customer who wants a different plan asks the manager, who corrects it (a new row; the single-entry row is kept). Because the month now has a plan, the phone doesn't show the plan page for it.
+- Instructors never choose or change plans, except to pick one for a special group's member at a check-in (see Special groups). If an instructor checks in someone who has no plan for the month, the check-in records single entry for that month (chosen by staff, with the instructor recorded), so the visit is counted and the month is never left without a plan. A customer who wants a different plan asks the manager, who corrects it (a new row; the single-entry row is kept). Because the month now has a plan, the phone doesn't show the plan page for it.
 - If the manager checks in someone who has no plan for the month, the check-in dialog asks them to pick one.
 - The manager can also choose a plan on the customer page, for the current month only, if no plan covers it. The price comes from the price table; a price that isn't set refuses the choice rather than guessing one.
 - With single entry chosen, every visit that month counts as one paid entry.
@@ -187,7 +189,7 @@ Customers choose their own plan on their phone at their first check-in of each m
 
 **Prices**
 
-- The manager keeps one price table: each plan has one price, the same for every customer (decision 0036: the under-18 prices were dropped in November 2026). All staff can see it on the Prices screen; only the manager can edit it.
+- The manager keeps one price table: each plan has one price, the same for every customer (decision 0036: the under-18 prices were dropped in November 2026), and monthly and the punch card also have a group price (see Special groups). All staff can see it on the Prices screen; only the manager can edit it.
 - Each price change has a "valid from" month: the current month or up to 24 months ahead, never a past one. New prices apply from that month on; earlier months keep their old prices, so past reports never change.
 - Changes are only ever added. Correcting a price or cancelling an upcoming change is another row for the same month, and the newest row for a month wins.
 - The price is copied onto the customer's choice when it's made, so later price changes don't affect it.
@@ -220,6 +222,14 @@ A punch card is 15 entries bought for one price; each check-in uses one entry, a
 - **Report**: the card's price in the month it was bought, with its last valid day as the end date; 0 in each following month it still had entries on the 1st (decision 0044).
 - **Sharing** (decision 0057): the manager or owner (`punch_cards.share`) can link one partner to an active card at the desk, from the buyer's customer page, picking them from a search. Both people's check-ins use its entries, the same day included; each needs their own valid health form; the partner chooses no plan and buys no card while it's active, and the partner's page shows the buyer's card. Linking is refused if the partner has a monthly plan this month, their own active card, or is the partner on another; single entry is allowed (the card pays from the link on). The partner can be removed only before their first check-in on the card, then the link is fixed until the card ends; both are logged. "Family only" is a gym policy the manager applies, not a system rule. On the report the partner gets a 0 row, "Punch card (shared with <buyer>)", with the card's end date, in each month they checked in on it.
 - Single entry stays as it is.
+
+**Special groups** (אוכלוסיות מיוחדות, decision 0069)
+
+- The owner and managers name the groups in Settings and put a customer in at most one, on the customer page. Nothing about them ships in the code.
+- Every group pays the same group prices, set on the Prices screen: one for monthly and one for the punch card. Until one is set, that option can't be chosen; the regular price is never used instead.
+- Members have no single entry, on the phone or at the desk. When an instructor checks in a member with no plan and no active card, the dialog asks them to pick monthly or the punch card.
+- Joining or leaving a group doesn't touch what's already bought. The manager can correct this month's plan; a punch card keeps its price.
+- The report lists each group in its own section (see Monthly report).
 
 ## Health form
 
@@ -266,15 +276,17 @@ Every customer needs a valid signed health declaration before they can train. Wi
 
 ## Data model
 
-One SQLite file (`gym.db`, WAL mode) with twenty-four tables (`punch_cards` added in milestone 5, decisions 0042, 0043; its two partner tables by decision 0057; `checkin_cancellations` by decision 0065; `parent_forms` and `parent_form_emails` by decision 0067). All timestamps are stored in UTC and shown in Israel local time, so daylight-saving switches never shift a check-in. Money is stored in whole agorot (integers), never as floats.
+One SQLite file (`gym.db`, WAL mode) with twenty-six tables (`punch_cards` added in milestone 5, decisions 0042, 0043; its two partner tables by decision 0057; `checkin_cancellations` by decision 0065; `parent_forms` and `parent_form_emails` by decision 0067; `customer_groups` and `customer_group_changes` by decision 0069). All timestamps are stored in UTC and shown in Israel local time, so daylight-saving switches never shift a check-in. Money is stored in whole agorot (integers), never as floats.
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | `customers` | id, first\_name, last\_name, phone (unique, normalised), date\_of\_birth, notes, created\_at, active | Date of birth decides whether a parent signs the health form; deactivate instead of delete (decision 0023). No photo column for now (decision 0022) |
+| `customer_groups` | id, name (unique), created\_at | The special groups, named by the gym (decision 0069). Renamed, never deleted |
+| `customer_group_changes` | id, customer\_id, group\_id (NULL for none), staff\_user\_id, created\_at | Append-only; a customer's newest row is their group now, and the newest before a month's end is their group in that month's report |
 | `device_sessions` | id, customer\_id, token\_hash (unique), user\_agent, created\_at, last\_seen\_at, revoked\_at | One row per linked phone; at most 3 active per customer |
 | `link_codes` | id, customer\_id, code\_hash, created\_by, created\_at, expires\_at, used\_at | 6-digit code, 15-minute expiry, single use; only the customer's newest code counts |
 | `plan_choices` | id, customer\_id, plan (monthly / single\_entry; NULL for "no plan"), start\_month, end\_month, unit\_price\_agorot (nullable), chosen\_at, chosen\_by (customer / staff), staff\_user\_id (nullable), replaces\_id (nullable, unique) | Every choice covers one month (end\_month = start\_month, decision 0058). Append-only (triggers refuse UPDATE and DELETE): a correction is a new row pointing at the one it replaces, from the same start month, and a choice is active while nothing replaces it (decision 0025). A "no plan" row (no plan or price) clears the choice it replaces and covers nothing (decision 0026) |
-| `prices` | id, plan (monthly / tri\_monthly / single\_entry / punch\_card), amount\_agorot, valid\_from\_month, created\_at | The manager's price table and its history; rows are only added. The row with the latest valid\_from\_month up to a month applies, and the newest row among those for the same month wins |
+| `prices` | id, plan (monthly / tri\_monthly / single\_entry / punch\_card), for\_groups, amount\_agorot, valid\_from\_month, created\_at | The manager's price table and its history; rows are only added. `for_groups` marks the special groups' prices; a CHECK refuses one for single entry (decision 0069). The row with the latest valid\_from\_month up to a month applies, and the newest row among those for the same month wins |
 | `punch_cards` | id, customer\_id, price\_agorot, bought\_month, expires\_on, bought\_at, bought\_by (customer / staff), staff\_user\_id (nullable) | One row per card bought (decisions 0042, 0043). The price is copied in; `expires_on` is the 1st of the third month after it was bought (decision 0059; a CHECK ties it to bought\_month). Append-only; the balance is never stored |
 | `punch_card_partners` | id, punch\_card\_id, customer\_id (the partner), staff\_user\_id, created\_at | A card shared with one partner, linked by staff (decision 0057). Append-only; triggers refuse the buyer as partner and a second link while one isn't removed |
 | `punch_card_partner_removals` | id, partner\_id (unique), staff\_user\_id, created\_at | A link removed by mistake, at most once each. Append-only; a trigger refuses it once the partner has checked in on the card |
@@ -326,7 +338,7 @@ The dashboard shows where last month's report stands (generated, emailed, approv
 | Noa | Friedman | Punch card (shared card of Maya Katz) | 0 | 28 Feb 2027 |
 | Avi | Peretz | Punch card + Monthly | Card price + monthly price (the card ran out mid-month) | 31 Oct 2026 (the latest plan's end) |
 
-Payment uses the price saved on each customer's choice or card, never the price table. A customer with two plans in one month gets one row: the plans in the order they were made, the payments added up, and the latest plan's end date. There's no total row, on the screen or in the files (the developer's call).
+Payment uses the price saved on each customer's choice or card, never the price table. A customer with two plans in one month gets one row: the plans in the order they were made, the payments added up, and the latest plan's end date. There's no total row, on the screen or in the files (the developer's call). Special groups' members come after everyone else, in a section under each group's name, by the group they were in when the month ended (decision 0069).
 
 **Format and storage**
 
@@ -409,11 +421,11 @@ Everything about one customer in one place. Buttons that change data (check in, 
 
 The price table, one row per plan with its price (sample prices; the real ones come from the manager). All staff see it; only the manager gets the edit form:
 
-| Plan | Price (₪) | Valid from |
+| Plan | Price (₪) | Special groups (₪) |
 | --- | --- | --- |
-| Monthly | 250 | Nov 2026 |
-| Punch card (15 entries) | 450 | Nov 2026 |
-| Single entry (per visit) | 40 | Nov 2026 |
+| Monthly | 250 (from Nov 2026) | 150 (from Nov 2026) |
+| Single entry (per visit) | 40 (from Nov 2026) | none |
+| Punch card (15 entries) | 450 (from Nov 2026) | 300 (from Nov 2026) |
 
 Editing a price asks which month it applies from and keeps the old row, so past months are unaffected. The screen also shows upcoming changes and the price history.
 

@@ -64,7 +64,7 @@ def old_row(db: Session, month: Month, amount: int, plan: Plan = Plan.MONTHLY) -
 
 
 def amount_for(db: Session, month: Month, plan: Plan = Plan.MONTHLY) -> int | None:
-    price = price_for(db, plan, month)
+    price = price_for(db, plan, month, for_groups=False)
     return None if price is None else price.amount_agorot
 
 
@@ -86,7 +86,7 @@ def log(db: Session) -> list[tuple]:
 
 
 def test_no_price_is_none_not_a_guess(db: Session) -> None:
-    assert price_for(db, Plan.MONTHLY, THIS_MONTH) is None
+    assert price_for(db, Plan.MONTHLY, THIS_MONTH, for_groups=False) is None
 
 
 def test_a_price_applies_from_its_month_until_the_next_change(db: Session) -> None:
@@ -317,10 +317,12 @@ def test_an_empty_table_shows_every_price_as_not_set(db: Session) -> None:
     overview = price_overview(db)
 
     assert overview.current_month == THIS_MONTH
-    assert [(c.plan, c.price) for c in overview.current] == [
-        (Plan.MONTHLY, None),
-        (Plan.SINGLE_ENTRY, None),
-        (Plan.PUNCH_CARD, None),
+    assert [(c.plan, c.for_groups, c.price) for c in overview.current] == [
+        (Plan.MONTHLY, False, None),
+        (Plan.SINGLE_ENTRY, False, None),
+        (Plan.PUNCH_CARD, False, None),
+        (Plan.MONTHLY, True, None),
+        (Plan.PUNCH_CARD, True, None),
     ]
     assert overview.upcoming == []
     assert overview.history == []
@@ -342,3 +344,104 @@ def test_the_overview_splits_current_upcoming_and_history(
     assert overview.current[1].price is None
     assert overview.upcoming == [fixed, other, far]
     assert overview.history == [far, other, fixed, typo, now, old]
+
+
+# The special groups' prices
+
+
+def group_change(amount: int, plan: Plan = Plan.MONTHLY) -> PriceChange:
+    return PriceChange(plan, amount, for_groups=True)
+
+
+def group_amount_for(db: Session, month: Month) -> int | None:
+    price = price_for(db, Plan.MONTHLY, month, for_groups=True)
+    return None if price is None else price.amount_agorot
+
+
+def test_group_prices_and_regular_prices_never_mix(
+    db: Session, manager: StaffUser
+) -> None:
+    set_prices(db, THIS_MONTH, [change(25000)], by=manager)
+    # Not set isn't the regular price.
+    assert group_amount_for(db, THIS_MONTH) is None
+
+    # A newer, later group price leaves the regular one alone, and back.
+    set_prices(db, THIS_MONTH.plus(1), [group_change(15000)], by=manager)
+    set_prices(db, THIS_MONTH.plus(2), [change(26000)], by=manager)
+
+    assert group_amount_for(db, THIS_MONTH) is None
+    assert group_amount_for(db, THIS_MONTH.plus(2)) == 15000
+    assert amount_for(db, THIS_MONTH.plus(1)) == 25000
+    assert amount_for(db, THIS_MONTH.plus(2)) == 26000
+
+
+def test_both_prices_of_a_plan_are_saved_together(
+    db: Session, manager: StaffUser
+) -> None:
+    # The same amount for both: each is its own price, not a repeat.
+    added = set_prices(db, THIS_MONTH, [change(25000), group_change(25000)], by=manager)
+
+    assert [(p.for_groups, p.amount_agorot) for p in added] == [
+        (False, 25000),
+        (True, 25000),
+    ]
+    assert set_prices(db, THIS_MONTH, [group_change(25000)], by=manager) == []
+
+
+def test_bad_group_prices_are_named_apart_from_the_regular_ones(
+    db: Session, manager: StaffUser
+) -> None:
+    with pytest.raises(InvalidPricesError) as refused:
+        set_prices(
+            db,
+            THIS_MONTH,
+            [
+                change(25000),
+                group_change(0),
+                # They have no single entry.
+                group_change(3000, Plan.SINGLE_ENTRY),
+            ],
+            by=manager,
+        )
+
+    assert refused.value.fields == {"groups.monthly", "groups.single_entry"}
+    assert db.query(Price).count() == 0
+
+
+def test_a_group_price_is_logged_as_one(db: Session, manager: StaffUser) -> None:
+    set_prices(db, THIS_MONTH, [change(25000)], by=manager)
+    set_prices(db, THIS_MONTH, [group_change(15000)], by=manager)
+    set_prices(db, THIS_MONTH, [group_change(16000)], by=manager)
+
+    first, second = [(before, after) for _, _, before, after in log(db)[1:]]
+    assert first == (
+        None,
+        {
+            "plan": "monthly",
+            "for_groups": True,
+            "amount_agorot": 15000,
+            "valid_from_month": "2026-10",
+        },
+    )
+    assert second[0] == {"amount_agorot": 15000}
+
+
+def test_the_overview_lists_group_prices_after_the_regular_ones(
+    db: Session, manager: StaffUser
+) -> None:
+    next_month = THIS_MONTH.plus(1)
+    set_prices(db, THIS_MONTH, [group_change(15000), change(25000)], by=manager)
+    set_prices(db, next_month, [group_change(16000), change(26000)], by=manager)
+
+    overview = price_overview(db)
+
+    assert [
+        (c.plan, c.for_groups, c.price.amount_agorot)
+        for c in overview.current
+        if c.price is not None
+    ] == [(Plan.MONTHLY, False, 25000), (Plan.MONTHLY, True, 15000)]
+    assert [(p.for_groups, p.amount_agorot) for p in overview.upcoming] == [
+        (False, 26000),
+        (True, 16000),
+    ]
+    assert len(overview.history) == 4

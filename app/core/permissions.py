@@ -42,6 +42,9 @@ class Permission(StrEnum):
     # The only way to remove a customer: nothing is deleted, the data and
     # the activity log stay (decision 0021).
     CUSTOMERS_ARCHIVE = "customers.archive"
+    # Put a customer in a special group or take them out: decides the prices
+    # they pay. Every role sees the group.
+    CUSTOMERS_SET_GROUP = "customers.set_group"
 
     CHECKINS_MANUAL = "checkins.manual"
     # Cancel a check-in made by mistake (requested change 7): the visit
@@ -55,7 +58,8 @@ class Permission(StrEnum):
 
     # Pick a plan for a month that has none. Instructors don't get it: their
     # manual check-in records single entry instead (design doc: "The
-    # monthly choice"). That rule lives in the check-in logic, not here.
+    # monthly choice"), or, for a special group's member, asks them for a
+    # plan or a punch card. That rule lives in the check-in logic, not here.
     PLANS_CHOOSE = "plans.choose"
     # Change or clear a plan already chosen.
     PLANS_CORRECT = "plans.correct"
