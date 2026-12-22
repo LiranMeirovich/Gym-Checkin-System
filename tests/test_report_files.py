@@ -5,6 +5,7 @@ amounts are made up."""
 
 import io
 import re
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -105,6 +106,31 @@ def test_an_empty_month_has_only_the_title_and_headings() -> None:
     assert sheet.max_row == 3
 
 
+def in_group(row: ReportRow, group: str) -> ReportRow:
+    return replace(row, group=group)
+
+
+GROUPED = MonthReport(NOV, (ROWS[0], in_group(ROWS[1], "א"), in_group(ROWS[2], "ב")))
+
+
+def test_each_group_follows_under_its_name_on_the_same_sheet() -> None:
+    sheet = sheet_of(excel(GROUPED))
+
+    assert [sheet.cell(n, 1).value for n in range(4, sheet.max_row + 1)] == [
+        "דנה",
+        None,
+        "א",
+        "יוסי",
+        None,
+        "ב",
+        "מאיה",
+    ]
+    assert sheet["A6"].font.bold and not sheet["A7"].font.bold
+    assert sheet["D10"].value == 750.5
+    assert sheet["D10"].number_format == "#,##0.00"
+    assert sheet["E10"].number_format == "dd/mm/yyyy"
+
+
 # --- PDF -----------------------------------------------------------------
 
 
@@ -126,6 +152,21 @@ def test_a_long_report_runs_onto_more_pages() -> None:
     )
 
     assert pages(pdf(MonthReport(NOV, rows))) > 1
+
+
+def test_a_group_name_is_never_a_formula() -> None:
+    report = MonthReport(NOV, (in_group(ROWS[0], "=1+1"),))
+
+    cell = sheet_of(excel(report))["A5"]
+
+    assert (cell.value, cell.data_type) == ("=1+1", "s")
+
+
+def test_a_report_with_groups_renders() -> None:
+    data = pdf(GROUPED)
+
+    assert data.startswith(b"%PDF")
+    assert len(data) > len(pdf(REPORT))
 
 
 def test_an_empty_month_still_makes_a_pdf() -> None:

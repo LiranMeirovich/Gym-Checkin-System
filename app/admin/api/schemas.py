@@ -1136,7 +1136,9 @@ class ReportRowAnswer(Answer):
     ``ends_on`` is the latest one's end, ``None`` for single entry.
     ``shared_card_of`` has, for each of ``plans``, the buyer's name when
     it's a punch card shared with this customer, else ``None``; it's empty
-    when none is (decision 0057)."""
+    when none is (decision 0057). ``group`` is the special group they were in
+    when the month ended, or ``None``; the rows come sorted by it, ``None``
+    first, for a section each."""
 
     first_name: str
     last_name: str
@@ -1144,6 +1146,7 @@ class ReportRowAnswer(Answer):
     payment_agorot: int
     ends_on: date | None
     shared_card_of: list[str | None]
+    group: str | None
 
 
 class ReportEmailAnswer(Answer):

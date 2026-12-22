@@ -243,6 +243,7 @@ def _answer(db: DbSession, month: Month) -> ReportAnswer:
                 payment_agorot=row.payment_agorot,
                 ends_on=row.ends_on,
                 shared_card_of=list(row.shared_card_of),
+                group=row.group,
             )
             for row in rows
         ],

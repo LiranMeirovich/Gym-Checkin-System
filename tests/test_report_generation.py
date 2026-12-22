@@ -315,6 +315,7 @@ def test_the_snapshot_reads_back_the_same() -> None:
                 8000,
                 date(2027, 1, 31),
                 shared_card_of=(None, "Noa Katz"),
+                group="קבוצה",
             ),
         ),
     )
@@ -325,7 +326,7 @@ def test_the_snapshot_reads_back_the_same() -> None:
     assert "דנה" in text  # kept as Hebrew, not \u escapes
 
 
-def test_a_snapshot_from_before_shared_cards_reads_with_none() -> None:
+def test_a_snapshot_from_before_shared_cards_and_groups_reads_with_none() -> None:
     text = (
         '[{"customer_id": 1, "first_name": "Noa", "last_name": "Katz",'
         ' "plans": ["punch_card"], "payment_agorot": 50000,'
@@ -335,6 +336,7 @@ def test_a_snapshot_from_before_shared_cards_reads_with_none() -> None:
     [row] = from_json(NOV, text).rows
 
     assert row.shared_card_of == ()
+    assert row.group is None
 
 
 def test_an_abandoned_claim_stops_blocking_the_month(

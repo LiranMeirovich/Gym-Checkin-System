@@ -34,17 +34,24 @@ A customer with two charges in one month (a card that ran out, then a
 plan) gets one row: the payments added up, the plan types in the order they
 were made, and the end date of the latest one.
 
+A special group's members come in their own section, after everyone else.
+The group is the one the customer was in when the month ended, so changing
+it later leaves a past month's sections as they were. It only places the
+row: the amounts are the prices already copied onto the choice or the card.
+
 This module only reads, inside the caller's transaction.
 """
 
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from itertools import groupby
 
 from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.clock import start_of_local_day
+from app.core.groups import group_names_at
 from app.core.models import (
     CARD_ENTRIES,
     CheckIn,
@@ -73,16 +80,30 @@ class ReportRow:
     # For each of ``plans``, the buyer's name when it's a punch card shared
     # with this customer, else ``None``. Empty when none is (decision 0057).
     shared_card_of: tuple[str | None, ...] = ()
+    # The special group the customer was in when the month ended, by the
+    # name it had when the report was generated.
+    group: str | None = None
 
 
 @dataclass(frozen=True)
 class MonthReport:
     month: Month
+    # Customers in no special group first, then each group's, by its name.
     rows: tuple[ReportRow, ...]
+
+    @property
+    def sections(self) -> list[tuple[str | None, list[ReportRow]]]:
+        """The rows by special group, ``None`` (no group) first. Only
+        groups with a row have a section."""
+        return [(name, list(rows)) for name, rows in groupby(self.rows, _group)]
 
     @property
     def total_agorot(self) -> int:
         return sum(row.payment_agorot for row in self.rows)
+
+
+def _group(row: ReportRow) -> str | None:
+    return row.group
 
 
 @dataclass(frozen=True)
@@ -99,7 +120,8 @@ class _Charge:
 
 def calculate(db: Session, month: Month) -> MonthReport:
     """The report for ``month``, from the plan choices, punch cards and
-    check-ins on record. Rows are sorted by last name, then first name."""
+    check-ins on record. Rows are sorted by last name, then first name,
+    within each section."""
     starts = start_of_local_day(_first_day(month))
     ends = start_of_local_day(_first_day(month.plus(1)))
     charges: dict[int, list[_Charge]] = defaultdict(list)
@@ -110,8 +132,20 @@ def calculate(db: Session, month: Month) -> MonthReport:
     ]:
         charges[customer_id].append(charge)
     customers = db.scalars(select(Customer).where(Customer.id.in_(charges))).all()
-    rows = [_row(customer, charges[customer.id]) for customer in customers]
-    rows.sort(key=lambda row: (row.last_name, row.first_name, row.customer_id))
+    groups = group_names_at(db, ends)
+    rows = [
+        _row(customer, charges[customer.id], groups.get(customer.id))
+        for customer in customers
+    ]
+    rows.sort(
+        key=lambda row: (
+            row.group is not None,
+            row.group or "",
+            row.last_name,
+            row.first_name,
+            row.customer_id,
+        )
+    )
     return MonthReport(month, tuple(rows))
 
 
@@ -235,7 +269,7 @@ def _shared_card_charges(
     ]
 
 
-def _row(customer: Customer, charges: list[_Charge]) -> ReportRow:
+def _row(customer: Customer, charges: list[_Charge], group: str | None) -> ReportRow:
     ordered = sorted(charges, key=lambda c: (c.made_at, c.plan, c.made_id))
     shared = tuple(charge.shared_card_of for charge in ordered)
     return ReportRow(
@@ -246,6 +280,7 @@ def _row(customer: Customer, charges: list[_Charge]) -> ReportRow:
         payment_agorot=sum(charge.payment_agorot for charge in ordered),
         ends_on=ordered[-1].ends_on,
         shared_card_of=shared if any(shared) else (),
+        group=group,
     )
 
 

@@ -2522,7 +2522,9 @@ export interface components {
          *     ``ends_on`` is the latest one's end, ``None`` for single entry.
          *     ``shared_card_of`` has, for each of ``plans``, the buyer's name when
          *     it's a punch card shared with this customer, else ``None``; it's empty
-         *     when none is (decision 0057).
+         *     when none is (decision 0057). ``group`` is the special group they were in
+         *     when the month ended, or ``None``; the rows come sorted by it, ``None``
+         *     first, for a section each.
          */
         ReportRowAnswer: {
             /** First Name */
@@ -2537,6 +2539,8 @@ export interface components {
             ends_on: string | null;
             /** Shared Card Of */
             shared_card_of: (string | null)[];
+            /** Group */
+            group: string | null;
         };
         /**
          * Role

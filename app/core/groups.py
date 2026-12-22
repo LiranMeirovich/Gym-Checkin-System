@@ -13,7 +13,9 @@ Every change is written to the activity log in the same transaction, with
 module's.
 """
 
-from sqlalchemy import select
+from datetime import datetime
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.activity_log import Action, Target, record
@@ -88,6 +90,23 @@ def in_a_group(db: Session, customer: Customer) -> bool:
     """Whether ``customer`` is in any special group now: then they pay the
     groups' prices, and have no single entry."""
     return group_of(db, customer) is not None
+
+
+def group_names_at(db: Session, moment: datetime) -> dict[int, str]:
+    """The name of the group each customer was in just before ``moment``, by
+    customer id; customers in none are left out. The names are today's: a
+    rename isn't kept as history."""
+    newest = (
+        select(func.max(CustomerGroupChange.id))
+        .where(CustomerGroupChange.created_at < moment)
+        .group_by(CustomerGroupChange.customer_id)
+    )
+    rows = db.execute(
+        select(CustomerGroupChange.customer_id, CustomerGroup.name)
+        .join(CustomerGroup, CustomerGroup.id == CustomerGroupChange.group_id)
+        .where(CustomerGroupChange.id.in_(newest))
+    ).all()
+    return {customer_id: name for customer_id, name in rows}
 
 
 def set_group(

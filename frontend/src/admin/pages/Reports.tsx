@@ -25,6 +25,7 @@ import { DeliveryBadge, type Delivery } from "../reportDelivery";
 import styles from "./Reports.module.css";
 
 type Report = Schemas["ReportAnswer"];
+type Row = Schemas["ReportRowAnswer"];
 type Refused = Schemas["ReportRefused"];
 type DeliveryRefused = Schemas["ReportDeliveryRefused"];
 type Email = Schemas["ReportEmailAnswer"];
@@ -451,32 +452,53 @@ function Rows({ report }: { report: Report }) {
             <th>סיום מנוי</th>
           </tr>
         </thead>
-        <tbody>
-          {report.rows.map((row, index) => (
-            <tr key={index}>
-              <td>{row.first_name}</td>
-              <td>{row.last_name}</td>
-              <td>{planNames(row)}</td>
-              <td>
-                <span dir="ltr">{formatShekels(row.payment_agorot)}</span>
-              </td>
-              <td>
-                {row.ends_on && (
-                  <span dir="ltr">{formatDate(row.ends_on)}</span>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
+        {sections(report.rows).map(({ group, rows }) => (
+          <tbody key={group ?? ""}>
+            {group !== null && (
+              <tr>
+                <th colSpan={5} scope="rowgroup" className={styles.group}>
+                  {group}
+                </th>
+              </tr>
+            )}
+            {rows.map((row, index) => (
+              <tr key={index}>
+                <td>{row.first_name}</td>
+                <td>{row.last_name}</td>
+                <td>{planNames(row)}</td>
+                <td>
+                  <span dir="ltr">{formatShekels(row.payment_agorot)}</span>
+                </td>
+                <td>
+                  {row.ends_on && (
+                    <span dir="ltr">{formatDate(row.ends_on)}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
       </table>
     </div>
   );
 }
 
+/** The rows split where the special group changes. The server sorts them:
+ * customers in no group (`null`) first, then each group's. */
+function sections(rows: Row[]): { group: string | null; rows: Row[] }[] {
+  const result: { group: string | null; rows: Row[] }[] = [];
+  for (const row of rows) {
+    const last = result.at(-1);
+    if (last && last.group === row.group) last.rows.push(row);
+    else result.push({ group: row.group, rows: [row] });
+  }
+  return result;
+}
+
 /** The row's plans in order, a shared card naming its buyer: "כניסה חד פעמית
  * + כרטיסייה (משותפת עם מאיה כץ)". The same wording as the files
  * (``plan_names`` in app/core/report_files.py): change both together. */
-function planNames(row: Schemas["ReportRowAnswer"]): string {
+function planNames(row: Row): string {
   return row.plans
     .map((plan, index) => {
       const buyer = row.shared_card_of[index];
