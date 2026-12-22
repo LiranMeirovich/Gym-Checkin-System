@@ -309,7 +309,7 @@ One SQLite file (`gym.db`, WAL mode) with twenty-six tables (`punch_cards` added
 - At most one active plan choice covers any customer-month (checked in the plan code and by a database trigger). "No plan" rows cover nothing.
 - A phone number belongs to one customer, active or not, stored as E.164 (`+972…`) after the Israeli normalising rules (decision 0023).
 - Login tokens, link codes and the tokens in parents' links are stored only as hashes; the plain values exist only in the cookie, on the admin screen or in the email.
-- Linking has no wrong-code lockout: a code is single use, lasts 15 minutes and is replaced by the next one. Guessing is limited by rate limiting at the edge (Cloudflare), not in the app (decision 0029).
+- Linking has no wrong-code lockout: a code is single use, lasts 15 minutes and is replaced by the next one. Guessing is limited by rate limiting at the edge (Cloudflare), not in the app (decisions 0029, 0068).
 - No check-in (phone or manual) is recorded for a customer without a valid health form on that day, or for an under-18 one waiting for a parent (decision 0067).
 - A second check-in by the same customer within 4 hours of their last recorded one, in the same month, is ignored (shown as "already checked in") and doesn't count as an extra single entry or punch-card entry: leaving and coming back is one visit. The window runs from the last recorded visit, so a repeat doesn't extend it. The first visit of a month is never a repeat of the evening before (decisions 0032, 0063).
 - A check-in is cancelled only by the owner or a manager, only from this month or from last month until its report is approved, and never changed: a `checkin_cancellations` row is added (decision 0065).
@@ -356,7 +356,7 @@ The public app's check-in pages are open to phones; the admin app is reachable o
 - Listens on `127.0.0.1:8001` only; `cloudflared` is the one thing that connects to it. No router ports are opened. Both apps refuse any request that reaches them on another address, even if started on `0.0.0.0` (decision 0050).
 - Shows a customer only their own name, plan and visit count, never other customers' data.
 - The parent's page has no login: the link is the key, and whoever holds it can read that one child's form until it's signed, replaced or expired (decision 0067). Its token comes after the `#`, so it never reaches a server or proxy log; every link that doesn't work gets the same answer.
-- Is rate-limited by IP at the edge (a Cloudflare rule in front of the tunnel), not in the app (decision 0029).
+- Is rate-limited by IP at the edge (a Cloudflare rule in front of the tunnel; check-in isn't, since the gym's Wi-Fi shares one IP). The app itself limits only the emails to parents asked for from phones: 50 in 24 hours, 5 to one address; past that the form is saved and staff send the email (decisions 0029, 0068).
 - Sends security headers (HTTPS-only in prod, no framing, a content security policy allowing only its own origin; the admin app sends them too) and, in prod, rejects requests that don't name the tunnel's hostname (`GYM_PUBLIC_HOSTNAME`) (decision 0050).
 - Dependencies (Python packages, the Docker base images, `cloudflared`, `rclone`) are kept up to date; Ubuntu's automatic security updates stay on (they cover Docker too, installed from Ubuntu's packages).
 
