@@ -36,13 +36,18 @@ def test_last_month_has_a_report_with_every_kind_of_row() -> None:
     rows = {row.first_name: (row.plans, row.payment_agorot) for row in report.rows}
     assert rows == {
         "דנה": ((Plan.MONTHLY,), 25000),
-        "עדי": ((Plan.MONTHLY,), 25000),
+        "עדי": ((Plan.MONTHLY,), 15000),
         "יוסי": ((Plan.MONTHLY,), 25000),
         "מאיה": ((Plan.SINGLE_ENTRY,), 3 * 4000),
         "אורי": ((Plan.PUNCH_CARD,), 50000),
         "נוי": ((Plan.PUNCH_CARD,), 0),
     }
-    assert report.total_agorot == 137000
+    assert report.total_agorot == 127000
+    # Adi is in the special group: its own section, at the groups' price.
+    assert [(group, len(rows)) for group, rows in report.sections] == [
+        (None, 5),
+        (demo_data.GROUP_NAME, 1),
+    ]
 
 
 @pytest.mark.usefixtures("dev")
@@ -51,7 +56,7 @@ def test_fills_a_fresh_database_with_every_kind_of_customer() -> None:
 
     with Session(get_engine()) as db:
         assert count(db, StaffUser) == 3
-        assert count(db, Customer) == 14
+        assert count(db, Customer) == 15
         # Today's 5, and last month's 13.
         assert count(db, CheckIn) == 18
         customers = db.scalars(select(Customer)).all()

@@ -41,6 +41,7 @@ from app.core.config import get_settings
 from app.core.customers import add_customer, deactivate_customer
 from app.core.db import get_engine
 from app.core.doctor_notes import add_doctor_note, check_note_image
+from app.core.groups import add_group, set_group
 from app.core.gym_settings import update_gym_settings
 from app.core.health_forms import (
     CURRENT_VERSION,
@@ -56,6 +57,8 @@ from app.core.models import (
     CheckInMethod,
     ChosenBy,
     Customer,
+    CustomerGroup,
+    CustomerGroupChange,
     EmailOutcome,
     Plan,
     PlanChoice,
@@ -85,6 +88,12 @@ PRICES = {
     Plan.MONTHLY: 25000,
     Plan.SINGLE_ENTRY: 4000,
     Plan.PUNCH_CARD: 50000,
+}
+# A made-up special group, and what every group pays (decision 0069).
+GROUP_NAME = "סטודנטים"
+GROUP_PRICES = {
+    Plan.MONTHLY: 15000,
+    Plan.PUNCH_CARD: 30000,
 }
 
 
@@ -190,13 +199,17 @@ def _last_month(
     single_entry: Customer,
     card_holder: Customer,
     card_partner: Customer,
+    member: Customer,
+    group: CustomerGroup,
     owner: StaffUser,
     instructor: StaffUser,
 ) -> None:
     """Last month, written directly (see the module docstring): the prices
     from then on, the plans and a punch card shared with a partner
-    (decision 0057), and check-ins on them. Its report: three monthly, three
-    single entries, the card and the partner's 0 "shared card" row."""
+    (decision 0057), and check-ins on them. ``member``, one of ``monthly``,
+    joined the special group then, at its price. Its report: three monthly
+    (the member's in the group's section), three single entries, the card
+    and the partner's 0 "shared card" row."""
     last = month.plus(-1)
 
     def visit(customer: Customer, day: int, card: PunchCard | None = None) -> None:
@@ -210,15 +223,25 @@ def _last_month(
             )
         )
 
-    for plan, amount in PRICES.items():
-        db.add(
-            Price(
-                plan=plan,
-                amount_agorot=amount,
-                valid_from_month=last,
-                created_at=_evening(last, 1),
+    for for_groups, amounts in [(False, PRICES), (True, GROUP_PRICES)]:
+        for plan, amount in amounts.items():
+            db.add(
+                Price(
+                    plan=plan,
+                    for_groups=for_groups,
+                    amount_agorot=amount,
+                    valid_from_month=last,
+                    created_at=_evening(last, 1),
+                )
             )
+    db.add(
+        CustomerGroupChange(
+            customer_id=member.id,
+            group_id=group.id,
+            staff_user_id=owner.id,
+            created_at=_evening(last, 1),
         )
+    )
     for customer, plan in [
         *[(c, Plan.MONTHLY) for c in monthly],
         (single_entry, Plan.SINGLE_ENTRY),
@@ -229,7 +252,9 @@ def _last_month(
                 plan=plan,
                 start_month=last,
                 end_month=last,
-                unit_price_agorot=PRICES[plan],
+                unit_price_agorot=(GROUP_PRICES if customer is member else PRICES)[
+                    plan
+                ],
                 chosen_at=_evening(last, 2),
                 chosen_by=ChosenBy.STAFF,
                 staff_user_id=owner.id,
@@ -287,7 +312,8 @@ def fill(db: Session) -> None:
     uri = add("אורי", "מזרחי", "050-555-0106", date(1993, 11, 8))
     noy = add("נוי", "ברק", "050-555-0113", date(1994, 4, 2))
     # Last month: monthly for Dana, Yossi and Adi, single entries for Maya,
-    # a card for Uri, shared with Noy.
+    # a card for Uri, shared with Noy. Adi is in the special group.
+    students = add_group(db, GROUP_NAME, by=owner)
     _last_month(
         db,
         month,
@@ -295,6 +321,8 @@ def fill(db: Session) -> None:
         single_entry=maya,
         card_holder=uri,
         card_partner=noy,
+        member=adi,
+        group=students,
         owner=owner,
         instructor=instructor,
     )
@@ -327,6 +355,12 @@ def fill(db: Session) -> None:
 
     # Valid form, no plan yet: the phone's plan page.
     _sign_form(db, add("ליאור", "שפירא", "050-555-0107", date(1988, 3, 17)), FEMALE)
+
+    # The same in the special group: the groups' prices and no single entry,
+    # so an instructor's check-in asks for a plan too.
+    tal = add("טל", "שגיא", "050-555-0115", date(2002, 9, 14))
+    _sign_form(db, tal, MALE)
+    set_group(db, tal, students, by=owner)
 
     # "Yes" to a question: waiting for a doctor's note.
     noam = add("נועם", "ביטון", "050-555-0108", date(1979, 7, 5))
