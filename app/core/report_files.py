@@ -23,6 +23,7 @@ from fpdf import FPDF
 from fpdf.enums import Align, TableBordersLayout
 from fpdf.fonts import FontFace
 from openpyxl import Workbook
+from openpyxl.cell import Cell, MergedCell
 from openpyxl.styles import Alignment, Font
 
 from app.core.health_form_pdf import FONT
@@ -108,8 +109,7 @@ def excel(report: MonthReport) -> bytes:
             # ``max_row`` is the row just added.
             name = sheet.cell(sheet.max_row, 1)
             name.font = bold
-            # Always text: a name starting with "=" would be a formula.
-            name.data_type = "s"
+            _as_text(name)
         for row in rows:
             sheet.append(
                 [
@@ -120,6 +120,9 @@ def excel(report: MonthReport) -> bytes:
                     row.ends_on,
                 ]
             )
+            # The names and the plans, which may name a card's buyer.
+            for column in (1, 2, 3):
+                _as_text(sheet.cell(sheet.max_row, column))
 
     for (payment,) in sheet.iter_rows(min_row=4, min_col=4, max_col=4):
         payment.number_format = "#,##0.00"
@@ -133,6 +136,13 @@ def excel(report: MonthReport) -> bytes:
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
+
+
+def _as_text(cell: Cell | MergedCell) -> None:
+    """Keep a cell's text as text. Customers type their own names at the
+    phone sign-up, and openpyxl makes any text starting with "=" a formula,
+    which would run on the manager's computer."""
+    cell.data_type = "s"
 
 
 def _shekels(agorot: int) -> Decimal:

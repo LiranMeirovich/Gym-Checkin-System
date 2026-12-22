@@ -162,6 +162,26 @@ def test_a_group_name_is_never_a_formula() -> None:
     assert (cell.value, cell.data_type) == ("=1+1", "s")
 
 
+def test_a_customers_name_is_never_a_formula() -> None:
+    row = replace(
+        ROWS[0],
+        first_name="=1+1",
+        last_name='=HYPERLINK("http://x.test")',
+        plans=(Plan.PUNCH_CARD,),
+        shared_card_of=("=2+2",),
+    )
+
+    sheet = sheet_of(excel(MonthReport(NOV, (row,))))
+
+    assert [(cell.value, cell.data_type) for cell in sheet[4][:3]] == [
+        ("=1+1", "s"),
+        ('=HYPERLINK("http://x.test")', "s"),
+        ("כרטיסייה (משותפת עם =2+2)", "s"),
+    ]
+    # The payment is still a number.
+    assert sheet["D4"].data_type == "n"
+
+
 def test_a_report_with_groups_renders() -> None:
     data = pdf(GROUPED)
 
