@@ -35,10 +35,10 @@ from app.core.checkins import (
 )
 from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
-from app.core.models import Plan
+from app.core.models import CARD_ENTRIES, Plan
 from app.core.months import Month
 from app.core.plans import PriceNotSetError
-from app.core.punch_cards import CARD_ENTRIES, valid_until_for
+from app.core.punch_cards import valid_until_for
 from app.public.api.health_form import status_answer
 from app.public.api.schemas import (
     CheckedIn,

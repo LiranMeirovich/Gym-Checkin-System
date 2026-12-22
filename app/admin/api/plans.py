@@ -47,11 +47,10 @@ from app.core.card_partners import current_partner, has_used_card
 from app.core.clock import to_local
 from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
-from app.core.models import Customer, Plan, PlanChoice
+from app.core.models import CARD_ENTRIES, Customer, Plan, PlanChoice
 from app.core.months import Month
 from app.core.permissions import Permission
 from app.core.punch_cards import (
-    CARD_ENTRIES,
     CardBalance,
     active_card,
     card_history,
@@ -181,7 +180,7 @@ def _card_row(db: DbSession, balance: CardBalance) -> PunchCardRow:
         bought_month=str(card.bought_month),
         expires_on=card.expires_on,
         valid_until=balance.valid_until,
-        entries=CARD_ENTRIES,
+        entries=card.entries,
         bought_at=to_local(card.bought_at),
         bought_by=card.bought_by,
         staff_name=None if card.staff is None else card.staff.display_name,

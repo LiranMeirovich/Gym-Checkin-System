@@ -28,8 +28,10 @@ from app.core.models.prices import Plan, Price
 from app.core.models.punch_cards import (
     CARD_ENTRIES,
     PunchCard,
+    PunchCardCancellation,
     PunchCardPartner,
     PunchCardPartnerRemoval,
+    card_not_cancelled,
 )
 from app.core.models.report_deliveries import (
     DeliveryKind,
@@ -70,6 +72,7 @@ __all__ = [
     "PlanChoice",
     "Price",
     "PunchCard",
+    "PunchCardCancellation",
     "PunchCardPartner",
     "PunchCardPartnerRemoval",
     "Report",
@@ -79,5 +82,6 @@ __all__ = [
     "StaffSession",
     "StaffUser",
     "UTCDateTime",
+    "card_not_cancelled",
     "not_cancelled",
 ]

@@ -19,6 +19,15 @@ from app.core.months import Month
 
 FAKE_PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$fake"
 
+# A card staff entered from a paper one with 6 entries left.
+PAPER: dict[str, object] = {
+    "price_agorot": 0,
+    "bought_by": "staff",
+    "staff_user_id": 1,
+    "entries": 6,
+    "from_paper": 1,
+}
+
 
 @pytest.fixture
 def db(migrated_db: Path) -> Iterator[Session]:
@@ -56,14 +65,18 @@ def insert_card(db: Session, **values: object) -> int:
         "bought_at": "2026-11-05 09:00:00.000000",
         "bought_by": "customer",
         "staff_user_id": None,
+        "entries": 15,
+        "from_paper": 0,
         **values,
     }
     return db.execute(
         text(
             "INSERT INTO punch_cards (customer_id, price_agorot, bought_month,"
-            " expires_on, bought_at, bought_by, staff_user_id) VALUES"
+            " expires_on, bought_at, bought_by, staff_user_id, entries,"
+            " from_paper) VALUES"
             " (:customer_id, :price_agorot, :bought_month, :expires_on,"
-            " :bought_at, :bought_by, :staff_user_id) RETURNING id"
+            " :bought_at, :bought_by, :staff_user_id, :entries,"
+            " :from_paper) RETURNING id"
         ),
         row,
     ).scalar_one()
@@ -121,6 +134,9 @@ def test_a_row_reads_back_with_its_types_and_timestamp(db: Session) -> None:
         {},
         {"bought_by": "staff", "staff_user_id": 1},
         {"price_agorot": 0},
+        PAPER,
+        {**PAPER, "entries": 1},
+        {**PAPER, "entries": 15},
         # December's card runs to the end of February (decision 0059).
         {"bought_month": "2026-12", "expires_on": "2027-03-01"},
     ],
@@ -149,6 +165,15 @@ def test_the_database_accepts_good_rows(db: Session, good: dict[str, object]) ->
         {"staff_user_id": 1},
         {"bought_by": "desk"},
         {"customer_id": 99},
+        # A bought card has 15 entries; a paper one 1 to 15, free, by staff.
+        {"entries": 6},
+        {"entries": 16},
+        {**PAPER, "entries": 0},
+        {**PAPER, "entries": 16},
+        {**PAPER, "entries": 2.5},
+        {**PAPER, "entries": None},
+        {**PAPER, "price_agorot": 100},
+        {**PAPER, "bought_by": "customer", "staff_user_id": None},
         {"customer_id": None},
     ],
 )
@@ -180,7 +205,7 @@ def test_a_card_has_at_most_its_entries(db: Session) -> None:
     db.commit()
 
     assert CARD_ENTRIES == 15  # decision 0059
-    with pytest.raises(IntegrityError, match="15 entries"):
+    with pytest.raises(IntegrityError, match="no entries left"):
         insert_checkin(db, card_id)
     db.rollback()
     # Check-ins not charged to the card are unaffected.
@@ -200,8 +225,62 @@ def test_a_cancelled_check_in_gives_its_entry_back(db: Session) -> None:
     # The 15 entries are 14 used and one free again.
     insert_checkin(db, card_id)
     db.commit()
-    with pytest.raises(IntegrityError, match="15 entries"):
+    with pytest.raises(IntegrityError, match="no entries left"):
         insert_checkin(db, card_id)
+
+
+def test_a_paper_card_has_only_the_entries_it_had_left(db: Session) -> None:
+    card_id = insert_card(db, **PAPER)
+    for _ in range(6):
+        insert_checkin(db, card_id)
+    db.commit()
+    with pytest.raises(IntegrityError, match="no entries left"):
+        insert_checkin(db, card_id)
+
+
+def cancel_card(db: Session, card_id: int) -> None:
+    db.execute(
+        text(
+            "INSERT INTO punch_card_cancellations (punch_card_id, staff_user_id,"
+            " created_at) VALUES (:id, 1, '2026-11-05 10:00:00.000000')"
+        ),
+        {"id": card_id},
+    )
+
+
+def test_a_cancelled_card_takes_no_more_check_ins(db: Session) -> None:
+    card_id = insert_card(db, **PAPER)
+    insert_checkin(db, card_id)
+    cancel_card(db, card_id)
+    db.commit()
+
+    with pytest.raises(IntegrityError, match="card was cancelled"):
+        insert_checkin(db, card_id)
+    db.rollback()
+    with pytest.raises(IntegrityError):
+        cancel_card(db, card_id)
+
+
+def test_a_bought_card_cannot_be_cancelled(db: Session) -> None:
+    card_id = insert_card(db)
+    with pytest.raises(IntegrityError, match="only a card entered from paper"):
+        cancel_card(db, card_id)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE punch_card_cancellations SET staff_user_id = 1",
+        "DELETE FROM punch_card_cancellations",
+    ],
+)
+def test_card_cancellations_cannot_be_updated_or_deleted(
+    db: Session, statement: str
+) -> None:
+    cancel_card(db, insert_card(db, **PAPER))
+    db.commit()
+    with pytest.raises(IntegrityError, match="append-only"):
+        db.execute(text(statement))
 
 
 def test_the_entries_trigger_counts_per_card(db: Session) -> None:
@@ -250,7 +329,7 @@ def test_the_partner_may_use_the_card_and_shares_its_entries(db: Session) -> Non
     insert_checkin(db, card_id, customer_id=2)
     db.commit()
 
-    with pytest.raises(IntegrityError, match="15 entries"):
+    with pytest.raises(IntegrityError, match="no entries left"):
         insert_checkin(db, card_id, customer_id=2)
     db.rollback()
     # Someone else still can't.

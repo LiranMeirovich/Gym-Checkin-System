@@ -26,6 +26,7 @@ from app.core.models import (
     PlanChoice,
     Price,
     PunchCard,
+    PunchCardCancellation,
     PunchCardPartner,
     StaffUser,
 )
@@ -319,6 +320,85 @@ def test_a_card_used_up_on_this_months_first_still_counts_as_covering_it(
     visit(db, noa, staff, at(DEC, 1), card)
 
     assert only_row(calculate(db, DEC)).payment_agorot == 0
+
+
+# --- Cards entered from paper (requested change 8) ------------------------
+
+
+def enter_paper_card(
+    db: Session, customer: Customer, staff: StaffUser, month: Month, entries: int
+) -> PunchCard:
+    card = PunchCard(
+        customer_id=customer.id,
+        price_agorot=0,
+        bought_month=month,
+        expires_on=expiry_for(month),
+        bought_at=at(month, 1),
+        bought_by=ChosenBy.STAFF,
+        staff_user_id=staff.id,
+        entries=entries,
+        from_paper=True,
+    )
+    db.add(card)
+    db.flush()
+    return card
+
+
+def cancel_card(db: Session, card: PunchCard, staff: StaffUser, when: datetime) -> None:
+    db.add(PunchCardCancellation(card=card, staff_user_id=staff.id, created_at=when))
+    db.flush()
+
+
+def test_a_paper_card_is_free_while_it_has_entries(
+    db: Session, staff: StaffUser
+) -> None:
+    noa = add_customer(db)
+    card = enter_paper_card(db, noa, staff, NOV, entries=2)
+    visit(db, noa, staff, at(NOV, 5), card)
+
+    november = only_row(calculate(db, NOV))
+    assert (november.plans, november.payment_agorot) == ((Plan.PUNCH_CARD,), 0)
+    assert november.ends_on == date(2027, 1, 31)
+
+    # One entry left on 1 December: a row. None left on 1 January: no row.
+    visit(db, noa, staff, at(DEC, 5), card)
+    assert only_row(calculate(db, DEC)).payment_agorot == 0
+    assert calculate(db, JAN).rows == ()
+
+
+def test_a_paper_card_cancelled_in_the_month_leaves_only_its_replacement(
+    db: Session, staff: StaffUser
+) -> None:
+    noa = add_customer(db)
+    wrong = enter_paper_card(db, noa, staff, NOV, entries=9)
+    visit(db, noa, staff, at(NOV, 5), wrong)
+    cancel_card(db, wrong, staff, at(NOV, 6))
+    enter_paper_card(db, noa, staff, NOV, entries=5)
+
+    assert only_row(calculate(db, NOV)).plans == (Plan.PUNCH_CARD,)
+
+
+def test_a_later_cancellation_leaves_the_past_month_as_it_was(
+    db: Session, staff: StaffUser
+) -> None:
+    noa, partner = add_customer(db), add_customer(db, "Dan", "Cohen")
+    card = enter_paper_card(db, noa, staff, NOV, entries=9)
+    db.add(
+        PunchCardPartner(
+            punch_card_id=card.id, customer_id=partner.id, staff_user_id=staff.id
+        )
+    )
+    db.flush()
+    visit(db, partner, staff, at(NOV, 5), card)
+    visit(db, partner, staff, at(DEC, 2), card)
+    before = calculate(db, NOV)
+    assert len(before.rows) == 2
+
+    cancel_card(db, card, staff, at(DEC, 3))
+
+    assert calculate(db, NOV) == before
+    # From the month it was cancelled in, neither of them has a row.
+    assert calculate(db, DEC).rows == ()
 
 
 def test_card_check_ins_are_never_single_entries(db: Session, staff: StaffUser) -> None:

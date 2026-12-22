@@ -25,6 +25,10 @@ same.
   checked in on it. Check-ins are never changed and a partner can't be
   removed once they've used the card, so a past month regenerates the same.
 
+A card entered from paper (requested change 8) is a card bought that month
+for 0. One cancelled before a month ends has no row in it or after it; a
+later cancellation doesn't touch that month, so it regenerates the same.
+
 Plan choices are read with ``app.core.plans.is_active()``: a choice counts
 while nothing replaces it, and a "no plan" row covers nothing (decision
 0026). Prices are the ones copied onto the choice or the card, never the
@@ -53,12 +57,12 @@ from sqlalchemy.orm import Session, aliased
 from app.core.clock import start_of_local_day
 from app.core.groups import group_names_at
 from app.core.models import (
-    CARD_ENTRIES,
     CheckIn,
     Customer,
     Plan,
     PlanChoice,
     PunchCard,
+    card_not_cancelled,
     not_cancelled,
 )
 from app.core.months import Month
@@ -127,7 +131,7 @@ def calculate(db: Session, month: Month) -> MonthReport:
     charges: dict[int, list[_Charge]] = defaultdict(list)
     for customer_id, charge in [
         *_plan_charges(db, month, starts, ends),
-        *_card_charges(db, month, starts),
+        *_card_charges(db, month, starts, ends),
         *_shared_card_charges(db, starts, ends),
     ]:
         charges[customer_id].append(charge)
@@ -197,11 +201,11 @@ def _single_entry_visits(
 
 
 def _card_charges(
-    db: Session, month: Month, starts: datetime
+    db: Session, month: Month, starts: datetime, ends: datetime
 ) -> list[tuple[int, _Charge]]:
     """Cards bought in ``month`` at their price, and cards bought in either
     of the two months before that still had entries on ``month``'s 1st, at
-    0."""
+    0. Not one cancelled before the month ended."""
     used_before = (
         select(func.count())
         .select_from(CheckIn)
@@ -214,14 +218,15 @@ def _card_charges(
     )
     rows = db.execute(
         select(PunchCard, used_before).where(
-            PunchCard.bought_month.in_([month, month.plus(-1), month.plus(-2)])
+            PunchCard.bought_month.in_([month, month.plus(-1), month.plus(-2)]),
+            card_not_cancelled(before=ends),
         )
     ).all()
     result = []
     for card, used in rows:
         if card.bought_month == month:
             payment = card.price_agorot
-        elif used < CARD_ENTRIES:
+        elif used < card.entries:
             payment = 0
         else:
             continue
@@ -236,7 +241,8 @@ def _shared_card_charges(
 ) -> list[tuple[int, _Charge]]:
     """A 0 charge for each partner who checked in on someone else's card
     between ``starts`` and ``ends`` (check-ins that weren't cancelled),
-    made when they first used it."""
+    made when they first used it. Not on a card cancelled before the month
+    ended."""
     buyer = aliased(Customer)
     in_month = and_(CheckIn.checked_in_at >= starts, CheckIn.checked_in_at < ends)
     rows = db.execute(
@@ -249,7 +255,11 @@ def _shared_card_charges(
         )
         .join(PunchCard, PunchCard.id == CheckIn.punch_card_id)
         .join(buyer, buyer.id == PunchCard.customer_id)
-        .where(CheckIn.customer_id != PunchCard.customer_id, not_cancelled())
+        .where(
+            CheckIn.customer_id != PunchCard.customer_id,
+            not_cancelled(),
+            card_not_cancelled(before=ends),
+        )
         .group_by(CheckIn.customer_id, PunchCard.id)
         .having(func.sum(case((in_month, 1), else_=0)) > 0)
     ).all()

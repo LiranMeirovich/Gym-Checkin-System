@@ -477,10 +477,11 @@ def test_check_ins_and_prices_come_through_the_punch_card_rebuild(
         assert connection.exec_driver_sql(
             "SELECT punch_card_id FROM checkins"
         ).scalars().all() == [None, None]
-    # The old triggers came back with the rebuild, and two joined them.
+    # The old triggers came back with the rebuild, and three joined them.
     assert checkins_triggers() == CHECKINS_TRIGGERS_BEFORE | {
         "checkins_same_customer_card",
         "checkins_card_entries",
+        "checkins_card_not_cancelled",
     }
     with get_engine().begin() as connection, pytest.raises(IntegrityError):
         connection.exec_driver_sql("DELETE FROM checkins")
@@ -514,13 +515,17 @@ SEED_CARD = (
     " expires_on, bought_at, bought_by) VALUES (1, 50000, '2026-11',"
     " '2027-02-01', '2026-11-05 09:00:00.000000', 'customer')"
 )
+# The same card since 7c1d5e2a94b3, which has it say its entries.
+SEED_CARD_AT_HEAD = SEED_CARD.replace(
+    "bought_by)", "bought_by, entries, from_paper)"
+).replace("'customer')", "'customer', 15, 0)")
 
 
 @pytest.mark.parametrize(
     ("paid_for", "refusal"),
     [
         # The card terms' own downgrade refuses first.
-        (SEED_CARD, "can't undo the punch card terms"),
+        (SEED_CARD_AT_HEAD, "can't undo the punch card terms"),
         (
             "INSERT INTO prices (plan, for_groups, amount_agorot, valid_from_month,"
             " created_at) VALUES ('punch_card', 0, 50000, '2026-11',"
@@ -725,7 +730,7 @@ def test_the_partners_downgrade_restores_the_check_in_trigger(
 
 
 def test_a_partner_link_stops_the_partners_downgrade(alembic_config: Config) -> None:
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, PARTNERS)
     with get_engine().begin() as connection:
         for statement in (SEED_CUSTOMER, SEED_SECOND_CUSTOMER, SEED_STAFF_MEMBER):
             connection.exec_driver_sql(statement)
@@ -735,8 +740,7 @@ def test_a_partner_link_stops_the_partners_downgrade(alembic_config: Config) -> 
     with pytest.raises(RuntimeError, match="can't remove punch card partners"):
         command.downgrade(alembic_config, CARD_TERMS)
 
-    head = ScriptDirectory.from_config(alembic_config).get_current_head()
-    assert current_revision() == head
+    assert current_revision() == PARTNERS
 
 
 # --- Health forms may end on the day they're signed (54d5cb7b8373, 0062) ---
@@ -956,3 +960,75 @@ def test_a_group_price_stops_the_group_prices_downgrade(
         command.downgrade(alembic_config, CUSTOMER_GROUPS)
 
     assert current_revision() == GROUP_PRICES
+
+
+# --- Paper punch cards (7c1d5e2a94b3, requested change 8) ---
+
+PAPER_CARDS = "7c1d5e2a94b3"
+CARD_TRIGGERS = (
+    "checkins_card_entries",
+    "checkins_same_customer_card",
+    "punch_card_partners_not_the_buyer",
+    "punch_cards_no_update",
+    "punch_cards_no_delete",
+)
+
+
+def all_rows(table: str) -> list[tuple[object, ...]]:
+    with get_engine().connect() as connection:
+        rows = connection.exec_driver_sql(f"SELECT * FROM {table} ORDER BY id")  # noqa: S608
+        return [tuple(row) for row in rows]
+
+
+def test_cards_come_through_the_paper_cards_rebuild_and_back(
+    alembic_config: Config,
+) -> None:
+    command.upgrade(alembic_config, GROUP_PRICES)
+    with get_engine().begin() as connection:
+        for statement in (
+            SEED_CUSTOMER,
+            SEED_SECOND_CUSTOMER,
+            SEED_STAFF_MEMBER,
+            SEED_CARD,
+            SEED_PARTNER,
+            "INSERT INTO checkins (customer_id, checked_in_at, method,"
+            " staff_user_id, punch_card_id) VALUES"
+            " (2, '2026-11-07 09:00:00.000000', 'manual', 1, 1)",
+        ):
+            connection.exec_driver_sql(statement)
+    tables = ("punch_cards", "punch_card_partners", "checkins")
+    before = {table: all_rows(table) for table in tables}
+    triggers, sql = checkins_triggers(), trigger_sql(*CARD_TRIGGERS)
+
+    command.upgrade(alembic_config, PAPER_CARDS)
+
+    # The same card, now saying it has 15 entries and wasn't from paper.
+    assert all_rows("punch_cards") == [(*before["punch_cards"][0], 15, 0)]
+    assert all_rows("punch_card_partners") == before["punch_card_partners"]
+    assert all_rows("checkins") == before["checkins"]
+    assert checkins_triggers() == triggers | {"checkins_card_not_cancelled"}
+
+    command.downgrade(alembic_config, GROUP_PRICES)
+
+    assert {table: all_rows(table) for table in tables} == before
+    assert checkins_triggers() == triggers
+    assert trigger_sql(*CARD_TRIGGERS) == sql
+    assert "punch_card_cancellations" not in table_names()
+
+
+def test_a_paper_card_stops_the_paper_cards_downgrade(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, PAPER_CARDS)
+    with get_engine().begin() as connection:
+        for statement in (SEED_CUSTOMER, SEED_STAFF_MEMBER):
+            connection.exec_driver_sql(statement)
+        connection.exec_driver_sql(
+            "INSERT INTO punch_cards (customer_id, price_agorot, bought_month,"
+            " expires_on, bought_at, bought_by, staff_user_id, entries,"
+            " from_paper) VALUES (1, 0, '2027-01', '2027-04-01',"
+            " '2027-01-05 09:00:00.000000', 'staff', 1, 6, 1)"
+        )
+
+    with pytest.raises(RuntimeError, match="can't remove paper punch cards"):
+        command.downgrade(alembic_config, GROUP_PRICES)
+
+    assert current_revision() == PAPER_CARDS

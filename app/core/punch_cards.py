@@ -1,16 +1,18 @@
 """Punch cards: buying one, the customer's active card and its balance, and
 their card history (design doc: "Punch cards"; decision 0042).
 
-A card has ``CARD_ENTRIES`` entries for one price, copied from the price
-table when it's bought. Bought in month X, it counts until the end of month
+A card sold has ``CARD_ENTRIES`` entries for one price, copied from the
+price table when it's bought; each card stores its own number (``entries``),
+since one entered from paper has fewer (requested change 8). Bought in month X, it counts until the end of month
 X+2: ``expires_on`` is the 1st of month X+3, an Israel-local date, and unused
 entries are lost then (decision 0059). Before the gym's launch month
 (``GYM_LAUNCH_MONTH``, the pre-launch pilot, decision 0060) a card stops
 counting at the end of the month before it: see ``card_month()``. Its
-balance is never stored: it's ``CARD_ENTRIES`` minus the check-ins charged
-to it.
+balance is never stored: it's ``entries`` minus the check-ins charged to
+it.
 
-A card is **active** on a day while it hasn't expired and has entries left.
+A card is **active** on a day while it hasn't expired or been cancelled and
+has entries left.
 It counts for its buyer and for the partner linked to it, if any
 (``app.core.card_partners``, decision 0057): both use its entries. A
 customer has at most one active card, their own or shared: no card is
@@ -42,7 +44,6 @@ from app.core.config import get_settings
 from app.core.customers import CustomerInactiveError
 from app.core.groups import in_a_group
 from app.core.models import (
-    CARD_ENTRIES,
     CheckIn,
     ChosenBy,
     Customer,
@@ -51,6 +52,7 @@ from app.core.models import (
     PunchCardPartner,
     PunchCardPartnerRemoval,
     StaffUser,
+    card_not_cancelled,
     not_cancelled,
 )
 from app.core.months import Month
@@ -75,7 +77,7 @@ class CardBalance:
 
     @property
     def entries_left(self) -> int:
-        return CARD_ENTRIES - self.entries_used
+        return self.card.entries - self.entries_used
 
     @property
     def valid_until(self) -> date:
@@ -85,7 +87,11 @@ class CardBalance:
 
     def is_active_on(self, day: date) -> bool:
         """Whether the card counts on the Israel-local ``day``."""
-        return day < self.card.expires_on and self.entries_left > 0
+        return (
+            self.card.cancellation is None
+            and day < self.card.expires_on
+            and self.entries_left > 0
+        )
 
 
 def expiry_for(bought: Month) -> date:
@@ -143,6 +149,7 @@ def active_card(
         select(PunchCard)
         .where(
             PunchCard.expires_on > day,
+            card_not_cancelled(),
             or_(
                 PunchCard.customer_id == customer.id,
                 exists().where(
