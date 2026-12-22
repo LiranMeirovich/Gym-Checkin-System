@@ -132,6 +132,15 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
 7. ~~Accidental check-ins~~: done (decision 0065). The phone checks in only after a "כניסה" tap; the owner and managers cancel a check-in from the customer's history (this month, or last month until its report is approved).
    - A plan chosen or a card bought with a mistaken check-in stays; cancelling a card is still not built ("Punch cards: later").
    - A used-up card whose last entry is cancelled counts again and pays the next visit before a plan chosen meanwhile (accepted, decision 0065).
+8. **Existing paper punch cards** (temporary; protected areas: punch cards, report, permissions; schema, needs `/migration`). Decided 2026-12-22. **Must be live by 1 January 2027**; build it after special groups, which changes the same code.
+   - Customers hold paper cards bought in 2026 with entries left. They're entered in the app as each customer arrives in January, not in advance: during the pilot the paper cards mean nothing to the app.
+   - **On the phone:** the pick-a-plan screen shows a temporary message, something like "יש לך כרטיסייה קיימת? גש לדלפק לעזרה", so the customer doesn't choose a plan first (a card never runs alongside a plan).
+   - **On the customer's page:** any staff member, instructors included, types the entries left (1 to 15) and confirms ("ליצור כרטיסייה עם 6 כניסות?"). That creates a punch card at price 0 with that many entries, logged. The customer then checks in as with any card, and the report shows it at 0.
+   - Every card has 15 entries today (`CARD_ENTRIES`, and a trigger on `checkins`), so the number of entries moves onto the card, with 15 for every other card.
+   - It expires like a card bought that month (entered in January: end of March), unless the manager promised the paper cards longer.
+   - The message and the button disappear together once the old cards are in; cards already entered keep working. Decide in planning what switches them off.
+   - Decide in planning: how a manager fixes a mistyped number (cards are never changed or deleted), and what happens when a customer chose a plan before coming to the desk.
+   - At the desk: staff keep the paper card or mark it as used, so it isn't entered twice.
 
 Not now:
 - Editing name and date of birth on the health form: left as is (staff can already correct the date of birth on the customer page). Revisit if it keeps coming up.
