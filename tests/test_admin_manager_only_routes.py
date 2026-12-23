@@ -64,6 +64,7 @@ MANAGER_ONLY = {
     ("GET", "/api/reports/{month}/pdf"),
     ("POST", "/api/reports/{month}/approve"),
     ("POST", "/api/reports/{month}/resend"),
+    ("POST", "/api/reports/{month}/edits"),
     ("GET", "/api/reports/latest"),
     ("GET", "/api/backups/latest"),
     ("GET", "/api/wall-qr"),

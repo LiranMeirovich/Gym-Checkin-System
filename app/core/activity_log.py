@@ -76,6 +76,11 @@ class Action(StrEnum):
     REPORT_APPROVE_AND_SEND = "report.approve_and_send"
     # The manager sent a failed report email again (which one: "resent").
     REPORT_RESEND = "report.resend"
+    # The manager changed what a customer pays in a month's report, or put
+    # them back on the calculated amount. The target is the customer; the
+    # month, the amounts and the reason are in before / after.
+    REPORT_EDIT_PAYMENT = "report.edit_payment"
+    REPORT_UNDO_PAYMENT_EDIT = "report.undo_payment_edit"
 
     # A link code for a customer's phone (never the code itself).
     PHONE_ISSUE_CODE = "phone.issue_code"

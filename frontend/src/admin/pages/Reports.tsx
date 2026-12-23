@@ -8,6 +8,9 @@
 // report to the manager; "Approve and send" emails the generation shown
 // here to the recipients in Settings, and "Send again" resends a failed
 // email. Both send after the server answers, polled the same way.
+// Until the month is approved (`editable`, the server's call), each row's
+// payment can be changed (ReportEditDialog); the server then generates the
+// report again, and an edited row shows both amounts and why.
 // Hiding the screen is never the protection: the server checks the
 // permission on every route.
 
@@ -22,6 +25,7 @@ import { usePolledQuery } from "../polling";
 import { NoConnection } from "../../shared/NoConnection";
 import { PLAN_NAMES, formatMonth, formatShekels } from "../../shared/plans";
 import { DeliveryBadge, type Delivery } from "../reportDelivery";
+import { ReportEditDialog } from "./ReportEditDialog";
 import styles from "./Reports.module.css";
 
 type Report = Schemas["ReportAnswer"];
@@ -56,7 +60,7 @@ const DELIVERY_REFUSALS: Record<DeliveryRefused["error"], string> = {
   report_changed:
     "הדוח הופק מחדש בינתיים. בדקו את הגרסה החדשה לפני שמאשרים אותה.",
   report_outdated:
-    "בוטלה כניסה מהחודש הזה אחרי שהדוח הוכן. יש להכין את הדוח מחדש לפני האישור.",
+    "בוטלה כניסה מהחודש הזה או שונה בו תשלום אחרי שהדוח הופק. יש להפיק את הדוח מחדש לפני האישור.",
   already_generating: "הדוח של החודש הזה בהפקה. חכו שתסתיים.",
   already_sending: "מייל של הדוח הזה נשלח ממש עכשיו. חכו רגע.",
   already_approved: "הדוח הזה כבר אושר.",
@@ -66,6 +70,8 @@ const DELIVERY_REFUSALS: Record<DeliveryRefused["error"], string> = {
 };
 const FAILED =
   "הפקת הדוח לא הצליחה. אם קובץ הדוח פתוח ב־Excel, סגרו אותו ונסו שוב.";
+const EDIT_NOT_IN_REPORT =
+  "השינוי נשמר, אבל הפקת הדוח לא הצליחה והוא עדיין לא מופיע בו. לחצו על הפקה מחדש.";
 const DOWNLOAD_FAILED = "הקובץ לא נמצא. הפיקו את הדוח מחדש.";
 const NO_CONNECTION = "אין חיבור לשרת. נסו שוב.";
 
@@ -140,6 +146,16 @@ function MonthReport({
   const [waitingToReplace, setWaitingToReplace] = useState<
     string | null | undefined
   >(undefined);
+  // That generation was started by an edit, not by the button.
+  const [afterEdit, setAfterEdit] = useState(false);
+  // The row whose payment is being changed, and the generation it was read
+  // from, kept as they were when the dialog opened: if the report is
+  // generated again meanwhile, the server refuses the save instead of
+  // replacing a change this manager hasn't seen.
+  const [editing, setEditing] = useState<{
+    row: Row;
+    reportId: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   // Approve and send, or Send again, waiting for the server's answer.
@@ -189,6 +205,7 @@ function MonthReport({
       );
       if (answer) {
         setWaitingToReplace(data.generated_at);
+        setAfterEdit(false);
         queryClient.setQueryData(reportKey(month), answer);
       } else if (refused && "error" in refused) {
         setError(REFUSALS[refused.error]);
@@ -235,6 +252,7 @@ function MonthReport({
     }
   }
 
+  const failure = afterEdit ? EDIT_NOT_IN_REPORT : FAILED;
   const generating = sending || data?.generating === true;
   const busy = generating || delivering || data?.delivery.sending === true;
   return (
@@ -318,13 +336,42 @@ function MonthReport({
                 </>
               )}
             </div>
-            {(error ?? (failed ? FAILED : null)) && (
+            {(error ?? (failed ? failure : null)) && (
               <p role="alert" className={ui.note}>
-                {error ?? FAILED}
+                {error ?? failure}
               </p>
             )}
           </Panel>
-          {data.generated_at && <Rows report={data} />}
+          {data.generated_at && (
+            <Rows
+              report={data}
+              busy={busy}
+              onEdit={(row) => {
+                const reportId = data.delivery.report_id;
+                if (reportId !== null) setEditing({ row, reportId });
+              }}
+            />
+          )}
+          {editing && (
+            <ReportEditDialog
+              key={editing.row.customer_id}
+              month={month}
+              reportId={editing.reportId}
+              row={editing.row}
+              onSaved={(answer) => {
+                setError(null);
+                setWaitingToReplace(data.generated_at);
+                setAfterEdit(true);
+                queryClient.setQueryData(reportKey(month), answer);
+              }}
+              onRefused={() =>
+                void queryClient.invalidateQueries({
+                  queryKey: reportKey(month),
+                })
+              }
+              onClose={() => setEditing(null)}
+            />
+          )}
         </>
       )}
     </>
@@ -432,7 +479,16 @@ function When({ email }: { email: Email }) {
   );
 }
 
-function Rows({ report }: { report: Report }) {
+function Rows({
+  report,
+  busy,
+  onEdit,
+}: {
+  report: Report;
+  /** Generating or sending: the server would refuse an edit. */
+  busy: boolean;
+  onEdit: (row: Row) => void;
+}) {
   if (report.rows.length === 0) {
     return (
       <div className={ui.tablePanel}>
@@ -450,36 +506,78 @@ function Rows({ report }: { report: Report }) {
             <th>מנוי</th>
             <th>תשלום</th>
             <th>סיום מנוי</th>
+            {report.editable && <th aria-label="שינוי תשלום" />}
           </tr>
         </thead>
         {sections(report.rows).map(({ group, rows }) => (
           <tbody key={group ?? ""}>
             {group !== null && (
               <tr>
-                <th colSpan={5} scope="rowgroup" className={styles.group}>
+                <th
+                  colSpan={report.editable ? 6 : 5}
+                  scope="rowgroup"
+                  className={styles.group}
+                >
                   {group}
                 </th>
               </tr>
             )}
-            {rows.map((row, index) => (
-              <tr key={index}>
+            {rows.map((row) => (
+              <tr key={row.customer_id}>
                 <td>{row.first_name}</td>
                 <td>{row.last_name}</td>
                 <td>{planNames(row)}</td>
                 <td>
-                  <span dir="ltr">{formatShekels(row.payment_agorot)}</span>
+                  <Payment row={row} />
                 </td>
                 <td>
                   {row.ends_on && (
                     <span dir="ltr">{formatDate(row.ends_on)}</span>
                   )}
                 </td>
+                {report.editable && (
+                  <td className={ui.rowAction}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={`עריכת התשלום של ${row.first_name} ${row.last_name}`}
+                      onClick={() => onEdit(row)}
+                    >
+                      עריכה
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         ))}
       </table>
     </div>
+  );
+}
+
+/** What the customer pays. If a manager changed it, also the calculated
+ * amount, the reason and who; the recipients' files have none of that. */
+function Payment({ row }: { row: Row }) {
+  const { edit } = row;
+  if (edit === null) {
+    return <span dir="ltr">{formatShekels(row.payment_agorot)}</span>;
+  }
+  return (
+    <>
+      <strong dir="ltr">{formatShekels(row.payment_agorot)}</strong>{" "}
+      <s className={styles.calculated}>
+        <span dir="ltr">{formatShekels(edit.calculated_agorot)}</span>
+      </s>
+      <span className={styles.edit}>
+        {edit.reason} (שונה על ידי {edit.by})
+      </span>
+      {edit.calculated_changed && (
+        <span className={styles.changed}>
+          הסכום המחושב השתנה מאז השינוי. בדקו שהתשלום עדיין נכון.
+        </span>
+      )}
+    </>
   );
 }
 
