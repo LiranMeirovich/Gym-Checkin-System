@@ -36,6 +36,7 @@ from app.core.models.report_deliveries import (
     EmailOutcome,
     ReportDelivery,
 )
+from app.core.models.report_edits import ReportEdit
 from app.core.models.reports import Report
 from app.core.models.settings import Setting
 from app.core.models.staff import StaffUser
@@ -74,6 +75,7 @@ __all__ = [
     "PunchCardPartnerRemoval",
     "Report",
     "ReportDelivery",
+    "ReportEdit",
     "Setting",
     "Shift",
     "StaffSession",
