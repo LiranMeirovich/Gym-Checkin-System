@@ -148,8 +148,14 @@ function MonthReport({
   >(undefined);
   // That generation was started by an edit, not by the button.
   const [afterEdit, setAfterEdit] = useState(false);
-  // The customer whose payment is being changed.
-  const [editing, setEditing] = useState<number | null>(null);
+  // The row whose payment is being changed, and the generation it was read
+  // from, kept as they were when the dialog opened: if the report is
+  // generated again meanwhile, the server refuses the save instead of
+  // replacing a change this manager hasn't seen.
+  const [editing, setEditing] = useState<{
+    row: Row;
+    reportId: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   // Approve and send, or Send again, waiting for the server's answer.
@@ -247,7 +253,6 @@ function MonthReport({
   }
 
   const failure = afterEdit ? EDIT_NOT_IN_REPORT : FAILED;
-  const editedRow = data?.rows.find((row) => row.customer_id === editing);
   const generating = sending || data?.generating === true;
   const busy = generating || delivering || data?.delivery.sending === true;
   return (
@@ -338,14 +343,21 @@ function MonthReport({
             )}
           </Panel>
           {data.generated_at && (
-            <Rows report={data} busy={busy} onEdit={setEditing} />
+            <Rows
+              report={data}
+              busy={busy}
+              onEdit={(row) => {
+                const reportId = data.delivery.report_id;
+                if (reportId !== null) setEditing({ row, reportId });
+              }}
+            />
           )}
-          {editedRow && data.delivery.report_id !== null && (
+          {editing && (
             <ReportEditDialog
-              key={editedRow.customer_id}
+              key={editing.row.customer_id}
               month={month}
-              reportId={data.delivery.report_id}
-              row={editedRow}
+              reportId={editing.reportId}
+              row={editing.row}
               onSaved={(answer) => {
                 setError(null);
                 setWaitingToReplace(data.generated_at);
@@ -475,7 +487,7 @@ function Rows({
   report: Report;
   /** Generating or sending: the server would refuse an edit. */
   busy: boolean;
-  onEdit: (customerId: number) => void;
+  onEdit: (row: Row) => void;
 }) {
   if (report.rows.length === 0) {
     return (
@@ -529,7 +541,7 @@ function Rows({
                       type="button"
                       disabled={busy}
                       aria-label={`עריכת התשלום של ${row.first_name} ${row.last_name}`}
-                      onClick={() => onEdit(row.customer_id)}
+                      onClick={() => onEdit(row)}
                     >
                       עריכה
                     </button>
