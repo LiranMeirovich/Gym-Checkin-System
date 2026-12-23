@@ -145,7 +145,7 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - **Until the launch, an under-18 signs their own health form** like an adult: no parent's email, no waiting form, no amber row. Everyone signs again in January anyway (decision 0062), and under-18s then need a parent as decision 0067 says.
    - Suggested: tie it to `GYM_LAUNCH_MONTH` instead of commenting code out, so the rule comes back by itself on 1 January with no deploy. Both places that check the age in `app/core/health_forms.py` need it: `signed_by_guardian()` (who signs) and `_counts()` (which refuses a form signed by an under-18; missing it would block them from checking in). It goes away with the setting after the launch.
    - Decide in planning: what happens to forms already waiting for a parent, and their emailed links.
-   - The risk, to confirm with the developer in planning: until the launch, under-18s train with no parent's signature on record. Record it in a decision that amends 0067.
+   - Under-18s then have no parent's signature in the app until the launch. Accepted (2026-12-23): during the pilot the app's forms don't count, and everyone has a signed paper form. Record it in a decision that amends 0067.
    - **The phone's "כניסה" page** shows the large logo, as the check-in result does (today it hides the top bar and shows none).
    - Its text becomes "לחצו כדי לאשר הגעה", in place of "הגעתם לחדר הכושר? לחצו כדי לרשום כניסה."; the button still says "כניסה".
    - "שלום, name" is larger there and on the check-in result, so the two match.
