@@ -161,19 +161,18 @@ def _save(
         Target.CUSTOMER,
         row.customer_id,
         before=_logged(
-            month,
             calculated if previous is None else previous.amount_agorot,
             None if previous is None else previous.reason,
         ),
-        after=_logged(
-            month, calculated if amount_agorot is None else amount_agorot, reason
-        ),
+        # The month doesn't change, so it's named once.
+        after={
+            "month": str(month),
+            **_logged(calculated if amount_agorot is None else amount_agorot, reason),
+        },
     )
     db.flush()
     return job
 
 
-def _logged(
-    month: Month, payment_agorot: int | None, reason: str | None
-) -> dict[str, object]:
-    return {"month": str(month), "payment_agorot": payment_agorot, "reason": reason}
+def _logged(payment_agorot: int | None, reason: str | None) -> dict[str, object]:
+    return {"payment_agorot": payment_agorot, "reason": reason}

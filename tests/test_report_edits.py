@@ -364,8 +364,8 @@ def test_an_edit_and_its_undo_are_logged(
     edit(db, noa, manager)
     undo(db, noa, manager)
 
-    calculated = {"month": "2026-11", "payment_agorot": MONTHLY, "reason": None}
-    edited = {"month": "2026-11", "payment_agorot": 12500, "reason": "Half a month"}
+    calculated = {"payment_agorot": MONTHLY, "reason": None}
+    edited = {"payment_agorot": 12500, "reason": "Half a month"}
     first, second = edit_logs(db)
     assert (first.action, second.action) == (
         Action.REPORT_EDIT_PAYMENT,
@@ -377,7 +377,7 @@ def test_an_edit_and_its_undo_are_logged(
     ):
         assert (entry.staff_user_id, entry.target_id) == (manager.id, noa.id)
         assert json.loads(entry.before_json or "") == before
-        assert json.loads(entry.after_json or "") == after
+        assert json.loads(entry.after_json or "") == {"month": "2026-11", **after}
 
 
 # --- Refusals -------------------------------------------------------------
