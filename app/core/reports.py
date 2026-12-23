@@ -39,16 +39,22 @@ The group is the one the customer was in when the month ended, so changing
 it later leaves a past month's sections as they were. It only places the
 row: the amounts are the prices already copied onto the choice or the card.
 
+A manager can change what a customer pays before the report is approved
+(``app.core.report_edits``). ``calculate()`` knows nothing of that: each
+generation calculates, then ``apply_edits()`` puts the edited amounts in
+place, keeping the calculated ones beside them. So an edit survives a
+regeneration, and a sent month regenerates the same.
+
 This module only reads, inside the caller's transaction.
 """
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from itertools import groupby
 
 from sqlalchemy import and_, case, func, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.core.clock import start_of_local_day
 from app.core.groups import group_names_at
@@ -59,6 +65,7 @@ from app.core.models import (
     Plan,
     PlanChoice,
     PunchCard,
+    ReportEdit,
     not_cancelled,
 )
 from app.core.months import Month
@@ -97,7 +104,7 @@ class ReportRow:
     # name it had when the report was generated.
     group: str | None = None
     # Set when a manager changed ``payment_agorot``. Never by
-    # ``calculate()``: ``app.core.report_edits`` applies the edits after it.
+    # ``calculate()``: ``apply_edits()`` does, after it.
     edit: RowEdit | None = None
 
 
@@ -163,6 +170,66 @@ def calculate(db: Session, month: Month) -> MonthReport:
         )
     )
     return MonthReport(month, tuple(rows))
+
+
+def apply_edits(db: Session, report: MonthReport) -> MonthReport:
+    """``report``, as calculated, with the month's edits in place. The
+    manager's amount wins even if the calculated one has changed since; the
+    row then says so. An edit whose customer has no row any more applies to
+    nothing."""
+    edits = current_edits(db, report.month)
+    return replace(report, rows=tuple(_edited(row, edits) for row in report.rows))
+
+
+def has_every_edit(db: Session, report: MonthReport) -> bool:
+    """Whether a saved generation holds the month's edits as they stand
+    now: false once one was made or undone after it. Compares the amounts and
+    reasons themselves, not times, so a wrong clock can't hide an edit."""
+    edits = current_edits(db, report.month)
+    return all(
+        _amount_and_reason(row) == _wanted(edits.get(row.customer_id))
+        for row in report.rows
+    )
+
+
+def current_edits(db: Session, month: Month) -> dict[int, ReportEdit]:
+    """Each edited customer's newest edit for ``month``. Customers put back
+    on the calculated amount have none."""
+    newest = (
+        select(func.max(ReportEdit.id))
+        .where(ReportEdit.month == month)
+        .group_by(ReportEdit.customer_id)
+    )
+    edits = db.scalars(
+        select(ReportEdit)
+        .where(ReportEdit.id.in_(newest), ReportEdit.amount_agorot.is_not(None))
+        .options(selectinload(ReportEdit.staff))
+    )
+    return {edit.customer_id: edit for edit in edits}
+
+
+def _edited(row: ReportRow, edits: dict[int, ReportEdit]) -> ReportRow:
+    edit = edits.get(row.customer_id)
+    if edit is None or edit.amount_agorot is None or edit.reason is None:
+        return row
+    return replace(
+        row,
+        payment_agorot=edit.amount_agorot,
+        edit=RowEdit(
+            calculated_agorot=row.payment_agorot,
+            reason=edit.reason,
+            staff_name=edit.staff.display_name,
+            calculated_changed=edit.calculated_agorot != row.payment_agorot,
+        ),
+    )
+
+
+def _amount_and_reason(row: ReportRow) -> tuple[int, str] | None:
+    return None if row.edit is None else (row.payment_agorot, row.edit.reason)
+
+
+def _wanted(edit: ReportEdit | None) -> tuple[int | None, str | None] | None:
+    return None if edit is None else (edit.amount_agorot, edit.reason)
 
 
 def _plan_charges(

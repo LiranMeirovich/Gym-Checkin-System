@@ -54,6 +54,8 @@ export const ACTION_NAMES: Record<string, string> = {
   "report.generate": "דוח חודשי הופק",
   "report.approve_and_send": "דוח חודשי אושר ונשלח לנמענים",
   "report.resend": "מייל של דוח חודשי נשלח שוב",
+  "report.edit_payment": "תשלום בדוח חודשי שונה",
+  "report.undo_payment_edit": "תשלום בדוח חודשי הוחזר לסכום המחושב",
   "opening_hours.set_regular": "שעות הפתיחה הקבועות שונו",
   "opening_hours.set_date": "שעות הפתיחה לתאריך שונו",
   "opening_hours.clear_date": "השינוי בשעות לתאריך בוטל",
@@ -114,6 +116,8 @@ const FIELD_NAMES: Record<string, string> = {
   // Reports
   month: "חודש",
   rows: "שורות",
+  payment_agorot: "תשלום",
+  reason: "סיבה",
   total_agorot: 'סה"כ',
   recipients: "נמענים",
   // Which email of the report was sent again.
