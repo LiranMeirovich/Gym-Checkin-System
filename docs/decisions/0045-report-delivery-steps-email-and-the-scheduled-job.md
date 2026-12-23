@@ -1,6 +1,6 @@
 # 0045. Report delivery: append-only steps, standard-library email, and an hourly "what's due" job
 
-- Status: Accepted
+- Status: Accepted; amended by [0070](0070-managers-edit-a-reports-amounts-before-approving.md) (approving is refused while the report lacks an edit)
 - Date: 2026-11-15
 
 ## Context

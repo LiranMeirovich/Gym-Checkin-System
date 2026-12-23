@@ -67,7 +67,7 @@ There are three roles. Staff (the manager and instructors) each have their own l
 | Deactivate a customer (customers are never deleted; adding their phone again brings them back) | No | Yes |
 | See prices, upcoming changes and the price history | Yes | Yes |
 | Edit prices | No | Yes |
-| View, regenerate, approve and send reports | No | Yes |
+| View, edit, regenerate, approve and send reports | No | Yes |
 | Settings, backups and restore | No | Yes |
 | Manage staff accounts and reset their PINs (managers' accounts: the owner only; anyone may reset their own PIN; nobody else changes the owner's account, decision 0039) | No | Yes |
 | View the activity log | No | Yes |
@@ -293,6 +293,7 @@ One SQLite file (`gym.db`, WAL mode) with twenty-six tables (`punch_cards` added
 | `checkins` | id, customer\_id, checked\_in\_at, method (phone / manual), device\_session\_id (nullable, phone only), staff\_user\_id (nullable, manual only), punch\_card\_id (nullable) | Single-entry payments count these, leaving out those charged to a punch card. Append-only (triggers refuse UPDATE and DELETE); no link to a plan choice, since a correction changes which one is active (decision 0032). Triggers refuse a card that isn't the customer's own or shared with them (decision 0057), and a 16th entry on one card (cancelled check-ins don't count). A cancelled check-in counts nowhere (decision 0065) |
 | `checkin_cancellations` | id, checkin\_id (unique), staff\_user\_id, created\_at | A check-in cancelled by the owner or a manager, at most once (decision 0065). Append-only; logged |
 | `reports` | id, month, generated\_at, staff\_user\_id (nullable: the scheduled job), rows\_json | One row per generation, append-only (decision 0044): the newest row for a month is its report. `rows_json` is the snapshot the preview and both files come from; the files' paths follow from the month. The delivery steps (emailed, approved, sent) are rows of their own in `report_deliveries` |
+| `report_edits` | id, month, customer\_id, amount\_agorot (NULL: back to the calculated amount), calculated\_agorot (at the time), reason (NULL only with the amount), staff\_user\_id, created\_at | What a customer pays in a month's report instead of the calculated amount (decision 0070). Append-only; the newest row per month and customer counts, applied at every generation; logged |
 | `report_deliveries` | id, report\_id, kind (manager\_email / approval / recipients\_email), outcome (sent / failed, emails only), recipients\_json (the addresses at the time), staff\_user\_id (nullable: the scheduled job), at | One row per delivery step of a generation, append-only (decision 0045): the newest step of each kind for a month's newest generation is where its report stands. A regeneration has no steps, so it starts unapproved |
 | `settings` | key, value | Gym name, manager email, recipient emails, lock-screen minutes (manager and instructor). The backup folder is deployment config (`GYM_BACKUPS_DIR`, decision 0049) |
 | staff\_users | id, display\_name, role (owner / manager / instructor; at most one owner), pin\_hash, failed\_attempts, last\_failed\_at, locked\_until, active, created\_at | One row per staff member; deactivate instead of delete |
@@ -313,6 +314,7 @@ One SQLite file (`gym.db`, WAL mode) with twenty-six tables (`punch_cards` added
 - No check-in (phone or manual) is recorded for a customer without a valid health form on that day, or for an under-18 one waiting for a parent (decision 0067).
 - A second check-in by the same customer within 4 hours of their last recorded one, in the same month, is ignored (shown as "already checked in") and doesn't count as an extra single entry or punch-card entry: leaving and coming back is one visit. The window runs from the last recorded visit, so a repeat doesn't extend it. The first visit of a month is never a repeat of the evening before (decisions 0032, 0063).
 - A check-in is cancelled only by the owner or a manager, only from this month or from last month until its report is approved, and never changed: a `checkin_cancellations` row is added (decision 0065).
+- A report's amounts are edited only until any generation of its month is approved, always with a reason, and a report missing an edit can't be approved (decision 0070).
 - Staff PINs (6–12 digits) are stored as Argon2id hashes, and 5 wrong PINs in a row (each within 15 minutes of the last) lock that account for 5 minutes; the SMTP password is kept in the OS secret store or an environment variable (TBD), not in the database.
 
 ## Monthly report
@@ -323,7 +325,7 @@ On the 1st of each month the system builds the previous month's report and email
 
 1. **Generate**: on the 1st, the app builds the report for the previous month (the manager can also generate any finished month from the Reports screen). Generation runs outside any request's transaction, so check-ins aren't held up. If the PC is off on the 1st, it does this at the first startup on or after the 1st. It never generates the same month twice on its own.
 2. **Email the manager**: the report goes to the manager's address with the Excel and PDF attached. Only the scheduled job's own generation is emailed; a regeneration from the Reports screen isn't (the manager is looking at it).
-3. **Review**: the manager opens the report on the admin Reports screen. If something is wrong, the manager fixes the data (a plan choice, or cancels a check-in made by mistake, decision 0065) and clicks "Regenerate".
+3. **Review**: the manager opens the report on the admin Reports screen. If something is wrong, the manager fixes the data (a plan choice, or cancels a check-in made by mistake, decision 0065) and clicks "Regenerate". Or the manager changes what a customer pays, with a reason, from the row's edit button (decision 0070): the report is generated again with it, and "Regenerate" keeps it. Once the month was approved, its amounts are locked.
 4. **Approve and send**: the manager clicks "Approve and send", and the app emails the report to the recipient list in Settings. Forwarding the email by hand also works.
 
 The dashboard shows where last month's report stands (generated, emailed, approved, sent) and flags a failed email so it can be retried.
@@ -338,12 +340,12 @@ The dashboard shows where last month's report stands (generated, emailed, approv
 | Noa | Friedman | Punch card (shared card of Maya Katz) | 0 | 28 Feb 2027 |
 | Avi | Peretz | Punch card + Monthly | Card price + monthly price (the card ran out mid-month) | 31 Oct 2026 (the latest plan's end) |
 
-Payment uses the price saved on each customer's choice or card, never the price table. A customer with two plans in one month gets one row: the plans in the order they were made, the payments added up, and the latest plan's end date. There's no total row, on the screen or in the files (the developer's call). Special groups' members come after everyone else, in a section under each group's name, by the group they were in when the month ended (decision 0069).
+Payment uses the price saved on each customer's choice or card, never the price table. A customer with two plans in one month gets one row: the plans in the order they were made, the payments added up, and the latest plan's end date. There's no total row, on the screen or in the files (the developer's call). Special groups' members come after everyone else, in a section under each group's name, by the group they were in when the month ended (decision 0069). An amount a manager changed shows on the screen with the calculated amount crossed out, the reason and who changed it; the files and the email have only the final amount (decision 0070).
 
 **Format and storage**
 
 - Excel (.xlsx) and PDF, saved to a `reports/` folder (included in backups) and named `report-2026-10.xlsx`.
-- Regenerating a past month gives the same result, because it's calculated from history, not from current state.
+- Regenerating a past month gives the same result, because it's calculated from history, not from current state; the managers' edits are part of that history, and locked once the month was approved (decision 0070).
 - Email goes out through SMTP from the gym's Google account, using an app password. It needs internet; if sending fails, the app retries at startup and every hour, and the manager can press "Send again" on the Reports screen. The SMTP settings are deployment config (`GYM_SMTP_*`) until hosting is decided (decision 0045).
 
 ## Security and backups
@@ -433,7 +435,7 @@ Editing a price asks which month it applies from and keeps the old row, so past 
 
 &#91;embedded content: monthly report preview · sample prices\]
 
-The Reports screen opens on the latest month with its status line. "Regenerate" rebuilds it after a data fix; "Approve and send" emails it to the recipients in Settings. Any past month can be opened and regenerated with the same figures (plan names follow the current names, decision 0061).
+The Reports screen opens on the latest month with its status line. Each row's edit button changes what that customer pays, until the month is approved; "Regenerate" rebuilds it after a data fix; "Approve and send" emails it to the recipients in Settings. Any past month can be opened and regenerated with the same figures (plan names follow the current names, decision 0061).
 
 ## Open questions
 

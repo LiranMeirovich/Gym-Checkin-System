@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from functools import partial
 
-from sqlalchemy import event, exists, select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.core import email, report_files, report_generation
@@ -55,6 +55,7 @@ from app.core.models import (
     StaffUser,
 )
 from app.core.months import Month
+from app.core.reports import has_every_edit
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,8 @@ class ReportChangedError(ValueError):
 
 class ReportOutdatedError(ValueError):
     """A check-in of the month was cancelled after the generation was made
-    (requested change 7): generate it again before approving."""
+    (requested change 7), or it lacks an edit made since (its rebuild
+    failed): generate it again before approving."""
 
 
 class GenerationRunningError(RuntimeError):
@@ -261,9 +263,11 @@ def start_approve_and_send(
     ``SendingError``, ``ReportOutdatedError``, ``AlreadyApprovedError`` or
     ``NoRecipientsError``.
     """
-    _check_newest(db, month, report_id)
+    check_newest(db, month, report_id)
     if _cancelled_since(db, month, report_id):
         raise ReportOutdatedError(f"a check-in of {month} was cancelled since")
+    if not _has_every_edit(db, month, report_id):
+        raise ReportOutdatedError(f"an amount of {month} was edited since")
     current = status(db, month)
     if current.approval is not None:
         raise AlreadyApprovedError(f"report {report_id} is approved already")
@@ -271,7 +275,7 @@ def start_approve_and_send(
     if not recipients:
         raise NoRecipientsError("no report recipients in the settings")
     token = _claim(month)
-    _release_unless_committed(db, month, token)
+    report_generation.release_unless_committed(db, partial(_release, month, token))
     try:
         db.add(
             ReportDelivery(
@@ -302,12 +306,12 @@ def start_resend(
     Raises ``ReportChangedError``, ``GenerationRunningError``,
     ``SendingError`` or ``NothingToResendError``.
     """
-    _check_newest(db, month, report_id)
+    check_newest(db, month, report_id)
     kind = status(db, month).failed_email
     if kind is None:
         raise NothingToResendError(f"report {report_id} has no failed email")
     token = _claim(month)
-    _release_unless_committed(db, month, token)
+    report_generation.release_unless_committed(db, partial(_release, month, token))
     try:
         record(
             db,
@@ -371,7 +375,10 @@ def body(month: Month, kind: DeliveryKind) -> str:
 # --- Inside ----------------------------------------------------------------
 
 
-def _check_newest(db: Session, month: Month, report_id: int) -> None:
+def check_newest(db: Session, month: Month, report_id: int) -> None:
+    """Refuse an action on generation ``report_id`` unless it's ``month``'s
+    newest and nothing is being generated or sent: raises
+    ``GenerationRunningError``, ``SendingError`` or ``ReportChangedError``."""
     if report_generation.is_generating(month):
         raise GenerationRunningError(f"{month} is being generated")
     # Checked again when claiming; first here, so it's the answer while an
@@ -403,6 +410,11 @@ def _cancelled_since(db: Session, month: Month, report_id: int) -> bool:
     )
 
 
+def _has_every_edit(db: Session, month: Month, report_id: int) -> bool:
+    row = db.get_one(Report, report_id)
+    return has_every_edit(db, report_generation.from_json(month, row.rows_json))
+
+
 def _newest_report_id(db: Session, month: Month) -> int | None:
     return db.scalar(
         select(Report.id)
@@ -419,25 +431,6 @@ def _still_no_address(last: EmailStep | None, addresses: object) -> bool:
     return (
         not addresses and last is not None and not last.sent and last.recipients == ()
     )
-
-
-def _release_unless_committed(db: Session, month: Month, token: object) -> None:
-    """Release the claim if ``db``'s transaction rolls back before it
-    commits: its job will never run (the route only adds it once the
-    request succeeds), so the month mustn't show "sending" until
-    ``CLAIM_LIFETIME`` passes."""
-    committed = False
-
-    def on_commit(_: Session) -> None:
-        nonlocal committed
-        committed = True
-
-    def on_rollback(_: Session) -> None:
-        if not committed:
-            _release(month, token)
-
-    event.listen(db, "after_commit", on_commit)
-    event.listen(db, "after_rollback", on_rollback)
 
 
 def _email_step(row: ReportDelivery | None) -> EmailStep | None:

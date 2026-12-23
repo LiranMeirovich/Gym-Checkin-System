@@ -5,8 +5,9 @@ transaction, decision 0027).
 
 A generation runs outside any request's transaction, in three parts:
 
-1. **Read**: ``app.core.reports.calculate()`` in a plain ``BEGIN``
-   transaction of its own. In WAL mode that's a consistent snapshot that
+1. **Read**: ``app.core.reports.calculate()``, with the managers' edits
+   applied (``apply_edits()``), in a plain ``BEGIN`` transaction of
+   its own. In WAL mode that's a consistent snapshot that
    never takes the write lock, so check-ins carry on meanwhile.
 2. **Files**: the Excel file and the PDF, written to the reports folder
    (``GYM_REPORTS_DIR``) under a temporary name and then moved into place,
@@ -31,12 +32,12 @@ import os
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from functools import partial
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
 from app.core import report_files
@@ -46,7 +47,13 @@ from app.core.config import get_settings
 from app.core.db import IMMEDIATE, get_engine
 from app.core.models import Plan, PlanChoice, PunchCard, Report, StaffUser
 from app.core.months import Month
-from app.core.reports import MonthReport, ReportRow, calculate
+from app.core.reports import (
+    MonthReport,
+    ReportRow,
+    RowEdit,
+    apply_edits,
+    calculate,
+)
 
 EXCEL = "xlsx"
 PDF = "pdf"
@@ -78,11 +85,14 @@ class SavedReport:
     staff_name: str | None
 
 
-def start(month: Month, *, by: StaffUser | None) -> Callable[[], None]:
+def start(
+    month: Month, *, by: StaffUser | None, within: Session | None = None
+) -> Callable[[], None]:
     """Claim ``month`` for a generation and return the job that runs it,
     for a background task (staff member ``by``) or the scheduled job
     (``None``). The job releases the claim when it ends, whether or not it
-    succeeds.
+    succeeds. With ``within``, a request's session whose changes the job
+    depends on, the claim is also released if that transaction rolls back.
 
     Raises ``MonthNotFinishedError`` or ``GenerationRunningError``.
     """
@@ -93,6 +103,8 @@ def start(month: Month, *, by: StaffUser | None) -> Callable[[], None]:
         if _is_claimed(month):
             raise GenerationRunningError(f"{month} is being generated")
         _claims[month] = (token, time.monotonic())
+    if within is not None:
+        release_unless_committed(within, partial(_release, month, token))
     return partial(_generate, month, None if by is None else by.id, token)
 
 
@@ -164,6 +176,7 @@ def to_json(report: MonthReport) -> str:
                 "ends_on": None if row.ends_on is None else row.ends_on.isoformat(),
                 "shared_card_of": list(row.shared_card_of),
                 "group": row.group,
+                "edit": None if row.edit is None else asdict(row.edit),
             }
             for row in report.rows
         ],
@@ -189,6 +202,8 @@ def from_json(month: Month, text: str) -> MonthReport:
                 shared_card_of=tuple(row.get("shared_card_of", [])),
                 # Snapshots from before special groups have none.
                 group=row.get("group"),
+                # Snapshots from before report edits have none.
+                edit=RowEdit(**row["edit"]) if row.get("edit") else None,
             )
             for row in json.loads(text)
         ),
@@ -202,16 +217,39 @@ def _generate(month: Month, staff_id: int | None, token: object) -> None:
         # can't be approved (report_delivery, requested change 7).
         started = utc_now()
         with Session(get_engine()) as db, db.begin():
-            report = calculate(db, month)
+            report = apply_edits(db, calculate(db, month))
         _save(file_path(month, EXCEL), report_files.excel(report))
         _save(file_path(month, PDF), report_files.pdf(report))
         _record(report, staff_id, started)
     finally:
-        with _claims_guard:
-            # Only this job's own claim: if it was abandoned and the month
-            # claimed again, the newer generation keeps its claim.
-            if _claims.get(month, (None, 0.0))[0] is token:
-                del _claims[month]
+        _release(month, token)
+
+
+def _release(month: Month, token: object) -> None:
+    with _claims_guard:
+        # Only this job's own claim: if it was abandoned and the month
+        # claimed again, the newer generation keeps its claim.
+        if _claims.get(month, (None, 0.0))[0] is token:
+            del _claims[month]
+
+
+def release_unless_committed(db: Session, release: Callable[[], None]) -> None:
+    """Call ``release`` if ``db``'s transaction rolls back before it
+    commits: the claimed job will never run (the route only adds it once the
+    request succeeds), so the month mustn't look busy until
+    ``CLAIM_LIFETIME`` passes. Report delivery's claims use it too."""
+    committed = False
+
+    def on_commit(_: Session) -> None:
+        nonlocal committed
+        committed = True
+
+    def on_rollback(_: Session) -> None:
+        if not committed:
+            release()
+
+    event.listen(db, "after_commit", on_commit)
+    event.listen(db, "after_rollback", on_rollback)
 
 
 def _save(path: Path, data: bytes) -> None:

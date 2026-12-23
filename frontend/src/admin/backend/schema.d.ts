@@ -931,6 +931,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/{month}/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit Report */
+        post: operations["edit_report_api_reports__month__edits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/backups/latest": {
         parameters: {
             query?: never;
@@ -2393,7 +2410,8 @@ export interface components {
          *     the gym's local time; ``generated_by`` is ``None`` for the scheduled
          *     job. ``generating`` is true while a generation of the month runs: the
          *     screen asks again until it's false. ``files`` says whether the Excel
-         *     and PDF files can be downloaded. ``delivery`` is where it stands.
+         *     and PDF files can be downloaded. ``editable``: the payments can be
+         *     changed, until the month is approved. ``delivery`` is where it stands.
          */
         ReportAnswer: {
             /** Month */
@@ -2410,6 +2428,8 @@ export interface components {
             total_agorot: number;
             /** Files */
             files: boolean;
+            /** Editable */
+            editable: boolean;
             delivery: components["schemas"]["ReportDeliveryAnswer"];
         };
         /** ReportApprovalAnswer */
@@ -2452,8 +2472,8 @@ export interface components {
          * ReportDeliveryRefused
          * @description 409. ``report_changed``: ``report_id`` isn't the month's newest
          *     generation (it was regenerated, or never generated).
-         *     ``report_outdated``: a check-in of the month was cancelled after this
-         *     generation was made; generate it again first.
+         *     ``report_outdated``: a check-in of the month was cancelled, or a
+         *     payment edited, after this generation was made; generate it again first.
          *     ``already_generating``: the month is being generated now.
          *     ``already_sending``: an email for the month is going out now.
          *     ``already_approved``: this generation was approved before.
@@ -2475,6 +2495,38 @@ export interface components {
         ReportDeliveryRequest: {
             /** Report Id */
             report_id: number;
+        };
+        /**
+         * ReportEditRefused
+         * @description Nothing was saved. 400: ``invalid_amount`` (below 0 or above
+         *     ₪10,000), ``invalid_reason`` (none, or over 200 characters) or
+         *     ``same_amount`` (it's the calculated one). 409: ``report_approved`` (the
+         *     month is locked), ``report_changed``, ``already_generating`` and
+         *     ``already_sending`` as for approving, ``not_in_report`` (the customer has
+         *     no row) or ``nothing_to_undo``.
+         */
+        ReportEditRefused: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "invalid_amount" | "invalid_reason" | "same_amount" | "report_approved" | "report_changed" | "already_generating" | "already_sending" | "not_in_report" | "nothing_to_undo";
+        };
+        /**
+         * ReportEditRequest
+         * @description Change what ``customer_id`` pays, in the generation the screen
+         *     showed (``delivery.report_id``). ``amount_agorot: null`` goes back to the
+         *     calculated amount, and takes no ``reason``.
+         */
+        ReportEditRequest: {
+            /** Report Id */
+            report_id: number;
+            /** Customer Id */
+            customer_id: number;
+            /** Amount Agorot */
+            amount_agorot: number | null;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * ReportEmailAnswer
@@ -2524,9 +2576,12 @@ export interface components {
          *     it's a punch card shared with this customer, else ``None``; it's empty
          *     when none is (decision 0057). ``group`` is the special group they were in
          *     when the month ended, or ``None``; the rows come sorted by it, ``None``
-         *     first, for a section each.
+         *     first, for a section each. ``payment_agorot`` is what they pay; ``edit``
+         *     is set when a manager changed it.
          */
         ReportRowAnswer: {
+            /** Customer Id */
+            customer_id: number;
             /** First Name */
             first_name: string;
             /** Last Name */
@@ -2541,6 +2596,23 @@ export interface components {
             shared_card_of: (string | null)[];
             /** Group */
             group: string | null;
+            edit: components["schemas"]["ReportRowEditAnswer"] | null;
+        };
+        /**
+         * ReportRowEditAnswer
+         * @description A manager's change to a row's payment: what was calculated, why it
+         *     was changed and by whom. ``calculated_changed``: the calculated amount
+         *     isn't what it was when the change was made.
+         */
+        ReportRowEditAnswer: {
+            /** Calculated Agorot */
+            calculated_agorot: number;
+            /** Reason */
+            reason: string;
+            /** By */
+            by: string;
+            /** Calculated Changed */
+            calculated_changed: boolean;
         };
         /**
          * Role
@@ -6153,6 +6225,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportDeliveryRefused"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_report_api_reports__month__edits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportAnswer"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportEditRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportEditRefused"];
                 };
             };
             /** @description Validation Error */

@@ -3,7 +3,7 @@ types are generated from these (through the OpenAPI spec), so a change
 here that breaks the frontend fails its build."""
 
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -12,6 +12,7 @@ from pydantic import (
     StrictBool,
     StrictInt,
     StringConstraints,
+    model_validator,
 )
 
 from app.core.checkins import Outcome
@@ -1131,6 +1132,17 @@ class ReportMonths(Answer):
     months: list[MonthText]
 
 
+class ReportRowEditAnswer(Answer):
+    """A manager's change to a row's payment: what was calculated, why it
+    was changed and by whom. ``calculated_changed``: the calculated amount
+    isn't what it was when the change was made."""
+
+    calculated_agorot: int
+    reason: str
+    by: str
+    calculated_changed: bool
+
+
 class ReportRowAnswer(Answer):
     """One customer's line. ``plans`` in the order they were made;
     ``ends_on`` is the latest one's end, ``None`` for single entry.
@@ -1138,8 +1150,10 @@ class ReportRowAnswer(Answer):
     it's a punch card shared with this customer, else ``None``; it's empty
     when none is (decision 0057). ``group`` is the special group they were in
     when the month ended, or ``None``; the rows come sorted by it, ``None``
-    first, for a section each."""
+    first, for a section each. ``payment_agorot`` is what they pay; ``edit``
+    is set when a manager changed it."""
 
+    customer_id: int
     first_name: str
     last_name: str
     plans: list[Plan]
@@ -1147,6 +1161,7 @@ class ReportRowAnswer(Answer):
     ends_on: date | None
     shared_card_of: list[str | None]
     group: str | None
+    edit: ReportRowEditAnswer | None
 
 
 class ReportEmailAnswer(Answer):
@@ -1188,7 +1203,8 @@ class ReportAnswer(Answer):
     the gym's local time; ``generated_by`` is ``None`` for the scheduled
     job. ``generating`` is true while a generation of the month runs: the
     screen asks again until it's false. ``files`` says whether the Excel
-    and PDF files can be downloaded. ``delivery`` is where it stands."""
+    and PDF files can be downloaded. ``editable``: the payments can be
+    changed, until the month is approved. ``delivery`` is where it stands."""
 
     month: MonthText
     generating: bool
@@ -1197,6 +1213,7 @@ class ReportAnswer(Answer):
     rows: list[ReportRowAnswer]
     total_agorot: int
     files: bool
+    editable: bool
     delivery: ReportDeliveryAnswer
 
 
@@ -1240,8 +1257,8 @@ class ReportDeliveryRequest(BaseModel):
 class ReportDeliveryRefused(Answer):
     """409. ``report_changed``: ``report_id`` isn't the month's newest
     generation (it was regenerated, or never generated).
-    ``report_outdated``: a check-in of the month was cancelled after this
-    generation was made; generate it again first.
+    ``report_outdated``: a check-in of the month was cancelled, or a
+    payment edited, after this generation was made; generate it again first.
     ``already_generating``: the month is being generated now.
     ``already_sending``: an email for the month is going out now.
     ``already_approved``: this generation was approved before.
@@ -1256,6 +1273,47 @@ class ReportDeliveryRefused(Answer):
         "already_approved",
         "no_recipients",
         "nothing_to_resend",
+    ]
+
+
+class ReportEditRequest(BaseModel):
+    """Change what ``customer_id`` pays, in the generation the screen
+    showed (``delivery.report_id``). ``amount_agorot: null`` goes back to the
+    calculated amount, and takes no ``reason``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    report_id: int
+    customer_id: int
+    # Strict, as for a price.
+    amount_agorot: int | None = Field(strict=True)
+    reason: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _reason_goes_with_an_amount(self) -> Self:
+        if self.amount_agorot is None and self.reason is not None:
+            raise ValueError("going back to the calculated amount takes no reason")
+        return self
+
+
+class ReportEditRefused(Answer):
+    """Nothing was saved. 400: ``invalid_amount`` (below 0 or above
+    ₪10,000), ``invalid_reason`` (none, or over 200 characters) or
+    ``same_amount`` (it's the calculated one). 409: ``report_approved`` (the
+    month is locked), ``report_changed``, ``already_generating`` and
+    ``already_sending`` as for approving, ``not_in_report`` (the customer has
+    no row) or ``nothing_to_undo``."""
+
+    error: Literal[
+        "invalid_amount",
+        "invalid_reason",
+        "same_amount",
+        "report_approved",
+        "report_changed",
+        "already_generating",
+        "already_sending",
+        "not_in_report",
+        "nothing_to_undo",
     ]
 
 

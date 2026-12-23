@@ -956,3 +956,30 @@ def test_a_group_price_stops_the_group_prices_downgrade(
         command.downgrade(alembic_config, CUSTOMER_GROUPS)
 
     assert current_revision() == GROUP_PRICES
+
+
+# --- Report edits (157502ddbba3) ---
+
+REPORT_EDITS = "157502ddbba3"
+
+
+def test_an_edit_stops_the_report_edits_downgrade(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, REPORT_EDITS)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO staff_users (display_name, role, pin_hash,"
+            " failed_attempts, active, created_at) VALUES"
+            " ('Noa', 'manager', '$argon2id$v=19$m=65536,t=3,p=4$fake', 0, 1, '2026-10-30 09:00:00.000000')"
+        )
+        connection.exec_driver_sql(SEED_CUSTOMER)
+        connection.exec_driver_sql(
+            "INSERT INTO report_edits (month, customer_id, amount_agorot,"
+            " calculated_agorot, reason, staff_user_id, created_at) VALUES"
+            " ('2026-11', 1, 8000, 12000, 'Trial', 1,"
+            " '2026-12-01 09:00:00.000000')"
+        )
+
+    with pytest.raises(RuntimeError, match="can't remove report edits"):
+        command.downgrade(alembic_config, GROUP_PRICES)
+
+    assert current_revision() == REPORT_EDITS
