@@ -66,6 +66,19 @@ from app.core.plans import is_active
 
 
 @dataclass(frozen=True)
+class RowEdit:
+    """A manager's change to a row's payment (``app.core.report_edits``)."""
+
+    # What the customer would pay without the edit.
+    calculated_agorot: int
+    reason: str
+    # Who made the edit, by their name when the report was generated.
+    staff_name: str
+    # The calculated amount isn't what it was when the edit was made.
+    calculated_changed: bool
+
+
+@dataclass(frozen=True)
 class ReportRow:
     """One customer's line in a month's report."""
 
@@ -83,6 +96,9 @@ class ReportRow:
     # The special group the customer was in when the month ended, by the
     # name it had when the report was generated.
     group: str | None = None
+    # Set when a manager changed ``payment_agorot``. Never by
+    # ``calculate()``: ``app.core.report_edits`` applies the edits after it.
+    edit: RowEdit | None = None
 
 
 @dataclass(frozen=True)

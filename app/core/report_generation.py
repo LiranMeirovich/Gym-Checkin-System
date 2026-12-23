@@ -5,8 +5,9 @@ transaction, decision 0027).
 
 A generation runs outside any request's transaction, in three parts:
 
-1. **Read**: ``app.core.reports.calculate()`` in a plain ``BEGIN``
-   transaction of its own. In WAL mode that's a consistent snapshot that
+1. **Read**: ``app.core.reports.calculate()``, with the managers' edits
+   applied (``app.core.report_edits``), in a plain ``BEGIN`` transaction of
+   its own. In WAL mode that's a consistent snapshot that
    never takes the write lock, so check-ins carry on meanwhile.
 2. **Files**: the Excel file and the PDF, written to the reports folder
    (``GYM_REPORTS_DIR``) under a temporary name and then moved into place,
@@ -31,7 +32,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from functools import partial
 from pathlib import Path
@@ -46,7 +47,8 @@ from app.core.config import get_settings
 from app.core.db import IMMEDIATE, get_engine
 from app.core.models import Plan, PlanChoice, PunchCard, Report, StaffUser
 from app.core.months import Month
-from app.core.reports import MonthReport, ReportRow, calculate
+from app.core.report_edits import apply_edits
+from app.core.reports import MonthReport, ReportRow, RowEdit, calculate
 
 EXCEL = "xlsx"
 PDF = "pdf"
@@ -164,6 +166,7 @@ def to_json(report: MonthReport) -> str:
                 "ends_on": None if row.ends_on is None else row.ends_on.isoformat(),
                 "shared_card_of": list(row.shared_card_of),
                 "group": row.group,
+                "edit": None if row.edit is None else asdict(row.edit),
             }
             for row in report.rows
         ],
@@ -189,6 +192,8 @@ def from_json(month: Month, text: str) -> MonthReport:
                 shared_card_of=tuple(row.get("shared_card_of", [])),
                 # Snapshots from before special groups have none.
                 group=row.get("group"),
+                # Snapshots from before report edits have none.
+                edit=RowEdit(**row["edit"]) if row.get("edit") else None,
             )
             for row in json.loads(text)
         ),
@@ -202,7 +207,7 @@ def _generate(month: Month, staff_id: int | None, token: object) -> None:
         # can't be approved (report_delivery, requested change 7).
         started = utc_now()
         with Session(get_engine()) as db, db.begin():
-            report = calculate(db, month)
+            report = apply_edits(db, calculate(db, month))
         _save(file_path(month, EXCEL), report_files.excel(report))
         _save(file_path(month, PDF), report_files.pdf(report))
         _record(report, staff_id, started)
