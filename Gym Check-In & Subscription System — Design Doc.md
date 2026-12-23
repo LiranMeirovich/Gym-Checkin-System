@@ -250,11 +250,13 @@ Every customer needs a valid signed health declaration before they can train. Wi
 
 **Under 18: a parent signs** (decision 0067)
 
+Before the launch (the pilot, decision 0071) none of this applies: an under-18 signs like an adult, no form waits for a parent, and links sent earlier stop working. From the launch month everything below applies.
+
 1. The child fills in the questions, on the phone or at the desk PC, and gives a parent's email. They don't sign, and go straight on to check in.
 2. The parent gets an email with a personal link, never an answer or the child's name. The page needs no login and shows the whole form, read-only; the parent confirms, writes their name and signs. If something is wrong they don't sign: staff have the child fill it in again at the desk, which replaces the waiting form.
 3. Signing creates the form and its PDF, valid until 31 December of the year the parent signs. A "yes" reaches the manager's review only now.
 
-- While it waits, the child may check in, until 31 December of the year the form was filled in (a pilot form: until the launch). After that a new form is needed.
+- While it waits, the child may check in, until 31 December of the year the form was filled in. After that a new form is needed.
 - Every staff member sees it: the child's check-ins are amber with "חתימת הורה דרושה", on earlier days too, until the parent signs. The customer page shows the parent's email, when the link was sent and whether sending failed.
 - After 2 days without a signature, the child's next visit on the phone first asks them to check the address and send it again. Staff can send it again from the customer page: to the same address after 2 days or if sending failed, to another at any time (logged). Each new email cancels the older link; otherwise a link works until the form is signed, replaced or past its last day.
 - The address the parent signed from is kept with the signed form, and the manager sees it there. Nothing proves it's really a parent's.

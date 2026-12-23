@@ -13,7 +13,7 @@ from app.core.health_forms import FormState, health_form_status, local_today
 from app.core.models import CheckIn, Customer, Plan, StaffUser
 from app.core.months import Month
 from app.core.reports import calculate
-from tests.conftest import use_prod
+from tests.conftest import use_launch_month, use_prod
 
 
 @pytest.fixture
@@ -72,6 +72,19 @@ def test_fills_a_fresh_database_with_every_kind_of_customer() -> None:
             FormState.MISSING,
         }
         assert any(not c.active for c in customers)
+
+
+@pytest.mark.usefixtures("dev")
+def test_before_the_launch_under_18s_signed_for_themselves(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_launch_month(monkeypatch, str(Month.current().plus(1)))
+    demo_data.main()
+
+    with Session(get_engine()) as db:
+        roni = db.scalars(select(Customer).where(Customer.first_name == "רוני")).one()
+        status = health_form_status(db, roni, local_today())
+    assert status.state is FormState.VALID
 
 
 @pytest.mark.usefixtures("dev")

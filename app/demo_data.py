@@ -49,6 +49,7 @@ from app.core.health_forms import (
     Gender,
     check_form,
     check_signing,
+    in_pilot,
     local_today,
     save_form,
 )
@@ -338,14 +339,23 @@ def fill(db: Session) -> None:
     check_in_manually(db, maya, by=instructor)
 
     # Under 18: a parent signed from the emailed link.
+    # Before the launch (GYM_LAUNCH_MONTH) under-18s sign for themselves.
+    pilot = in_pilot(local_today())
     eitan = add("איתן", "גולן", "050-555-0105", date(2011, 2, 14))
-    _parent_signs(db, _ask_parent(db, eitan, MALE, "avi@example.com"), "אבי גולן")
+    if pilot:
+        _sign_form(db, eitan, MALE)
+    else:
+        token = _ask_parent(db, eitan, MALE, "avi@example.com")
+        _parent_signs(db, token, "אבי גולן")
     choose_plan(db, eitan, Plan.MONTHLY, month, by=owner)
 
     # Under 18, the parent hasn't signed yet: in today, marked on the
     # check-in list.
     roni = add("רוני", "שדה", "050-555-0114", date(2012, 8, 9))
-    _ask_parent(db, roni, FEMALE, "parent@example.com")
+    if pilot:
+        _sign_form(db, roni, FEMALE)
+    else:
+        _ask_parent(db, roni, FEMALE, "parent@example.com")
     check_in_manually(db, roni, by=instructor)
 
     # Valid form, a punch card from last month with entries left, and its

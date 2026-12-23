@@ -14,6 +14,9 @@ An under-18's form is signed by a parent from a link in an email
 (``app.core.parent_approvals``). Until then it lets the child in too, as
 ``AWAITING_PARENT``. A form an under-18 signed themselves, seen once their
 birth date is corrected, doesn't count (``_counts()``).
+
+Before the launch (``in_pilot()``) an under-18 signs like an adult and no
+form waits for a parent (decision 0071). Temporary: remove after the launch.
 """
 
 import json
@@ -336,6 +339,16 @@ def launch_cut_off() -> date | None:
     return date(launch.year, launch.month, 1) - timedelta(days=1)
 
 
+def in_pilot(day: date) -> bool:
+    """Whether ``day`` is before the launch month (``launch_cut_off()``).
+    Until then an under-18 signs their own form and none waits for a parent
+    (decision 0071): the app's forms don't count yet, and everyone has a
+    signed paper one. Always False when the setting is unset. Temporary:
+    remove after the launch."""
+    cut_off = launch_cut_off()
+    return cut_off is not None and day <= cut_off
+
+
 def last_day(form: HealthForm) -> date:
     """The form's last valid day: its stored ``expires_on``, or the launch
     cut-off for a form signed before the launch (``launch_cut_off()``).
@@ -374,7 +387,8 @@ def _counts(today: date) -> ColumnElement[bool]:
     """The form in the query may count on ``today``: it hasn't expired, and
     the right person signed it. One that a customer signed themselves while
     under 18, by the birth date we have now, never counts: it was signed
-    under a wrong birth date, since corrected, and needs a parent."""
+    under a wrong birth date, since corrected, and needs a parent. In the
+    pilot an under-18 signs their own (``in_pilot()``), so those count."""
     signed_as_adult = (
         exists()
         .where(
@@ -385,14 +399,18 @@ def _counts(today: date) -> ColumnElement[bool]:
         )
         .correlate(HealthForm)
     )
-    return (_last_day_column() >= today) & (
-        HealthForm.signed_by_guardian | signed_as_adult
-    )
+    right_signer = HealthForm.signed_by_guardian | signed_as_adult
+    cut_off = launch_cut_off()
+    if cut_off is not None:
+        right_signer |= HealthForm.signed_on <= cut_off
+    return (_last_day_column() >= today) & right_signer
 
 
 def signed_by_guardian(customer: Customer, signed_on: date) -> bool:
     """Whether a parent or guardian signs: the customer is under 18 on
-    the signing day."""
+    the signing day, and it isn't in the pilot (``in_pilot()``)."""
+    if in_pilot(signed_on):
+        return False
     born = customer.date_of_birth
     age = signed_on.year - born.year
     if (signed_on.month, signed_on.day) < (born.month, born.day):
@@ -497,7 +515,7 @@ def check_form(
 class FormPage:
     """Everything shown when ``customer`` fills in the current form on
     ``today``: its wording (with the gym's name), their details from their
-    record, and the parent's consent when they're under 18 (else None)."""
+    record, and the parent's consent when a parent signs (else None)."""
 
     form: FormText
     customer_name: str
@@ -545,8 +563,8 @@ def save_form(
 ) -> HealthForm:
     """Sign and store a checked form for ``customer`` on ``today``, with
     its PDF snapshot. Works in the caller's transaction and never commits.
-    Raises ``ParentSignsError`` for an under-18, on the phone and at the
-    desk alike, or ``CustomerInactiveError``.
+    Raises ``ParentSignsError`` when a parent signs (an under-18, once the
+    pilot is over), on the phone and at the desk alike, or ``CustomerInactiveError``.
 
     ``by``: the staff member who opened the form on the admin PC for the
     customer to sign there; logged as ``health_form.fill_in`` (never the
@@ -654,7 +672,10 @@ def waiting_form(db: Session, customer: Customer, today: date) -> ParentForm | N
     one the customer filled in, if it isn't signed, hasn't passed its last
     day, and no signed form counts. A signed form always comes first, so
     one signed another way (a corrected birth date made the customer an
-    adult) ends the wait."""
+    adult) ends the wait. In the pilot nothing waits (``in_pilot()``): the
+    customer signs a new form themselves."""
+    if in_pilot(today):
+        return None
     if counting_form(db, customer, today) is not None:
         return None
     newest = db.scalar(
@@ -675,6 +696,8 @@ def waiting_form(db: Session, customer: Customer, today: date) -> ParentForm | N
 def awaiting_parent(db: Session, customer_ids: Iterable[int], today: date) -> set[int]:
     """Which of these customers have a ``waiting_form()`` on ``today``, in
     one query, for a list of check-ins."""
+    if in_pilot(today):
+        return set()
     newest = (
         select(func.max(ParentForm.id))
         .where(ParentForm.customer_id.in_(set(customer_ids)))

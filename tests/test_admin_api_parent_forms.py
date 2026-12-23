@@ -25,6 +25,7 @@ from app.core.models import (
     ParentFormEmail,
     StaffUser,
 )
+from tests.conftest import use_launch_month
 from tests.test_admin_api_health_forms import (
     ALL_NO,
     SAME_ORIGIN,
@@ -447,3 +448,25 @@ def test_the_mark_agrees_with_the_customers_status(
     assert same() is True
     parent_signs(db)
     assert same() is False
+
+
+def test_in_the_pilot_the_child_signs_at_the_desk_without_a_mark(
+    as_instructor: Staff,
+    db: Session,
+    instructor: StaffUser,
+    child: Customer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Decision 0071. A form sent to a parent before it stops waiting.
+    ask_parent(as_instructor, child.id)
+    check_in(db, child, datetime(2026, 11, 4, 9, 0, tzinfo=UTC), instructor)
+    assert marked(as_instructor, "/api/checkins/today") == {child.first_name: True}
+    use_launch_month(monkeypatch, "2027-01")
+    # Restarted with the setting: a new dev secret key, so log in again.
+    as_instructor = Staff(as_instructor.client, instructor)
+
+    assert marked(as_instructor, "/api/checkins/today") == {child.first_name: False}
+    assert as_instructor.status(child.id).json()["state"] == "missing"
+    assert ask_parent(as_instructor, child.id).status_code == 409
+    assert sign(as_instructor, child.id).status_code == 200
+    assert as_instructor.status(child.id).json()["state"] == "valid"

@@ -225,14 +225,39 @@ def test_a_waiting_form_lets_the_child_in_until_its_last_day(
     assert state(db, child, LAST_DAY + timedelta(days=1)) is FormState.MISSING
 
 
-def test_a_pilot_form_waits_only_until_the_launch(
+def test_in_the_pilot_a_form_sent_earlier_no_longer_waits(
+    db: Session, child: Customer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = send(db, child)
+    use_launch_month(monkeypatch, "2027-04")
+
+    assert state(db, child) is FormState.MISSING
+    assert awaiting_parent(db, [child.id], TODAY) == set()
+    assert waiting_for_parent(db, child, TODAY) is None
+    assert open_link(db, link.token, TODAY) is None
+
+
+def test_in_the_pilot_nothing_is_sent_to_a_parent(
     db: Session, child: Customer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     use_launch_month(monkeypatch, "2027-04")
+
+    with pytest.raises(SubmitRefusedError) as refused:
+        submit(db, child, a_request(), today=date(2027, 3, 31))
+
+    assert refused.value.refusal is SubmitRefusal.ADULT
+    assert db.scalars(select(ParentForm)).all() == []
+
+
+def test_from_the_launch_a_parent_signs_again(
+    db: Session, child: Customer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_launch_month(monkeypatch, "2027-03")
+
     send(db, child)
 
-    assert state(db, child, date(2027, 3, 31)) is FormState.AWAITING_PARENT
-    assert state(db, child, date(2027, 4, 1)) is FormState.MISSING
+    assert state(db, child) is FormState.AWAITING_PARENT
+    assert awaiting_parent(db, [child.id], TODAY) == {child.id}
 
 
 def test_every_role_sees_it_waiting_but_the_phone_sees_valid(
