@@ -41,6 +41,8 @@ export const ACTION_NAMES: Record<string, string> = {
   "punch_card.buy": "כרטיסייה נמכרה",
   "punch_card.link_partner": "שותף נוסף לכרטיסייה",
   "punch_card.remove_partner": "שותף הוסר מהכרטיסייה",
+  "punch_card.add_paper": "כרטיסיית נייר הוזנה",
+  "punch_card.cancel_paper": "כרטיסיית נייר בוטלה",
   "phone.issue_code": "קוד חיבור טלפון הונפק",
   "phone.unlink": "טלפון נותק",
   "health_form.open": "הצהרת בריאות נפתחה",
@@ -101,6 +103,8 @@ const FIELD_NAMES: Record<string, string> = {
   end_month: "עד חודש",
   price_agorot: "מחיר",
   bought_month: "חודש הקנייה",
+  // What a paper card had left when it was entered.
+  entries: "כניסות",
   // The first day the card no longer counts.
   expires_on: "פג תוקף ב־",
   // Written before one price per plan (decision 0036).
@@ -111,6 +115,7 @@ const FIELD_NAMES: Record<string, string> = {
   report_recipients: "מקבלי הדוח",
   lock_screen_minutes: "נעילה אחרי (דקות, מנהל)",
   instructor_lock_screen_minutes: "נעילה אחרי (דקות, מדריך)",
+  paper_cards: "קליטת כרטיסיות נייר קיימות",
   // Reports
   month: "חודש",
   rows: "שורות",

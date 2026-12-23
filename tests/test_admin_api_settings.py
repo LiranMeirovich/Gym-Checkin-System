@@ -33,6 +33,7 @@ FORM: dict[str, Any] = {
     "report_recipients": ["books@example.com", "owner@example.org"],
     "lock_screen_minutes": 10,
     "instructor_lock_screen_minutes": 90,
+    "paper_cards": True,
 }
 
 
@@ -97,6 +98,7 @@ def test_reading_shows_values_and_defaults(browser: TestClient) -> None:
         "report_recipients": [],
         "lock_screen_minutes": 5,
         "instructor_lock_screen_minutes": 60,
+        "paper_cards": False,
         "problems": [],
         "unknown_settings": False,
     }

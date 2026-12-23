@@ -18,7 +18,7 @@ from app.core.checkins import Outcome
 from app.core.health_form_pdf import SIGNATURE_MAX_BYTES
 from app.core.health_forms import FormField, FormState
 from app.core.http import Answer, DateOfBirth
-from app.core.models import CheckInMethod, ChosenBy, Customer, Plan
+from app.core.models import CARD_ENTRIES, CheckInMethod, ChosenBy, Customer, Plan
 from app.core.parent_approvals import Delivery
 from app.core.permissions import Permission, Role
 
@@ -413,7 +413,11 @@ class PunchCardRow(Answer):
     ``buyer`` is who bought it: on a partner's page, someone else.
     ``partner`` is who it's shared with, if anyone (decision 0057), and
     ``partner_removable`` whether that link may still be removed (the
-    partner hasn't checked in on it)."""
+    partner hasn't checked in on it).
+
+    ``from_paper``: staff entered it from the customer's paper card, at
+    price 0 (requested change 8). ``cancelled``: such a card, entered by
+    mistake; it no longer counts."""
 
     id: int
     buyer: CustomerName
@@ -429,6 +433,8 @@ class PunchCardRow(Answer):
     staff_name: str | None
     entries_used: int
     entries_left: int
+    from_paper: bool
+    cancelled: bool
 
 
 class PlanStatus(Answer):
@@ -442,7 +448,10 @@ class PlanStatus(Answer):
     ``punch_card`` is the card that counts today, the customer's own or
     one shared with them, or ``None``; while it's set, no plan is chosen or
     corrected. ``punch_cards`` is every card they bought, newest first, the
-    active one included (not cards shared with them)."""
+    active one included (not cards shared with them).
+
+    ``paper_cards_on``: existing paper cards may be entered now (the
+    manager's ``paper_cards`` setting)."""
 
     current_month: MonthText
     covering: PlanChoiceRow | None
@@ -452,6 +461,29 @@ class PlanStatus(Answer):
     history: list[PlanChoiceRow]
     punch_card: PunchCardRow | None
     punch_cards: list[PunchCardRow]
+    paper_cards_on: bool
+
+
+class PaperCardRequest(BaseModel):
+    # The entries left on the paper card.
+    entries: StrictInt = Field(ge=1, le=CARD_ENTRIES)
+
+
+class PaperCardConflict(Answer):
+    """409: why a paper card wasn't entered or cancelled; nothing was
+    saved. Entering: ``turned_off`` (the ``paper_cards`` setting),
+    ``customer_inactive``, ``punch_card_active`` (their own or a shared
+    one), ``has_monthly`` (a monthly plan this month: a manager clears it
+    first). Cancelling: ``not_from_paper``, ``already_cancelled``."""
+
+    error: Literal[
+        "turned_off",
+        "customer_inactive",
+        "punch_card_active",
+        "has_monthly",
+        "not_from_paper",
+        "already_cancelled",
+    ]
 
 
 class CardPartnerRequest(BaseModel):
@@ -1074,6 +1106,7 @@ SettingsField = Literal[
     "report_recipients",
     "lock_screen_minutes",
     "instructor_lock_screen_minutes",
+    "paper_cards",
 ]
 
 
@@ -1090,6 +1123,7 @@ class GymSettingsAnswer(Answer):
     report_recipients: list[str]
     lock_screen_minutes: int
     instructor_lock_screen_minutes: int
+    paper_cards: bool
     problems: list[SettingsField]
     unknown_settings: bool
 
@@ -1109,6 +1143,7 @@ class SettingsChange(BaseModel):
     )
     lock_screen_minutes: StrictInt
     instructor_lock_screen_minutes: StrictInt
+    paper_cards: StrictBool
 
 
 class SettingsRefused(Answer):

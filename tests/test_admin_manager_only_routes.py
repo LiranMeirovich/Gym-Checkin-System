@@ -41,6 +41,7 @@ MANAGER_ONLY = {
     ("POST", "/api/customers/{customer_id}/plan/corrections"),
     ("GET", "/api/checkins"),
     ("POST", "/api/checkins/{checkin_id}/cancel"),
+    ("POST", "/api/customers/{customer_id}/paper-cards/{card_id}/cancel"),
     ("POST", "/api/punch-cards/{card_id}/partner"),
     ("POST", "/api/punch-cards/{card_id}/partner/removal"),
     ("GET", "/api/customers/{customer_id}/health-forms"),

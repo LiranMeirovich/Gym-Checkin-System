@@ -222,6 +222,17 @@
 
 /* ── The plan page ───────────────────────────────────────────────────── */
 
+/* Before the plans: whoever has a paper punch card goes to the desk first. */
+.paperCard {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 4px solid var(--warn);
+  border-radius: var(--radius-control);
+  background: var(--warn-tint);
+  color: var(--warn);
+  font-weight: 600;
+}
+
 .plans {
   list-style: none;
   padding: 0;

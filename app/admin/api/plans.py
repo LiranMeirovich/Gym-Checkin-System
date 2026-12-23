@@ -47,6 +47,7 @@ from app.core.card_partners import current_partner, has_used_card
 from app.core.clock import to_local
 from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
+from app.core.gym_settings import load_gym_settings
 from app.core.models import CARD_ENTRIES, Customer, Plan, PlanChoice
 from app.core.months import Month
 from app.core.permissions import Permission
@@ -148,6 +149,7 @@ def status_of(db: DbSession, customer: Customer) -> PlanStatus:
         history=[_row(choice, overview.replaced_by) for choice in overview.history],
         punch_card=None if active is None else _card_row(db, active),
         punch_cards=[_card_row(db, card) for card in card_history(db, customer)],
+        paper_cards_on=load_gym_settings(db).paper_cards,
     )
 
 
@@ -186,6 +188,8 @@ def _card_row(db: DbSession, balance: CardBalance) -> PunchCardRow:
         staff_name=None if card.staff is None else card.staff.display_name,
         entries_used=balance.entries_used,
         entries_left=balance.entries_left,
+        from_paper=card.from_paper,
+        cancelled=card.cancellation is not None,
     )
 
 

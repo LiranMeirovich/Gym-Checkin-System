@@ -68,6 +68,11 @@ class Action(StrEnum):
     # they used it (decision 0057). The partner is in after / before.
     PUNCH_CARD_LINK_PARTNER = "punch_card.link_partner"
     PUNCH_CARD_REMOVE_PARTNER = "punch_card.remove_partner"
+    # Staff entered a customer's paper card, or a manager cancelled one
+    # entered by mistake (requested change 8). The entries it had left are
+    # in after / before.
+    PUNCH_CARD_ADD_PAPER = "punch_card.add_paper"
+    PUNCH_CARD_CANCEL_PAPER = "punch_card.cancel_paper"
 
     # The manager generated (or regenerated) a month's report.
     REPORT_GENERATE = "report.generate"

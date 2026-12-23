@@ -7,3 +7,8 @@
 .danger:hover {
   background: var(--stop-tint);
 }
+
+/* The entries left on a paper card: a two-digit number. */
+.entries {
+  max-width: 8rem;
+}

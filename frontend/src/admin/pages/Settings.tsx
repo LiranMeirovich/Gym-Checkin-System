@@ -1,6 +1,7 @@
 // The gym settings, for the owner and managers (settings.edit; decisions
 // 0016, 0037): the gym's name, the manager's email, the report's
-// recipients and the two lock times; below them, each saved on its own, the
+// recipients, the two lock times and whether existing paper punch cards are
+// being entered; below them, each saved on its own, the
 // special groups (Groups.tsx) and the week's opening hours picture
 // (HoursPicture.tsx). The rules are the server's
 // (app/core/gym_settings.py): the whole form is saved at once, and a
@@ -50,6 +51,7 @@ const FIELD_ERRORS: Record<SettingsField, string> = {
   report_recipients: "יש ברשימה כתובת לא תקינה.",
   lock_screen_minutes: `מספר שלם בין 1 ל־${MANAGER_MAX}.`,
   instructor_lock_screen_minutes: `מספר שלם בין 1 ל־${INSTRUCTOR_MAX}.`,
+  paper_cards: "הערך לא תקין.",
 };
 const DUPLICATE_RECIPIENT = "אותה כתובת מופיעה ברשימה פעמיים.";
 const BAD_RECIPIENT = "כתובת לא תקינה.";
@@ -101,6 +103,7 @@ type Draft = {
   recipients: string[];
   managerMinutes: string;
   instructorMinutes: string;
+  paperCards: boolean;
 };
 
 function draftOf(settings: Settings): Draft {
@@ -110,6 +113,7 @@ function draftOf(settings: Settings): Draft {
     recipients: [...settings.report_recipients],
     managerMinutes: String(settings.lock_screen_minutes),
     instructorMinutes: String(settings.instructor_lock_screen_minutes),
+    paperCards: settings.paper_cards,
   };
 }
 
@@ -195,6 +199,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
           report_recipients: sent.map(({ address }) => address),
           lock_screen_minutes: managerMinutes,
           instructor_lock_screen_minutes: instructorMinutes,
+          paper_cards: draft.paperCards,
         },
       });
       if (data) {
@@ -373,6 +378,24 @@ function SettingsForm({ settings }: { settings: Settings }) {
         {note("instructor_lock_screen_minutes")}
         <p className={ui.note}>
           {`כמה דקות בלי פעולה עד שהמסך ננעל. מנהלים: 1 עד ${MANAGER_MAX}, מדריכים: 1 עד ${INSTRUCTOR_MAX}. השינוי חל מיד על כל מי שמחובר.`}
+        </p>
+      </Panel>
+
+      <Panel title="כרטיסיות נייר קיימות">
+        <label>
+          <input
+            type="checkbox"
+            checked={draft.paperCards}
+            onChange={(e) => update({ paperCards: e.target.checked })}
+          />
+          קליטת כרטיסיות נייר קיימות
+        </label>
+        {errors.paper_cards && <p role="alert">{errors.paper_cards}</p>}
+        {note("paper_cards")}
+        <p className={ui.note}>
+          כשזה מסומן, הצוות יכול להזין בדף הלקוח את הכניסות שנשארו בכרטיסיית
+          נייר, והטלפון מפנה לדלפק לקוחות שיש להם כרטיסייה כזאת. אחרי הכיבוי,
+          כרטיסיות שכבר הוזנו ממשיכות לעבוד.
         </p>
       </Panel>
 

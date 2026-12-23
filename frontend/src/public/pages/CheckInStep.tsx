@@ -384,6 +384,11 @@ function PlanPage({
           אי אפשר לבחור מסלול כרגע. פנו לצוות בדלפק, והם ירשמו את הכניסה.
         </p>
       )}
+      {answer.paper_cards_on && (
+        <p className={styles.paperCard}>
+          יש לכם כרטיסיית נייר קיימת? גשו לדלפק לפני שבוחרים מסלול.
+        </p>
+      )}
       <ul className={styles.plans}>
         {answer.options.map((option) => (
           <li key={option.plan}>

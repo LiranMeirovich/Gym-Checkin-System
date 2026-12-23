@@ -35,6 +35,7 @@ from app.core.checkins import (
 )
 from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
+from app.core.gym_settings import load_gym_settings
 from app.core.models import CARD_ENTRIES, Plan
 from app.core.months import Month
 from app.core.plans import PriceNotSetError
@@ -100,6 +101,7 @@ def check_in(
                     )
                     for option in refused.options
                 ],
+                paper_cards_on=load_gym_settings(db).paper_cards,
             )
         )
     except PriceNotSetError:

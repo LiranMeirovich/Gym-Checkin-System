@@ -61,6 +61,7 @@ def test_an_empty_table_gives_the_defaults(db: Session) -> None:
     assert settings.report_recipients == ()
     assert settings.lock_screen_minutes == 5
     assert settings.instructor_lock_screen_minutes == 60
+    assert settings.paper_cards is False
 
 
 def test_stored_values_override_only_their_own_defaults(db: Session) -> None:
@@ -146,6 +147,8 @@ def test_a_json_error_does_not_carry_the_stored_text(db: Session) -> None:
         ("instructor_lock_screen_minutes", "0"),
         ("instructor_lock_screen_minutes", "721"),
         ("instructor_lock_screen_minutes", "null"),
+        ("paper_cards", "1"),  # a number, not a bool
+        ("paper_cards", "null"),
         ("gym_name", '""'),
         ("gym_name", "5"),
         ("manager_email", '"not an email"'),

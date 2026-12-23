@@ -1,6 +1,7 @@
 """The plan routes of the admin JSON API, on the real admin app: what each
 role may do, the answers and error codes, and that refused requests save
-nothing; and sharing a punch card with a partner (decision 0057). Names and
+nothing; sharing a punch card with a partner (decision 0057); and existing
+paper cards (requested change 8). Names and
 amounts are made up."""
 
 from collections.abc import Iterator
@@ -14,9 +15,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.admin.main import app
-from app.core import card_partners, months, pins, punch_cards
+from app.core import card_partners, months, paper_cards, pins, punch_cards
 from app.core.db import get_engine
 from app.core.groups import add_group, set_group
+from app.core.gym_settings import update_gym_settings
 from app.core.models import (
     ActivityLogEntry,
     CheckIn,
@@ -42,7 +44,7 @@ MONTHLY = {"plan": "monthly", "month": "2026-11"}
 
 @pytest.fixture(autouse=True)
 def fixed_month(monkeypatch: pytest.MonkeyPatch) -> None:
-    for module in (card_partners, months, punch_cards):
+    for module in (card_partners, months, paper_cards, punch_cards):
         monkeypatch.setattr(
             module, "utc_now", lambda: datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
         )
@@ -230,6 +232,7 @@ def test_nothing_chosen_yet(as_manager: Staff, customer: Customer) -> None:
         "history": [],
         "punch_card": None,
         "punch_cards": [],
+        "paper_cards_on": False,
     }
 
 
@@ -685,6 +688,8 @@ def test_the_status_shows_the_active_card_and_every_card(
         "staff_name": "מנהלת",
         "entries_used": 0,
         "entries_left": 15,
+        "from_paper": False,
+        "cancelled": False,
     }
     assert body["punch_cards"] == [row]
     assert body["covering"] is None
@@ -967,3 +972,120 @@ def test_an_instructor_cannot_choose_on_a_members_page(
     answer = as_instructor.post(customer.id, {"plan": "monthly", "month": "2026-11"})
 
     assert answer.status_code == 403
+
+
+# Existing paper cards (requested change 8)
+
+
+@pytest.fixture
+def paper_cards_on(db: Session, manager: StaffUser) -> None:
+    update_gym_settings(db, {"paper_cards": True}, by=manager)
+    db.commit()
+
+
+def enter(staff: Staff, customer_id: int, entries: object = 6):
+    return staff.client.post(
+        f"/api/customers/{customer_id}/paper-cards",
+        json={"entries": entries},
+        headers=staff.headers,
+    )
+
+
+def cancel_card(staff: Staff, customer_id: int, card_id: int):
+    return staff.client.post(
+        f"/api/customers/{customer_id}/paper-cards/{card_id}/cancel",
+        headers=staff.headers,
+    )
+
+
+def cards_in_db(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(PunchCard)) or 0
+
+
+def test_an_instructor_enters_a_paper_card(
+    as_instructor: Staff, customer: Customer, paper_cards_on: None
+) -> None:
+    answer = enter(as_instructor, customer.id)
+
+    assert answer.status_code == 201
+    body = answer.json()
+    assert body["paper_cards_on"] is True
+    card = body["punch_card"]
+    assert (card["entries"], card["entries_left"], card["price_agorot"]) == (6, 6, 0)
+    assert (card["from_paper"], card["cancelled"]) == (True, False)
+    assert (card["valid_until"], card["staff_name"]) == ("2027-01-31", "מדריך")
+
+
+@pytest.mark.parametrize("entries", [0, 16, -1, 2.5, "6", True, None])
+def test_the_entries_left_must_be_1_to_15(
+    as_instructor: Staff,
+    db: Session,
+    customer: Customer,
+    paper_cards_on: None,
+    entries: object,
+) -> None:
+    assert enter(as_instructor, customer.id, entries).status_code == 422
+    assert cards_in_db(db) == 0
+
+
+def test_paper_cards_are_refused_while_turned_off(
+    as_manager: Staff, db: Session, customer: Customer
+) -> None:
+    assert as_manager.get(customer.id).json()["paper_cards_on"] is False
+
+    answer = enter(as_manager, customer.id)
+
+    assert answer.status_code == 409
+    assert answer.json() == {"error": "turned_off"}
+    assert cards_in_db(db) == 0
+
+
+def test_a_monthly_plan_refuses_a_paper_card(
+    as_manager: Staff,
+    db: Session,
+    customer: Customer,
+    prices: None,
+    paper_cards_on: None,
+) -> None:
+    as_manager.choose(customer.id)
+
+    answer = enter(as_manager, customer.id)
+
+    assert answer.status_code == 409
+    assert answer.json() == {"error": "has_monthly"}
+    assert cards_in_db(db) == 0
+
+
+def test_the_manager_cancels_a_paper_card_once(
+    as_manager: Staff, customer: Customer, paper_cards_on: None
+) -> None:
+    card_id = enter(as_manager, customer.id).json()["punch_card"]["id"]
+
+    answer = cancel_card(as_manager, customer.id, card_id)
+
+    assert answer.status_code == 200
+    assert answer.json()["punch_card"] is None
+    [card] = answer.json()["punch_cards"]
+    assert (card["id"], card["cancelled"]) == (card_id, True)
+    again = cancel_card(as_manager, customer.id, card_id)
+    assert again.status_code == 409
+    assert again.json() == {"error": "already_cancelled"}
+
+
+def test_a_bought_card_is_not_cancelled(
+    as_manager: Staff, db: Session, customer: Customer
+) -> None:
+    card_id = add_card(db, customer)
+    answer = cancel_card(as_manager, customer.id, card_id)
+    assert answer.status_code == 409
+    assert answer.json() == {"error": "not_from_paper"}
+
+
+def test_a_missing_customer_or_someone_elses_paper_card_is_404(
+    as_manager: Staff, customer: Customer, partner: Customer, paper_cards_on: None
+) -> None:
+    assert enter(as_manager, 999).status_code == 404
+    card_id = enter(as_manager, customer.id).json()["punch_card"]["id"]
+    assert cancel_card(as_manager, partner.id, card_id).status_code == 404
+    assert cancel_card(as_manager, customer.id, 999).status_code == 404
+    assert as_manager.get(customer.id).json()["punch_card"]["id"] == card_id

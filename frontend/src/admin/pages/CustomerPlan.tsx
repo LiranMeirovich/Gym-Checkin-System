@@ -7,7 +7,8 @@
 // (decision 0042). An active card may be the customer's own or one shared
 // with them; on the buyer's page the manager shares it with a partner
 // (decision 0057, CardPartner). A card comes before this month's plan:
-// a partner linked during a single-entry month uses the card.
+// a partner linked during a single-entry month uses the card. A customer's
+// existing paper card is entered here too, for now (PaperCard).
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -25,6 +26,7 @@ import ui from "../layout/ui.module.css";
 import { StatusBadge } from "../../shared/Status";
 import styles from "./CustomerPlan.module.css";
 import { CardPartner } from "./CardPartner";
+import { CancelPaperCard, EnterPaperCard } from "./PaperCard";
 
 type PlanStatus = Schemas["PlanStatus"];
 type PlanChoice = Schemas["PlanChoiceRow"];
@@ -100,6 +102,12 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
   const ownCard = card !== null && card.buyer.id === customer.id;
   const canShare =
     customer.active && ownCard && can(session, "punch_cards.share");
+  const canEnterPaper =
+    customer.active &&
+    data.paper_cards_on &&
+    can(session, "punch_cards.add_paper");
+  const canCancelPaper =
+    ownCard && card.from_paper && can(session, "punch_cards.cancel_paper");
   return (
     <section className={ui.panel}>
       <h2>מסלול לחודש {formatMonth(data.current_month)}</h2>
@@ -116,7 +124,9 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
             </strong>
             {ownCard ? (
               <span className={ui.muted}>
-                {formatShekels(card.price_agorot)}, נקנתה ב־
+                {card.from_paper
+                  ? "הוזנה מכרטיסיית נייר ב־"
+                  : `${formatShekels(card.price_agorot)}, נקנתה ב־`}
                 {formatDate(card.bought_at)}
                 {card.partner && (
                   <>
@@ -151,6 +161,14 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
           onMessage={setMessage}
         />
       )}
+      {canCancelPaper && (
+        <CancelPaperCard
+          key={`cancel-${card.id}`}
+          customerId={customer.id}
+          card={card}
+          onMessage={setMessage}
+        />
+      )}
       {canChoose && !covering && !card && (
         <ChooseForm
           customerId={customer.id}
@@ -177,6 +195,13 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
             לשנות אותו.
           </p>
         ))}
+      {canEnterPaper && !card && (
+        <EnterPaperCard
+          customerId={customer.id}
+          status={data}
+          onMessage={setMessage}
+        />
+      )}
       <History choices={data.history} />
       <Cards cards={data.punch_cards} />
     </section>
@@ -417,8 +442,19 @@ function Cards({ cards }: { cards: PunchCard[] }) {
           <tbody>
             {cards.map((card) => (
               <tr key={card.id}>
-                <td>{formatDate(card.bought_at)}</td>
-                <td>{formatDate(card.valid_until)}</td>
+                <td>
+                  {formatDate(card.bought_at)}
+                  {card.from_paper && (
+                    <span className={ui.muted}> (הוזנה מכרטיסיית נייר)</span>
+                  )}
+                </td>
+                <td>
+                  {card.cancelled ? (
+                    <StatusBadge tone="stop">בוטלה</StatusBadge>
+                  ) : (
+                    formatDate(card.valid_until)
+                  )}
+                </td>
                 <td>
                   <span dir="ltr">
                     {card.entries_used}/{card.entries}

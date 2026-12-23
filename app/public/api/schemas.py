@@ -316,11 +316,15 @@ class PlanOffer(Answer):
 
 class PlanRequired(Answer):
     """409: no plan covers ``month``; nothing was recorded. Show the plan
-    page and send the tapped plan with the next check-in."""
+    page and send the tapped plan with the next check-in.
+    ``paper_cards_on``: also send whoever still has a paper punch card to
+    the desk first (the manager's ``paper_cards`` setting; the same for
+    every customer)."""
 
     detail: Literal["plan_required"] = "plan_required"
     month: MonthText
     options: list[PlanOffer]
+    paper_cards_on: bool
 
 
 class PriceNotSet(Answer):

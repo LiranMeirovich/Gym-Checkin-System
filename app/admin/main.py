@@ -20,6 +20,7 @@ from app.admin.api import customers as api_customers
 from app.admin.api import groups as api_groups
 from app.admin.api import health_forms as api_health_forms
 from app.admin.api import opening_hours as api_opening_hours
+from app.admin.api import paper_cards as api_paper_cards
 from app.admin.api import phones as api_phones
 from app.admin.api import plans as api_plans
 from app.admin.api import prices as api_prices
@@ -78,6 +79,7 @@ app.include_router(api_groups.router, prefix=API_PREFIX)
 app.include_router(api_prices.router, prefix=API_PREFIX)
 app.include_router(api_plans.router, prefix=API_PREFIX)
 app.include_router(api_card_partners.router, prefix=API_PREFIX)
+app.include_router(api_paper_cards.router, prefix=API_PREFIX)
 app.include_router(api_phones.router, prefix=API_PREFIX)
 app.include_router(api_health_forms.router, prefix=API_PREFIX)
 app.include_router(api_health_forms.gym_router, prefix=API_PREFIX)

@@ -19,6 +19,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StrictInt,
     StrictStr,
     StringConstraints,
@@ -98,6 +99,12 @@ class GymSettings(BaseModel):
     # screen and check people in. At most 12 hours, the longest any session
     # lasts anyway (staff_sessions.MAX_SESSION_AGE).
     instructor_lock_screen_minutes: Annotated[StrictInt, Field(ge=1, le=720)] = 60
+
+    # Temporary (requested change 8): staff may enter customers' existing
+    # paper punch cards (app.core.paper_cards), and the phone's plan page
+    # sends their owners to the desk. Turned on at the launch, off once the
+    # old cards are in; removing it needs a migration (see above).
+    paper_cards: StrictBool = False
 
 
 class InvalidStoredSettingError(RuntimeError):

@@ -68,6 +68,12 @@ class Permission(StrEnum):
     # used it yet: gives someone entries another person paid for (decision
     # 0057).
     PUNCH_CARDS_SHARE = "punch_cards.share"
+    # Enter a customer's existing paper card as a free punch card, while the
+    # manager has that turned on (requested change 8). Every role: customers
+    # bring them to whoever is at the desk.
+    PUNCH_CARDS_ADD_PAPER = "punch_cards.add_paper"
+    # Cancel one entered by mistake. Not instructors.
+    PUNCH_CARDS_CANCEL_PAPER = "punch_cards.cancel_paper"
 
     # Valid or not, and when it expires.
     HEALTH_FORMS_VIEW_STATUS = "health_forms.view_status"
@@ -105,6 +111,7 @@ _INSTRUCTOR = frozenset(
         Permission.CUSTOMERS_EDIT,
         Permission.CHECKINS_MANUAL,
         Permission.PHONES_LINK,
+        Permission.PUNCH_CARDS_ADD_PAPER,
         Permission.HEALTH_FORMS_VIEW_STATUS,
         Permission.HEALTH_FORMS_ADD_DOCTOR_NOTE,
         Permission.HEALTH_FORMS_FILL_IN,

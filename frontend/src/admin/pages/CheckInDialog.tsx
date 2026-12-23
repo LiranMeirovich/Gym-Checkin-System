@@ -312,6 +312,14 @@ function CheckInBody({
         </dd>
       </dl>
       {message && <p role="alert">{message}</p>}
+      {formValid && !covering && !card && plan.data.paper_cards_on && (
+        <p>
+          יש כרטיסיית נייר?{" "}
+          <Link to={`/customers/${customerId}`} onClick={close}>
+            הזינו אותה קודם בדף הלקוח
+          </Link>
+        </p>
+      )}
       {action}
     </>
   );

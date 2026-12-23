@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core import checkins, health_forms, months, phone_links, punch_cards
 from app.core.db import get_engine
 from app.core.groups import add_group, set_group
+from app.core.gym_settings import update_gym_settings
 from app.core.health_forms import expires_on
 from app.core.models import (
     CheckIn,
@@ -297,7 +298,22 @@ def test_no_plan_is_plan_required_with_the_options(
                 "valid_until": "2027-01-31",
             },
         ],
+        "paper_cards_on": False,
     }
+    assert visits(db) == []
+
+
+def test_the_plan_page_mentions_paper_cards_while_they_are_entered(
+    linked: TestClient, db: Session, valid_form: None, prices: None
+) -> None:
+    manager = StaffUser(display_name="Dan", role=Role.MANAGER, pin_hash=FAKE_PIN_HASH)
+    db.add(manager)
+    db.flush()
+    for on in (True, False):
+        update_gym_settings(db, {"paper_cards": on}, by=manager)
+        db.commit()
+        answer = check_in(linked).json()
+        assert (answer["detail"], answer["paper_cards_on"]) == ("plan_required", on)
     assert visits(db) == []
 
 

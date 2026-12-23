@@ -21,6 +21,7 @@ INSTRUCTOR_CAN = {
     "customers.edit",
     "checkins.manual",
     "phones.link",
+    "punch_cards.add_paper",
     "health_forms.view_status",
     "health_forms.add_doctor_note",
     "health_forms.fill_in",

@@ -350,6 +350,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customers/{customer_id}/paper-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add */
+        post: operations["add_api_customers__customer_id__paper_cards_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/{customer_id}/paper-cards/{card_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_customers__customer_id__paper_cards__card_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers/{customer_id}/link-code": {
         parameters: {
             query?: never;
@@ -1644,8 +1678,10 @@ export interface components {
             lock_screen_minutes: number;
             /** Instructor Lock Screen Minutes */
             instructor_lock_screen_minutes: number;
+            /** Paper Cards */
+            paper_cards: boolean;
             /** Problems */
-            problems: ("gym_name" | "manager_email" | "report_recipients" | "lock_screen_minutes" | "instructor_lock_screen_minutes")[];
+            problems: ("gym_name" | "manager_email" | "report_recipients" | "lock_screen_minutes" | "instructor_lock_screen_minutes" | "paper_cards")[];
             /** Unknown Settings */
             unknown_settings: boolean;
         };
@@ -2049,6 +2085,26 @@ export interface components {
          */
         Outcome: "checked_in" | "already_checked_in";
         /**
+         * PaperCardConflict
+         * @description 409: why a paper card wasn't entered or cancelled; nothing was
+         *     saved. Entering: ``turned_off`` (the ``paper_cards`` setting),
+         *     ``customer_inactive``, ``punch_card_active`` (their own or a shared
+         *     one), ``has_monthly`` (a monthly plan this month: a manager clears it
+         *     first). Cancelling: ``not_from_paper``, ``already_cancelled``.
+         */
+        PaperCardConflict: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "turned_off" | "customer_inactive" | "punch_card_active" | "has_monthly" | "not_from_paper" | "already_cancelled";
+        };
+        /** PaperCardRequest */
+        PaperCardRequest: {
+            /** Entries */
+            entries: number;
+        };
+        /**
          * ParentEmailConflict
          * @description 409. ``not_waiting``: no form waits for a parent any more (signed
          *     meanwhile, or past its last day). ``too_soon``: the same address was
@@ -2090,7 +2146,7 @@ export interface components {
          * @description Everything a role can be allowed to do, named ``<area>.<action>``.
          * @enum {string}
          */
-        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "customers.set_group" | "checkins.manual" | "checkins.cancel" | "checkins.view_past" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
+        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "customers.set_group" | "checkins.manual" | "checkins.cancel" | "checkins.view_past" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "punch_cards.add_paper" | "punch_cards.cancel_paper" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
         /** PinReset */
         PinReset: {
             /** Pin */
@@ -2212,6 +2268,9 @@ export interface components {
          *     one shared with them, or ``None``; while it's set, no plan is chosen or
          *     corrected. ``punch_cards`` is every card they bought, newest first, the
          *     active one included (not cards shared with them).
+         *
+         *     ``paper_cards_on``: existing paper cards may be entered now (the
+         *     manager's ``paper_cards`` setting).
          */
         PlanStatus: {
             /** Current Month */
@@ -2228,6 +2287,8 @@ export interface components {
             punch_card: components["schemas"]["PunchCardRow"] | null;
             /** Punch Cards */
             punch_cards: components["schemas"]["PunchCardRow"][];
+            /** Paper Cards On */
+            paper_cards_on: boolean;
         };
         /** PriceChange */
         PriceChange: {
@@ -2350,6 +2411,10 @@ export interface components {
          *     ``partner`` is who it's shared with, if anyone (decision 0057), and
          *     ``partner_removable`` whether that link may still be removed (the
          *     partner hasn't checked in on it).
+         *
+         *     ``from_paper``: staff entered it from the customer's paper card, at
+         *     price 0 (requested change 8). ``cancelled``: such a card, entered by
+         *     mistake; it no longer counts.
          */
         PunchCardRow: {
             /** Id */
@@ -2386,6 +2451,10 @@ export interface components {
             entries_used: number;
             /** Entries Left */
             entries_left: number;
+            /** From Paper */
+            from_paper: boolean;
+            /** Cancelled */
+            cancelled: boolean;
         };
         /**
          * ReportAnswer
@@ -2596,6 +2665,8 @@ export interface components {
             lock_screen_minutes: number;
             /** Instructor Lock Screen Minutes */
             instructor_lock_screen_minutes: number;
+            /** Paper Cards */
+            paper_cards: boolean;
         };
         /**
          * SettingsRefused
@@ -4082,6 +4153,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardPartnerConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_api_customers__customer_id__paper_cards_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperCardRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperCardConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_customers__customer_id__paper_cards__card_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+                card_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperCardConflict"];
                 };
             };
             /** @description Validation Error */

@@ -635,6 +635,9 @@ export interface components {
          * PlanRequired
          * @description 409: no plan covers ``month``; nothing was recorded. Show the plan
          *     page and send the tapped plan with the next check-in.
+         *     ``paper_cards_on``: also send whoever still has a paper punch card to
+         *     the desk first (the manager's ``paper_cards`` setting; the same for
+         *     every customer).
          */
         PlanRequired: {
             /**
@@ -646,6 +649,8 @@ export interface components {
             month: string;
             /** Options */
             options: components["schemas"]["PlanOffer"][];
+            /** Paper Cards On */
+            paper_cards_on: boolean;
         };
         /**
          * PriceNotSet
