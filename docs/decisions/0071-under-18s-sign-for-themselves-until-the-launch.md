@@ -1,6 +1,6 @@
 # 0071. Under-18s sign for themselves until the launch
 
-- Status: Accepted; built in December 2026. Temporary: remove it with `GYM_LAUNCH_MONTH` after the launch.
+- Status: Accepted; built in December 2026. Temporary: remove it with `GYM_LAUNCH_MONTH` from 1 January 2028, not before (decision 0072).
 - Date: 2026-12-23
 
 ## Context
@@ -20,5 +20,5 @@ Decision 0067 has a parent sign an under-18's health form from an emailed link. 
 - A form an under-18 signed as an adult, under a birth date since corrected, also counts during the pilot. It ends at the launch like the rest.
 - It depends on `GYM_LAUNCH_MONTH` being set on the server. Unset, the parent rule applies, now and after the launch.
 - No schema change; rows and PDFs aren't touched.
-- To remove after the launch: `in_pilot()` and its uses in `health_forms.py`, the cut-off line in `_counts()`, the demo data's two branches, and their tests.
+- To remove, from 1 January 2028 (decision 0072): `in_pilot()` and its uses in `health_forms.py`, the cut-off line in `_counts()`, the demo data's two branches, and their tests.
 - Amends decision 0067.

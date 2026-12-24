@@ -1,6 +1,6 @@
 # 0060. Punch cards bought in the pilot stop counting before the launch
 
-- Status: Accepted; built in December 2026. Temporary: remove after the launch.
+- Status: Accepted; built in December 2026. Temporary: remove from 1 January 2028, not before (decision 0072).
 - Date: 2026-12-09
 
 ## Context
@@ -26,5 +26,5 @@ Pick the stored month at purchase time, switched on by an optional `GYM_LAUNCH_M
 - A pilot card shows its true purchase date and "valid until 31.12.2026" on the screens. The activity log is the one place its stored month shows: a staff sale reads "חודש הקנייה: 2026-10". Agreed with the developer: no explanation on screen, only this record.
 - Pre-launch reports are wrong, which the gym accepted: a card bought in December shows as a 0 row in December's report, its price appears only in October's, and the Reports list starts at October 2026. January 2027's report ignores pilot cards: it only reads cards stored as bought from November 2026 on, and no pilot card can be used in January.
 - Changing the setting later only affects cards bought after the change.
-- To remove after the launch: `card_month()` and its callers, `launch_month` in `config.py`, `.env.example`'s line, the tests that use `use_launch_month()`, and the server's `.env` line. Pilot cards keep their stored rows.
+- To remove, from 1 January 2028 (decision 0072): `card_month()` and its callers, `launch_month` in `config.py`, `.env.example`'s line, the tests that use `use_launch_month()`, and the server's `.env` line. Pilot cards keep their stored rows.
 - Amends decision 0059 for the pilot only.
