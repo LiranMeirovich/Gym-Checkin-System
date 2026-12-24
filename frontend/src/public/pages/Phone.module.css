@@ -40,7 +40,32 @@
   font-size: var(--text-l);
 }
 
-/* The check-in page's one button: large, so it's an easy thumb tap. */
+/* The logo and the greeting, on the "כניסה" page, the wait and the result. */
+.welcome {
+  margin-block-start: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.greeting {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: var(--text-xxl);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--navy-deep);
+}
+
+.enterLead {
+  margin-block: var(--space-2) var(--space-4);
+  text-align: center;
+  color: var(--muted);
+}
+
 /* The "כניסה" screen fills the phone's height (less the column's padding
    and the hours link under it), and the button sits in the middle of the
    space under the greeting. */
@@ -56,6 +81,7 @@
   align-items: center;
 }
 
+/* The page's one button: large, so it's an easy thumb tap. */
 .enter {
   width: 100%;
   min-height: 6rem;
@@ -82,20 +108,14 @@
   white-space: nowrap;
 }
 
-.waiting {
-  text-align: center;
-  color: var(--muted);
-  padding-block: var(--space-7);
-}
-
 /* ── The check-in result: the one bold moment ────────────────────────── */
-/* The gym's logo, large, over the greeting; the top bar is hidden here
-   so it shows once. A new check-in is green with a tick and comes in with
-   a small bounce; a repeat is amber with a clock, smaller and still. Red
-   stays for real refusals. The marks say it too, not only the colour. */
+/* Under the logo and the greeting, which are on screen already and stay
+   still. A new check-in is green with a tick and comes in with a small
+   bounce; a repeat is amber with a clock, smaller and still. Red stays for
+   real refusals. The marks say it too, not only the colour. */
 
 .result {
-  margin: var(--space-2) auto var(--space-5);
+  margin: 0 auto var(--space-5);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -106,19 +126,6 @@
   padding: 0;
   border: none;
   background: none;
-}
-
-.resultLogo {
-  display: block;
-  margin-block-end: var(--space-4);
-  animation: result-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-}
-
-.resultGreeting {
-  margin: 0;
-  font-size: var(--text-l);
-  font-weight: 600;
-  color: inherit;
 }
 
 .resultWord {
@@ -163,12 +170,8 @@
   composes: result;
 }
 
-.resultRepeat .resultLogo,
 .resultRepeat .resultWord {
   animation: none;
-}
-
-.resultRepeat .resultWord {
   font-size: var(--text-xl);
   font-weight: 700;
   color: var(--warn);

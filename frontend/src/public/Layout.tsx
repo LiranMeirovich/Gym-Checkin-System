@@ -1,8 +1,9 @@
 // Every phone page: the gym's logo at the top, one narrow column below,
 // over the install's background picture when it has one.
 // Mobile first; on a wider screen the column just stays narrow.
-// The check-in result shows the logo large itself, so it hides the top bar
-// while it's on screen (useHideTopBar), and the logo shows once.
+// The "כניסה" page and the check-in result show the logo large themselves,
+// so they hide the top bar while they're on screen (useHideTopBar), and the
+// logo shows once.
 // When staff have uploaded a picture of the week's opening hours, a
 // "שעות פתיחה" link under the page shows it in place of the page, which
 // stays mounted behind it, so coming back doesn't check in again.

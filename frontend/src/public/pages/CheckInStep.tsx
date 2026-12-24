@@ -120,7 +120,7 @@ export function CheckInStep({
   }
   const result = checkIn.data;
   if (checkIn.isPending || result === undefined) {
-    return <Waiting />;
+    return <Waiting firstName={firstName} />;
   }
   if (result.kind === "checked_in") {
     return (
@@ -153,6 +153,20 @@ export function CheckInStep({
   return null;
 }
 
+/** The gym's logo, large, over the greeting: the top of the "כניסה" page, of
+ * the wait after it and of the result. All three show it in the same place
+ * and hide the top bar, so the page doesn't jump and the logo shows once. */
+function Welcome({ firstName }: { firstName: string }) {
+  const branding = useBranding();
+  useHideTopBar();
+  return (
+    <div className={styles.welcome}>
+      <Brand branding={branding} size="result" />
+      <h1 className={styles.greeting}>שלום, {firstName}</h1>
+    </div>
+  );
+}
+
 /** Before anything is sent: the customer confirms they're at the gym. */
 function EnterPage({
   firstName,
@@ -161,12 +175,10 @@ function EnterPage({
   firstName: string;
   onEnter: () => void;
 }) {
-  // Hidden already, so the page doesn't jump when the tap is sent.
-  useHideTopBar();
   return (
     <div className={styles.enterPage}>
-      <h1 className={styles.heading}>שלום, {firstName}</h1>
-      <p className={styles.lead}>הגעתם לחדר הכושר? לחצו כדי לרשום כניסה.</p>
+      <Welcome firstName={firstName} />
+      <p className={styles.enterLead}>לחצו כדי לאשר הגעה</p>
       <form
         className={styles.enterForm}
         onSubmit={(event) => {
@@ -203,11 +215,14 @@ function ClockMark() {
   );
 }
 
-/** While the check-in is on its way. The top bar stays hidden, as on the
- * button before it and the result after, so the page doesn't jump. */
-function Waiting() {
-  useHideTopBar();
-  return <p className={styles.waiting}>רושמים כניסה…</p>;
+/** While the check-in is on its way. */
+function Waiting({ firstName }: { firstName: string }) {
+  return (
+    <div className={styles.enterPage}>
+      <Welcome firstName={firstName} />
+      <p className={styles.enterLead}>רושמים כניסה…</p>
+    </div>
+  );
 }
 
 function CheckedInPage({
@@ -220,8 +235,6 @@ function CheckedInPage({
   formValidUntil: string | null;
 }) {
   const time = formatTime(answer.checked_in_at);
-  const branding = useBranding();
-  useHideTopBar();
   const repeat = answer.outcome !== "checked_in";
   return (
     <>
@@ -229,10 +242,7 @@ function CheckedInPage({
         role="status"
         className={repeat ? styles.resultRepeat : styles.result}
       >
-        <span className={styles.resultLogo}>
-          <Brand branding={branding} size="result" />
-        </span>
-        <h1 className={styles.resultGreeting}>שלום, {firstName}</h1>
+        <Welcome firstName={firstName} />
         {repeat ? (
           <>
             <p className={styles.resultWord}>
