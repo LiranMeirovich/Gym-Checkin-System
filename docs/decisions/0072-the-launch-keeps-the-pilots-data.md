@@ -19,7 +19,7 @@ Keep the data. `data/` is not wiped and there is no second first-run setup. Noth
 ## Consequences
 - **`GYM_LAUNCH_MONTH`, and the code that reads it, stay until 1 January 2028.** Health forms signed before decision 0062 was deployed are stored as valid for a year from signing, and only this setting ends them at the launch. Removed during 2027, they would count again. This replaces "remove after the launch" in decisions 0060, 0062 and 0071.
 - **December 2026's report is pilot data.** The scheduled job still creates it and emails it to the manager on 1 January. It must not be approved. January 2027's is the first real report.
-- **Test records are cleaned up by hand before the launch**: archive made-up customers, deactivate test staff, and give the owner and every remaining staff account a new private PIN.
+- **Test records are cleaned up by hand before the launch**: archive made-up customers and deactivate test staff.
 - The owner's account can't be replaced or renamed in the app, so it keeps its name.
 - Pilot check-ins, plans and cards stay in the customers' history and the activity log.
 - Amends decisions 0047 (the last launch check), 0060, 0062 and 0071.

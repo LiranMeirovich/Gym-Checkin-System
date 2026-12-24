@@ -90,8 +90,7 @@ Decided, to build after milestone 6's server work and before launch (protected a
 - The database key can't be changed yet (`PRAGMA rekey`), and there's no decrypt command. Add one if the key ever leaks.
 - Owner account (decision 0039): no ownership transfer (the gym changing hands); add one if it's ever needed. A forgotten owner PIN is reset with `python -m app.reset_owner_pin` (decision 0050); the log shows it as the owner's own reset. Try the hidden prompts once from a real terminal (the tests replace them).
 - Admin app on the server: rolled out on 2026-12-07 (Access in front, checked from another network and a phone on mobile data; the access log shows the real client IP through uvicorn's `X-Forwarded-For`, so no code reads `CF-Connecting-IP`).
-- **Before the launch, clean up what's left from testing** (decision 0072; the data is kept, so nothing does this by itself), in the admin app: archive made-up customers (check for punch cards bought before `GYM_LAUNCH_MONTH` was set, which don't end at the launch), deactivate test staff accounts, and give every remaining staff account a new private PIN, the owner's too (`python -m app.reset_owner_pin`). Take a backup first.
-- The owner's account can't be renamed or handed over in the app. If its name is a test name, a way to rename a staff account is needed (its own feature; protected area: staff accounts).
+- **Before the launch, clean up what's left from testing** (decision 0072; the data is kept, so nothing does this by itself), in the admin app: archive made-up customers (check for punch cards bought before `GYM_LAUNCH_MONTH` was set, which don't end at the launch), and deactivate test staff accounts. Take a backup first.
 - Cloudflare Access refusals don't say why: a wrong `GYM_ACCESS_TEAM_DOMAIN` or `GYM_ACCESS_AUD` shows only as "Cloudflare Access required" for everyone (found on rollout by decoding the `CF_Authorization` cookie's payload in the browser). Consider logging which check failed (unknown key, audience, issuer, expired), never the token. Touches the Access check (`app/admin/cloudflare_access.py`).
 - Zero Trust Free keeps a payment card on file and charges only above the free limits (50 users; as we understand it, a user counts once they sign in). Keep the policy an email list, never a whole domain or "everyone", and remove leavers from Zero Trust's users.
 - Cloudflare Access (admin app): sign-in is Cloudflare's one-time PIN by email for now. Add "Sign in with Google" later (an OAuth client in a Google Cloud project, like rclone's; every listed address must then be a Google account). The policy's email list is kept in the Cloudflare dashboard only; when staff change, update it there and revoke the leaver's sign-in.
@@ -147,6 +146,20 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - **On the server:** deploy it before 1 January 2027, and check that `.env` has `GYM_LAUNCH_MONTH=2027-01` (without it under-18s still need a parent) and that the week's regular hours are entered (without them there are no tabs). Tell the desk that children waiting for a parent now sign a new form themselves on their next visit.
    - On real phones: the "כניסה" button shows without scrolling on a small iPhone.
    - Past regular hours aren't kept, so an earlier day's tabs follow today's hours.
+10. **Notes in the sent report** (decided 2026-12-24; protected area: report). **Next.** Needed before January's report goes out in early February; build it before 11, which uses its column.
+   - The report's Excel and PDF get a "הערה" column. A changed amount's reason goes in it, so the recipients see it; today only the managers do. The original amount still shows only on the managers' screen.
+   - The edit window says the note is sent with the report, so nobody writes anything private in it (health details above all).
+   - This reverses part of decision 0070 ("the recipients get only the final amount"): record a decision that amends it.
+   - Decide in planning: reasons already typed for December 2026, when they were private (its report isn't approved, decision 0072).
+11. **Guest entry** (כניסת אורח; decided 2026-12-24; protected areas: plans, check-in, report; schema, needs `/migration`). Best live by 1 January 2027: a guest who comes before it is in January's report with no host. After 10.
+   - **On the phone:** a guest scans the QR and does everything as usual (sign-up, health form). On the plan screen, right under "כניסה חד פעמית", a "כניסת אורח" button opens a new screen where they type their host's name and confirm.
+   - It's a normal single entry, at the same price, with the host's name kept beside it. The host's name is free text: nothing checks that they're a member, the host isn't told, and a guest can't look up members.
+   - **One host for the month:** the plan screen shows only on the month's first visit, so later visits that month count under the same host.
+   - **At the desk:** the check-in dialog has an optional host name when the check-in records a single entry, for a guest without a phone, instructors included.
+   - **In the report,** sent files included, the guest shows as "כניסה חד פעמית" with a note in the "הערה" column, like "אורח של ישראל ישראלי". Staff also see the host on the guest's page.
+   - **Managers (and the owner) correct or add a host's name** until the month's report is approved; logged.
+   - Special groups' members don't get the button, since they have no single entry.
+   - Decide in planning: what a row shows when it has both a host and a changed amount's reason, and what happens to the host when the manager changes the guest to monthly.
 
 Not now:
 - Editing name and date of birth on the health form: left as is (staff can already correct the date of birth on the customer page). Revisit if it keeps coming up.
