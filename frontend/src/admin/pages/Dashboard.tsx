@@ -7,6 +7,8 @@
 // an email failed) and when the last backup was made (red after 2 days
 // without one; the server decides).
 //
+// The check-ins are split into a morning and an evening tab by the opening
+// hours, by the server's rule; a day without both shifts is one list.
 // The owner and managers can also look at an earlier day's check-ins. A
 // row is amber while the customer's form still waits for a parent's
 // signature, whatever day it's from.
@@ -15,7 +17,7 @@
 // every minute (they change a few times a day). Only the timed refreshes
 // are background refreshes (`usePolledQuery`), so a dashboard left open
 // still locks on time; they wait while the window is hidden.
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { Link, useSearchParams } from "react-router";
@@ -39,6 +41,13 @@ const LISTS_EVERY_MS = 60_000;
 const FIRST_DAY = "2000-01-01";
 
 type CustomerName = Schemas["CustomerName"];
+type DayCheckIn = Schemas["DayCheckIn"];
+type Shift = Schemas["Shift"];
+
+const SHIFTS: { shift: Shift; name: string }[] = [
+  { shift: "morning", name: "בוקר" },
+  { shift: "evening", name: "ערב" },
+];
 
 /** A list route's answer, picked out of its JSON; anything else throws. */
 async function listOf<Answer, Row>(
@@ -166,6 +175,7 @@ function Checkins() {
     enabled: pastDay !== undefined,
   });
   const query = pastDay ? past : todays;
+  const currentShift = query.data?.current_shift;
 
   return (
     <ListPanel
@@ -191,51 +201,121 @@ function Checkins() {
       }}
       empty={pastDay ? "לא היו כניסות ביום הזה." : "עוד אין כניסות היום."}
       // Cancelled check-ins stay in the list, marked, but don't count.
-      count={(rows) => rows.filter((row) => !row.cancelled_at).length}
+      count={countIn}
     >
-      {(checkins) => (
-        <div className={ui.flushTable}>
-          <table>
-            <thead>
-              <tr>
-                <th>שעה</th>
-                <th>לקוח</th>
-              </tr>
-            </thead>
-            <tbody>
-              {checkins.map((checkin) => (
-                <tr
-                  key={checkin.id}
-                  className={
-                    checkin.parent_signature_missing
-                      ? styles.unsigned
-                      : undefined
-                  }
-                >
-                  <td className={styles.time}>
-                    {formatTime(checkin.checked_in_at)}
-                  </td>
-                  <td>
-                    <CustomerLink customer={checkin.customer} />
-                    {checkin.cancelled_at && (
-                      <>
-                        {" "}
-                        <StatusBadge tone="stop">בוטלה</StatusBadge>
-                      </>
-                    )}
-                    {checkin.parent_signature_missing && (
-                      <span className={styles.unsignedNote}>
-                        חתימת הורה דרושה
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {(checkins) =>
+        currentShift ? (
+          // A new day or shift starts over on the server's tab.
+          <ShiftTabs
+            key={`${query.data?.day} ${currentShift}`}
+            checkins={checkins}
+            opensOn={currentShift}
+          />
+        ) : (
+          <CheckinTable checkins={checkins} />
+        )
+      }
     </ListPanel>
+  );
+}
+
+/** How many of the check-ins count: the cancelled ones don't. */
+function countIn(checkins: DayCheckIn[]): number {
+  return checkins.filter((checkin) => !checkin.cancelled_at).length;
+}
+
+/** The day's check-ins under a tab for each shift. The server says which
+ * shift each belongs to and which tab to open on; a tapped tab stays until
+ * the shift changes or the screen is left. */
+function ShiftTabs({
+  checkins,
+  opensOn,
+}: {
+  checkins: DayCheckIn[];
+  opensOn: Shift;
+}) {
+  const [shown, setShown] = useState(opensOn);
+  const id = useId();
+  const inShift = (shift: Shift) =>
+    checkins.filter((checkin) => checkin.shift === shift);
+  const rows = inShift(shown);
+  return (
+    <>
+      <div role="tablist" aria-label="משמרת" className={styles.tabs}>
+        {SHIFTS.map(({ shift, name }) => (
+          <button
+            key={shift}
+            id={`${id}-${shift}`}
+            type="button"
+            role="tab"
+            aria-selected={shift === shown}
+            aria-controls={`${id}-list`}
+            // Tab reaches the open tab; the arrow keys move to the other.
+            tabIndex={shift === shown ? 0 : -1}
+            className={styles.tab}
+            onClick={() => setShown(shift)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+                return;
+              const other = shift === "morning" ? "evening" : "morning";
+              setShown(other);
+              document.getElementById(`${id}-${other}`)?.focus();
+            }}
+          >
+            {name}
+            <span className={styles.count}>{countIn(inShift(shift))}</span>
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`${id}-list`} aria-labelledby={`${id}-${shown}`}>
+        {rows.length === 0 ? (
+          <p className={ui.muted}>אין כניסות במשמרת הזו.</p>
+        ) : (
+          <CheckinTable checkins={rows} />
+        )}
+      </div>
+    </>
+  );
+}
+
+function CheckinTable({ checkins }: { checkins: DayCheckIn[] }) {
+  return (
+    <div className={ui.flushTable}>
+      <table>
+        <thead>
+          <tr>
+            <th>שעה</th>
+            <th>לקוח</th>
+          </tr>
+        </thead>
+        <tbody>
+          {checkins.map((checkin) => (
+            <tr
+              key={checkin.id}
+              className={
+                checkin.parent_signature_missing ? styles.unsigned : undefined
+              }
+            >
+              <td className={styles.time}>
+                {formatTime(checkin.checked_in_at)}
+              </td>
+              <td>
+                <CustomerLink customer={checkin.customer} />
+                {checkin.cancelled_at && (
+                  <>
+                    {" "}
+                    <StatusBadge tone="stop">בוטלה</StatusBadge>
+                  </>
+                )}
+                {checkin.parent_signature_missing && (
+                  <span className={styles.unsignedNote}>חתימת הורה דרושה</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

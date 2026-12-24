@@ -15,6 +15,9 @@ desk check-ins are both refused, with the next opening shown
 limited** (``hours_in_force()``): a new install, the demo data and the
 tests work as before.
 
+The dashboard's list of a day's check-ins is split into the same two
+shifts (``day_shifts()``).
+
 **The week's hours as a picture:** staff upload one in the admin app
 (``save_picture()``); a new upload replaces the old one. The phone shows
 it on the "closed" screen and from a link on its pages. It's kept in the
@@ -196,6 +199,44 @@ def next_opening(db: Session, now: datetime) -> datetime | None:
             if opens - EARLY_ENTRY > local_now:
                 return opens
     return None
+
+
+@dataclass(frozen=True)
+class DayShifts:
+    """A day with both shifts, and the moment its check-ins start counting
+    as the evening's."""
+
+    evening_from: datetime
+
+    def of(self, moment: datetime) -> Shift:
+        """The shift a check-in at ``moment`` belongs to. Everything before
+        the evening's start is the morning's, the hours between the shifts
+        included."""
+        return Shift.EVENING if moment >= self.evening_from else Shift.MORNING
+
+    def to_show(self, now: datetime) -> Shift:
+        """The shift the day's list opens on: the current one today, the
+        morning on an earlier day."""
+        if to_local(now).date() != self.evening_from.date():
+            return Shift.MORNING
+        return self.of(now)
+
+
+def day_shifts(db: Session, day: date) -> DayShifts | None:
+    """How ``day``'s check-ins split into morning and evening: the evening
+    starts ``EARLY_ENTRY`` before its shift opens, when its first check-ins
+    are let in. None when there's nothing to split: no regular hours
+    entered, or a shift is closed that day.
+
+    An earlier day is split by its date's changes and today's regular
+    hours; past regular hours aren't kept."""
+    if not hours_in_force(db):
+        return None
+    hours = hours_on(db, day)
+    evening = hours[Shift.EVENING]
+    if hours[Shift.MORNING] is None or evening is None:
+        return None
+    return DayShifts(evening_from=_at(day, evening.opens) - EARLY_ENTRY)
 
 
 def set_regular(

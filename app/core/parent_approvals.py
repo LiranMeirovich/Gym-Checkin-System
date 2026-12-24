@@ -6,8 +6,7 @@ form").
    email gets a link holding a random token.
 2. While it waits, the child may check in: the form's status is
    ``AWAITING_PARENT`` (``app.core.health_forms.waiting_form()`` says which
-   form that is), until 31 December of the year it was filled in, or the
-   launch for a pilot form.
+   form that is), until 31 December of the year it was filled in.
 3. The parent opens the link (``open_link()``) and signs (``sign()``).
    Only now is there a ``health_forms`` row with its PDF, dated the day
    the parent signed; a "yes" in it then waits for the manager like any
@@ -30,6 +29,10 @@ staff, who have no limit, can send it again.
 A link works until its form is signed, replaced by a newer one or past its
 last day, or a newer email goes out for it. Every reason is the same
 ``None``, so a link never says what became of it.
+
+Before the launch none of this happens: an under-18 signs like an adult,
+and forms sent to a parent earlier no longer wait, so their links stop
+working (``app.core.health_forms.in_pilot()``, decision 0071). Temporary.
 
 Every function works inside the caller's transaction and never commits.
 Tokens are stored only as hashes. What the child and the parent do isn't
@@ -99,7 +102,7 @@ DAILY_WINDOW = timedelta(hours=24)
 
 
 class SubmitRefusal(StrEnum):
-    # The customer is 18 or over, and signs for themselves.
+    # The customer signs for themselves: 18 or over, or in the pilot.
     ADULT = "adult"
     # A signed form counts today; there's nothing to ask a parent for.
     ALREADY_SIGNED = "already_signed"

@@ -22,6 +22,7 @@ from app.core.models import (
     ParentForm,
     ParentFormEmail,
 )
+from tests.conftest import use_launch_month
 from tests.test_public_api_health_form import (
     ALL_NO,
     SAME_ORIGIN,
@@ -313,3 +314,40 @@ def test_another_site_cant_sign(child: TestClient, db: Session, token: str) -> N
 
     assert response.status_code == 403
     assert db.scalars(select(HealthForm)).all() == []
+
+
+# ── Before the launch (decision 0071) ──────────────────────────────────
+
+
+def test_in_the_pilot_the_child_signs_for_themselves(
+    child: TestClient, db: Session, isolated_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_launch_month(monkeypatch, "2027-01")
+
+    assert child.get("/api/health-form").json()["guardian_consent"] is None
+    response = child.post("/api/health-form", json=form(), headers=SAME_ORIGIN)
+
+    assert response.status_code == 200
+    assert response.json() == VALID
+    assert db.scalars(select(HealthForm)).one().signed_by_guardian is False
+    # A page opened under the parent rule reloads instead of emailing.
+    asked = ask_parent(child)
+    assert (asked.status_code, asked.json()["detail"]) == (409, "form_version_changed")
+    assert emailed(isolated_env) == {}
+
+
+def test_in_the_pilot_a_form_sent_earlier_is_signed_again_by_the_child(
+    child: TestClient, isolated_env: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ask_parent(child)
+    token = emailed(isolated_env)[ADDRESS]
+    # Past the 2 days, when the phone would ask about the parent's email.
+    clock.now += timedelta(days=3)
+    use_launch_month(monkeypatch, "2027-01")
+
+    me = child.get("/api/me").json()
+
+    assert me["health_form"]["state"] == "missing"
+    assert me["remind_parent_email"] is None
+    assert open_form(child, token).status_code == 404
+    assert sign(child, token).status_code == 404

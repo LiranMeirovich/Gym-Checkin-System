@@ -19,7 +19,7 @@ from app.core.checkins import Outcome
 from app.core.health_form_pdf import SIGNATURE_MAX_BYTES
 from app.core.health_forms import FormField, FormState
 from app.core.http import Answer, DateOfBirth
-from app.core.models import CheckInMethod, ChosenBy, Customer, Plan
+from app.core.models import CheckInMethod, ChosenBy, Customer, Plan, Shift
 from app.core.parent_approvals import Delivery
 from app.core.permissions import Permission, Role
 
@@ -932,12 +932,18 @@ class DayCheckIn(CheckInEntry):
     # The customer's form still waits for a parent's signature now, however
     # old the check-in is. Every role.
     parent_signature_missing: bool
+    # The shift it belongs to; null when the day isn't split.
+    shift: Shift | None
 
 
 class DayCheckIns(Answer):
-    """Every check-in on ``day`` (the gym's local day), newest first."""
+    """Every check-in on ``day`` (the gym's local day), newest first.
+    ``current_shift``: the shift the list opens on, which is the current one
+    today and ``morning`` on an earlier day. Null when the day isn't split
+    into shifts: no opening hours entered, or not both shifts open."""
 
     day: date
+    current_shift: Shift | None
     checkins: list[DayCheckIn]
 
 

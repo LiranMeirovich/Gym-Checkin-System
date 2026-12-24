@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.admin.api import checkins as checkins_routes
 from app.admin.main import app
 from app.core import clock, pins
 from app.core.db import get_engine
@@ -23,6 +24,8 @@ from app.core.models import (
     CheckInMethod,
     Customer,
     HealthForm,
+    OpeningHours,
+    Shift,
     StaffUser,
 )
 from app.core.permissions import Role
@@ -275,6 +278,80 @@ def test_today_by_date_is_the_same_list(
 
     assert len(by_date["checkins"]) == 1
     assert by_date == client.get("/api/checkins/today").json()
+
+
+# ── The day split into morning and evening ──────────────────────────────
+
+
+def add_hours(db: Session, day: date, *shifts: Shift) -> None:
+    """``day``'s weekday: the morning 06:00-12:00, the evening 16:00-22:00."""
+    minutes = {Shift.MORNING: (360, 720), Shift.EVENING: (960, 1320)}
+    for shift in shifts:
+        opens, closes = minutes[shift]
+        db.add(
+            OpeningHours(
+                weekday=day.weekday(),
+                shift=shift,
+                opens_minute=opens,
+                closes_minute=closes,
+            )
+        )
+    db.commit()
+
+
+def test_every_role_gets_todays_check_ins_by_shift(
+    db: Session,
+    instructor: StaffUser,
+    as_instructor: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    add_hours(db, TODAY, Shift.MORNING, Shift.EVENING)
+    noa, dan = add_customer(db, "Noa"), add_customer(db, "Dan")
+    evening = DAY_START + timedelta(hours=15, minutes=45)
+    add_check_in(db, noa, evening - timedelta(minutes=1), instructor)
+    add_check_in(db, dan, evening, instructor)
+
+    def answer_at(now: datetime) -> tuple[str, dict[str, str]]:
+        monkeypatch.setattr(checkins_routes, "utc_now", lambda: now)
+        answer = as_instructor.get("/api/checkins/today").json()
+        return answer["current_shift"], {
+            row["customer"]["first_name"]: row["shift"] for row in answer["checkins"]
+        }
+
+    by_shift = {"Noa": "morning", "Dan": "evening"}
+    assert answer_at(evening - timedelta(minutes=1)) == ("morning", by_shift)
+    assert answer_at(evening) == ("evening", by_shift)
+
+
+def test_an_earlier_day_is_split_and_opens_on_the_morning(
+    db: Session, instructor: StaffUser, as_manager: Callable[[Role], TestClient]
+) -> None:
+    yesterday = TODAY - timedelta(days=1)
+    add_hours(db, yesterday, Shift.MORNING, Shift.EVENING)
+    add_check_in(
+        db, add_customer(db, "Noa"), DAY_START - timedelta(hours=5), instructor
+    )
+
+    answer = as_manager(Role.MANAGER).get("/api/checkins", params={"day": yesterday})
+
+    assert answer.json()["current_shift"] == "morning"
+    assert [row["shift"] for row in answer.json()["checkins"]] == ["evening"]
+
+
+@pytest.mark.parametrize("shifts", [(), (Shift.MORNING,), (Shift.EVENING,)])
+def test_a_day_without_both_shifts_isnt_split(
+    db: Session,
+    instructor: StaffUser,
+    as_instructor: TestClient,
+    shifts: tuple[Shift, ...],
+) -> None:
+    add_hours(db, TODAY, *shifts)
+    add_check_in(db, add_customer(db, "Noa"), DAY_START, instructor)
+
+    answer = as_instructor.get("/api/checkins/today").json()
+
+    assert answer["current_shift"] is None
+    assert [row["shift"] for row in answer["checkins"]] == [None]
 
 
 @pytest.mark.parametrize(

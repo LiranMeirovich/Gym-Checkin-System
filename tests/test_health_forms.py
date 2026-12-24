@@ -266,7 +266,10 @@ def customer_born(born: date) -> Customer:
     ],
     ids=["the day before 18", "the 18th birthday", "after"],
 )
-def test_a_parent_signs_for_an_under_18(signed: date, guardian: bool) -> None:
+def test_a_parent_signs_for_an_under_18(
+    signed: date, guardian: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GYM_ENVIRONMENT", "dev")
     assert signed_by_guardian(customer_born(date(2008, 11, 4)), signed) is guardian
 
 
@@ -721,3 +724,64 @@ def test_a_form_signed_in_the_pilot_ends_at_the_launch(
 
     assert page.valid_until_if_signed == date(2027, 6, 30)
     assert form.expires_on == date(2027, 6, 30)
+
+
+@pytest.fixture
+def child(db: Session, customer: Customer) -> Customer:
+    customer.date_of_birth = date(2012, 5, 1)
+    db.commit()
+    return customer
+
+
+def test_an_under_18_signs_for_themselves_until_the_launch(
+    db: Session, child: Customer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_launch_month(monkeypatch, "2027-01")
+    last = date(2026, 12, 31)
+
+    page = form_page(db, child, last)
+    form = save_form(db, child, check_form(**filled()), today=last)
+    db.commit()
+
+    assert page.guardian_consent is None
+    assert form.signed_by_guardian is False
+    assert health_form_status(db, child, last) == HealthFormStatus(
+        FormState.VALID, last
+    )
+    assert health_form_status(db, child, date(2027, 1, 1)).state is FormState.MISSING
+
+
+def test_from_the_launch_an_under_18_needs_a_parent(
+    db: Session, child: Customer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_launch_month(monkeypatch, "2027-01")
+    launch = date(2027, 1, 1)
+
+    assert form_page(db, child, launch).guardian_consent is not None
+    with pytest.raises(ParentSignsError):
+        save_form(db, child, check_form(**filled()), today=launch)
+
+
+def test_a_form_signed_under_a_wrong_birth_date_counts_in_the_pilot(
+    db: Session, child: Customer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add_form(db, child, date(2026, 11, 4))
+    day = date(2026, 12, 1)
+    assert health_form_status(db, child, day).state is FormState.MISSING
+
+    use_launch_month(monkeypatch, "2027-01")
+
+    assert health_form_status(db, child, day).state is FormState.VALID
+
+
+def test_an_under_18s_yes_reaches_the_managers_review_in_the_pilot(
+    db: Session, child: Customer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_launch_month(monkeypatch, "2027-01")
+    day = date(2026, 12, 23)
+    answers = ALL_NO | {"diabetes": True}
+
+    form = save_form(db, child, check_form(**filled(answers=answers)), today=day)
+    db.commit()
+
+    assert [f.form.id for f in forms_needing_doctor_note(db, day)] == [form.id]

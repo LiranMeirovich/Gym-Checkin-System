@@ -250,11 +250,13 @@ Every customer needs a valid signed health declaration before they can train. Wi
 
 **Under 18: a parent signs** (decision 0067)
 
+Before the launch (the pilot, decision 0071) none of this applies: an under-18 signs like an adult, no form waits for a parent, and links sent earlier stop working. From the launch month everything below applies.
+
 1. The child fills in the questions, on the phone or at the desk PC, and gives a parent's email. They don't sign, and go straight on to check in.
 2. The parent gets an email with a personal link, never an answer or the child's name. The page needs no login and shows the whole form, read-only; the parent confirms, writes their name and signs. If something is wrong they don't sign: staff have the child fill it in again at the desk, which replaces the waiting form.
 3. Signing creates the form and its PDF, valid until 31 December of the year the parent signs. A "yes" reaches the manager's review only now.
 
-- While it waits, the child may check in, until 31 December of the year the form was filled in (a pilot form: until the launch). After that a new form is needed.
+- While it waits, the child may check in, until 31 December of the year the form was filled in. After that a new form is needed.
 - Every staff member sees it: the child's check-ins are amber with "חתימת הורה דרושה", on earlier days too, until the parent signs. The customer page shows the parent's email, when the link was sent and whether sending failed.
 - After 2 days without a signature, the child's next visit on the phone first asks them to check the address and send it again. Staff can send it again from the customer page: to the same address after 2 days or if sending failed, to another at any time (logged). Each new email cancels the older link; otherwise a link works until the form is signed, replaced or past its last day.
 - The address the parent signed from is kept with the signed form, and the manager sees it there. Nothing proves it's really a parent's.
@@ -405,13 +407,15 @@ The built screens share one look (decision 0034): the gym's logo (kept outside t
 
 &#91;embedded content: customer phone pages · link, choose a plan, status, sample prices\]
 
-Sign-up (with the link page as the second option, for a customer with a code from the desk) appears only on a phone that isn't linked yet; the plan page only at the first check-in of a month with no plan. Every other scan goes straight to the status page (or "Already checked in"). Pages are mobile-first, with large text and no login form.
+Sign-up (with the link page as the second option, for a customer with a code from the desk) appears only on a phone that isn't linked yet; the plan page only at the first check-in of a month with no plan. Every other scan opens the "כניסה" page and, after the tap, the status page (or "Already checked in"); both show the gym's logo large, over the greeting. Pages are mobile-first, with large text and no login form.
 
 ### Admin: dashboard
 
 &#91;embedded content: admin dashboard · sample data\]
 
 The home screen, as the manager sees it. Instructors don't get the Reports, Staff or Settings menus or the report card, and can only view Prices. The report card shows where the latest month's report stands (generated, emailed to the manager, approved, sent); the backup card turns red if no backup succeeded in 2 days. "Locked · Unlock" opens the PIN prompt for edit mode.
+
+A day's check-ins are split into two tabs, morning (בוקר) and evening (ערב), each with its number of check-ins; the heading keeps the whole day's number, and cancelled check-ins count in neither. The evening starts 15 minutes before the evening shift opens, by the opening hours and their changes for the date; everything earlier is the morning. Today opens on the current shift and moves to the evening by itself; an earlier day opens on the morning. A day without both shifts, or a gym with no hours entered, shows one list. Past regular hours aren't kept, so an earlier day is split by today's.
 
 ### Admin: customer page
 
