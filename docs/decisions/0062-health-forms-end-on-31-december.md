@@ -1,6 +1,6 @@
 # 0062. Health forms end on 31 December of the year they're signed
 
-- Status: Accepted; built in December 2026. The pre-launch cut-off is temporary: remove it with `GYM_LAUNCH_MONTH` after the launch.
+- Status: Accepted; built in December 2026. The pre-launch cut-off is temporary: remove it with `GYM_LAUNCH_MONTH` from 1 January 2028, not before (decision 0072).
 - Date: 2026-12-15
 
 ## Context
@@ -34,5 +34,5 @@ Pilot forms:
 - **Everyone signs again on 1 January.** Every form ends on the same day, so on 1 January every customer signs a new form before their first check-in: on the phone, or at the desk PC with staff. The manager should expect the rush. No screen warns about it (the expiring list has been off the dashboard since decision 0041).
 - A form signed on 31 December lasts one day.
 - **Deploy before 1 January 2027**, with `GYM_LAUNCH_MONTH=2027-01` in the server's `.env` (already set for decision 0060). Until then, pilot forms keep their stored 2027 dates. Back up before running the migration, because it rebuilds the table that holds every signed PDF.
-- **To remove after the launch,** with the rest of `GYM_LAUNCH_MONTH`: `launch_cut_off()`, `new_form_last_day()`'s cut-off, `_last_day_column()`'s `case` and `last_day()`'s cut-off, plus their tests. By then every pilot form has been replaced or passed its stored date, so removing them changes nothing.
+- **To remove, from 1 January 2028 (decision 0072),** with the rest of `GYM_LAUNCH_MONTH`: `launch_cut_off()`, `new_form_last_day()`'s cut-off, `_last_day_column()`'s `case` and `last_day()`'s cut-off, plus their tests. By then every pilot form has been replaced or passed its stored date, so removing them changes nothing.
 - Amends decision 0031 (12 months from signing).
