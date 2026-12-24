@@ -407,13 +407,15 @@ The built screens share one look (decision 0034): the gym's logo (kept outside t
 
 &#91;embedded content: customer phone pages · link, choose a plan, status, sample prices\]
 
-Sign-up (with the link page as the second option, for a customer with a code from the desk) appears only on a phone that isn't linked yet; the plan page only at the first check-in of a month with no plan. Every other scan goes straight to the status page (or "Already checked in"). Pages are mobile-first, with large text and no login form.
+Sign-up (with the link page as the second option, for a customer with a code from the desk) appears only on a phone that isn't linked yet; the plan page only at the first check-in of a month with no plan. Every other scan opens the "כניסה" page and, after the tap, the status page (or "Already checked in"); both show the gym's logo large, over the greeting. Pages are mobile-first, with large text and no login form.
 
 ### Admin: dashboard
 
 &#91;embedded content: admin dashboard · sample data\]
 
 The home screen, as the manager sees it. Instructors don't get the Reports, Staff or Settings menus or the report card, and can only view Prices. The report card shows where the latest month's report stands (generated, emailed to the manager, approved, sent); the backup card turns red if no backup succeeded in 2 days. "Locked · Unlock" opens the PIN prompt for edit mode.
+
+A day's check-ins are split into two tabs, morning (בוקר) and evening (ערב), each with its number of check-ins; the heading keeps the whole day's number, and cancelled check-ins count in neither. The evening starts 15 minutes before the evening shift opens, by the opening hours and their changes for the date; everything earlier is the morning. Today opens on the current shift and moves to the evening by itself; an earlier day opens on the morning. A day without both shifts, or a gym with no hours entered, shows one list. Past regular hours aren't kept, so an earlier day is split by today's.
 
 ### Admin: customer page
 
