@@ -45,6 +45,7 @@ from app.admin.api.schemas import (
     CustomerListRow,
     CustomerRefused,
     DateOfBirthChange,
+    GroupAnswer,
     LatestCustomer,
     LatestCustomers,
     NewCustomer,
@@ -70,6 +71,7 @@ from app.core.customers import (
     reactivate_customer,
 )
 from app.core.db import DbSession
+from app.core.groups import group_of
 from app.core.models import Customer
 from app.core.permissions import Permission
 
@@ -154,7 +156,7 @@ def latest(db: DbSession, _login: CanView) -> LatestCustomers:
 def customer_page(
     customer_id: CustomerId, db: DbSession, _login: CanView
 ) -> CustomerDetails:
-    return details(customer_or_404(db, customer_id))
+    return details(db, customer_or_404(db, customer_id))
 
 
 @router.post(
@@ -173,7 +175,7 @@ def add(
     except PhoneTakenError as taken:
         return _phone_taken(taken)
     return CustomerAdded(
-        customer=details(added.customer), reactivated=added.reactivated
+        customer=details(db, added.customer), reactivated=added.reactivated
     )
 
 
@@ -194,7 +196,7 @@ def edit(
         return _phone_taken(taken)
     except CustomerInactiveError:
         return _inactive()
-    return details(customer)
+    return details(db, customer)
 
 
 @router.put(
@@ -215,7 +217,7 @@ def set_date_of_birth(
         return _refused(refused)
     except CustomerInactiveError:
         return _inactive()
-    return details(customer)
+    return details(db, customer)
 
 
 @router.post("/{customer_id}/deactivate", responses=NOT_FOUND)
@@ -224,7 +226,7 @@ def deactivate(
 ) -> CustomerDetails:
     customer = customer_or_404(db, customer_id)
     deactivate_customer(db, customer, by=login.staff)
-    return details(customer)
+    return details(db, customer)
 
 
 @router.post("/{customer_id}/reactivate", responses=NOT_FOUND)
@@ -233,10 +235,11 @@ def reactivate(
 ) -> CustomerDetails:
     customer = customer_or_404(db, customer_id)
     reactivate_customer(db, customer, by=login.staff)
-    return details(customer)
+    return details(db, customer)
 
 
-def details(customer: Customer) -> CustomerDetails:
+def details(db: DbSession, customer: Customer) -> CustomerDetails:
+    group = group_of(db, customer)
     return CustomerDetails(
         id=customer.id,
         first_name=customer.first_name,
@@ -246,6 +249,7 @@ def details(customer: Customer) -> CustomerDetails:
         date_of_birth=customer.date_of_birth,
         notes=customer.notes,
         created_at=to_local(customer.created_at),
+        group=None if group is None else GroupAnswer(id=group.id, name=group.name),
     )
 
 

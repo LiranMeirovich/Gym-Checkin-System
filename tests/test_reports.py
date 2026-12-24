@@ -20,6 +20,8 @@ from app.core.models import (
     CheckInMethod,
     ChosenBy,
     Customer,
+    CustomerGroup,
+    CustomerGroupChange,
     Plan,
     PlanChoice,
     Price,
@@ -432,6 +434,122 @@ def test_rows_are_sorted_by_last_then_first_name_and_totalled(db: Session) -> No
         ("Levi", "Avi"),
     ]
     assert report.total_agorot == 3 * MONTHLY + CARD
+
+
+# --- Special groups ------------------------------------------------------
+
+
+def add_group(db: Session, name: str) -> CustomerGroup:
+    group = CustomerGroup(name=name)
+    db.add(group)
+    db.flush()
+    return group
+
+
+def move(
+    db: Session,
+    customer: Customer,
+    group: CustomerGroup | None,
+    staff: StaffUser,
+    when: datetime,
+) -> None:
+    """Put ``customer`` in ``group`` (or in none) at ``when``."""
+    db.add(
+        CustomerGroupChange(
+            customer_id=customer.id,
+            group_id=None if group is None else group.id,
+            staff_user_id=staff.id,
+            created_at=when,
+        )
+    )
+    db.flush()
+
+
+def groups_in(db: Session, month: Month) -> dict[str, str | None]:
+    return {row.first_name: row.group for row in calculate(db, month).rows}
+
+
+def test_groups_come_after_everyone_else_each_in_its_own_section(
+    db: Session, staff: StaffUser
+) -> None:
+    birch, aspen = add_group(db, "Birch"), add_group(db, "Aspen")
+    add_group(db, "Cedar")  # nobody in it: no section
+    for first, last, group in [
+        ("Dana", "Adler", birch),
+        ("Yossi", "Cohen", None),
+        ("Maya", "Katz", aspen),
+        ("Avi", "Amir", None),
+        ("Tal", "Bar", aspen),
+    ]:
+        customer = add_customer(db, first, last)
+        choose(db, customer, Plan.MONTHLY, NOV, MONTHLY)
+        if group is not None:
+            move(db, customer, group, staff, at(NOV, 1))
+
+    report = calculate(db, NOV)
+
+    assert [
+        (name, [row.first_name for row in rows]) for name, rows in report.sections
+    ] == [(None, ["Avi", "Yossi"]), ("Aspen", ["Tal", "Maya"]), ("Birch", ["Dana"])]
+    assert report.total_agorot == 5 * MONTHLY
+
+
+def test_the_group_is_the_one_at_the_months_end(db: Session, staff: StaffUser) -> None:
+    aspen, birch = add_group(db, "Aspen"), add_group(db, "Birch")
+    noa = add_customer(db)
+    for month in (OCT, NOV, DEC, JAN):
+        choose(db, noa, Plan.MONTHLY, month, MONTHLY)
+    move(db, noa, aspen, staff, at(NOV, 3))
+    move(db, noa, birch, staff, at(NOV, 20))
+    move(db, noa, None, staff, at(JAN, 5))
+
+    assert [groups_in(db, month)["Noa"] for month in (OCT, NOV, DEC, JAN)] == [
+        None,
+        "Birch",
+        "Birch",
+        None,
+    ]
+
+
+def test_the_months_end_is_midnight_in_israel(db: Session, staff: StaffUser) -> None:
+    aspen = add_group(db, "Aspen")
+    noa, maya = add_customer(db), add_customer(db, "Maya", "Katz")
+    for customer in (noa, maya):
+        choose(db, customer, Plan.MONTHLY, NOV, MONTHLY)
+    # 1 December 00:00 in Israel is 22:00 UTC the day before.
+    midnight = datetime(2026, 11, 30, 22, tzinfo=UTC)
+    move(db, noa, aspen, staff, midnight - timedelta(seconds=1))
+    move(db, maya, aspen, staff, midnight)
+
+    assert groups_in(db, NOV) == {"Noa": "Aspen", "Maya": None}
+
+
+def test_changing_a_group_later_leaves_a_past_month_the_same(
+    db: Session, staff: StaffUser
+) -> None:
+    aspen, birch = add_group(db, "Aspen"), add_group(db, "Birch")
+    noa, maya = add_customer(db), add_customer(db, "Maya", "Katz")
+    for customer in (noa, maya):
+        choose(db, customer, Plan.MONTHLY, NOV, MONTHLY)
+    move(db, noa, aspen, staff, at(NOV, 2))
+    before = calculate(db, NOV)
+
+    move(db, noa, birch, staff, at(DEC, 2))
+    move(db, maya, aspen, staff, at(DEC, 2))
+
+    assert calculate(db, NOV) == before
+
+
+def test_a_shared_cards_two_customers_each_stay_in_their_own_section(
+    db: Session, staff: StaffUser
+) -> None:
+    maya, noa = add_customer(db, "Maya", "Katz"), add_customer(db)
+    move(db, maya, add_group(db, "Aspen"), staff, at(NOV, 1))
+    card = buy(db, maya, NOV)
+    share(db, card, noa, staff)
+    visit(db, noa, staff, at(NOV, 5), card=card)
+
+    assert groups_in(db, NOV) == {"Noa": None, "Maya": "Aspen"}
 
 
 def test_an_empty_month_totals_zero(db: Session) -> None:

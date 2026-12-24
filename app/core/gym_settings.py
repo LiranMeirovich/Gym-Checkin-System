@@ -43,7 +43,8 @@ _EMAIL = re.compile(
 )
 
 
-def _email(value: str) -> str:
+def check_email(value: str) -> str:
+    """A tidied, usable address, or ``ValueError``."""
     value = value.strip()
     if len(value) > 254 or not _EMAIL.fullmatch(value):
         raise ValueError("not an email address")
@@ -57,7 +58,7 @@ def _no_duplicates(values: tuple[str, ...]) -> tuple[str, ...]:
     return values
 
 
-Email = Annotated[StrictStr, AfterValidator(_email)]
+Email = Annotated[StrictStr, AfterValidator(check_email)]
 
 
 class GymSettings(BaseModel):

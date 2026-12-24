@@ -31,7 +31,7 @@ from app.core.checkins import (
 )
 from app.core.customers import CustomerInactiveError
 from app.core.db import get_engine
-from app.core.health_forms import FormState
+from app.core.health_forms import FormState, signed_by_guardian
 from app.core.models import (
     ActivityLogEntry,
     CheckIn,
@@ -42,6 +42,7 @@ from app.core.models import (
     DeliveryKind,
     DeviceSession,
     HealthForm,
+    ParentForm,
     Plan,
     PlanChoice,
     Price,
@@ -150,7 +151,7 @@ def add_form(
             answers_json="{}",
             needs_doctor_note=needs_doctor_note,
             signer_name="Noa Levi",
-            signed_by_guardian=False,
+            signed_by_guardian=signed_by_guardian(customer, signed_on),
             signed_on=signed_on,
             expires_on=expires_on or signed_on.replace(year=signed_on.year + 1),
             document=FAKE_PDF,
@@ -306,6 +307,24 @@ def test_a_form_waiting_for_a_doctors_note_lets_the_customer_in(
 
     assert result.outcome is Outcome.CHECKED_IN
     assert len(recorded(db)) == 1
+
+
+def test_a_form_waiting_for_a_parent_lets_the_child_in(
+    db: Session, customer: Customer, phone: DeviceSession
+) -> None:
+    db.add(
+        ParentForm(
+            customer_id=customer.id,
+            form_version="test",
+            answers_json="{}",
+            needs_doctor_note=False,
+            filled_on=date(2026, 11, 1),
+            expires_on=date(2026, 12, 31),
+        )
+    )
+    add_choice(db, customer, Plan.MONTHLY, THIS_MONTH)
+
+    assert check_in_by_phone(db, phone).outcome is Outcome.CHECKED_IN
 
 
 def test_the_form_is_checked_before_the_plan(

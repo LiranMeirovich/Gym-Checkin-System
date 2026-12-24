@@ -1,0 +1,47 @@
+/* Mantine's date field in the house look: its colours, corners and font
+   come from our theme's tokens. */
+.field {
+  --mantine-font-family: var(--font);
+  --mantine-color-text: var(--ink);
+  --mantine-color-dimmed: var(--muted);
+  --mantine-primary-color-filled: var(--navy);
+  --mantine-primary-color-filled-hover: var(--navy-deep);
+  --mantine-primary-color-light: var(--steel-tint);
+  --mantine-primary-color-contrast: var(--paper);
+  --mantine-radius-default: var(--radius-control);
+  --mantine-color-default-border: var(--line);
+}
+
+.input {
+  width: 8.5rem;
+  min-height: var(--control-height);
+  border: 1.5px solid var(--line-strong);
+  font-size: var(--text-m);
+  direction: ltr;
+  text-align: start;
+}
+
+/* Our buttons' height and weight (base.css) are too big for these. */
+.control,
+.preset {
+  min-height: 0;
+  font-weight: 500;
+}
+
+/* The calendar is a table; it isn't one of our tables of rows. */
+.field table {
+  width: auto;
+  background: transparent;
+}
+
+.field th,
+.field td {
+  padding: 0;
+  border: none;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.field th {
+  padding-block-end: var(--space-2);
+}

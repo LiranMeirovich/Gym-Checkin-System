@@ -1,6 +1,6 @@
 # 0033. Manual check-in, doctor's notes and the health form on the admin PC
 
-- Status: Accepted
+- Status: Accepted; amended by [0067](0067-a-parent-signs-an-under-18s-health-form-from-an-emailed-link.md) (at the desk too, an under-18's parent signs from an emailed link)
 - Date: 2026-11-05
 
 ## Context

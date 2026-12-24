@@ -11,7 +11,8 @@ React shows:
   valid, as it is for getting in (decision 0041).
 - ``GET /api/customers/{id}/health-forms``: every form the customer has
   signed, newest first, with its doctor's notes' ids but without their
-  contents (``health_forms.view_contents``, the manager).
+  contents (``health_forms.view_contents``, the manager). A form a parent
+  signed from an email names the address.
 - ``POST /api/customers/{id}/health-forms/{form_id}/open``: the form's PDF
   (``health_forms.view_contents``). A POST, not a GET: every opening is
   written to the activity log, a GET must never change anything, and the
@@ -35,8 +36,20 @@ React shows:
   on the phone (``health_forms.fill_in``), logged with the staff member
   (never the answers). The answer is the customer's status afterwards.
   The signature is checked before any database work (decision 0027).
-  400 lists every bad field; 409 ``form_version_changed`` or
+  400 lists every bad field; 409 ``form_version_changed`` (an under-18
+  too: a parent signs for them) or ``customer_inactive``.
+- ``POST /api/customers/{id}/health-form/for-parent``: an under-18's
+  answers and a parent's email, as on the phone (``health_forms.
+  fill_in``, every role). It replaces a form still waiting for a parent,
+  to fix a wrong answer. Logged with the address, never the answers. 409
+  as above, or ``already_signed``.
+- ``POST /api/customers/{id}/health-form/parent-email``: send the link
+  again, or to a corrected address (``health_forms.fill_in``, every
+  role). The earlier link stops working. Logged with both addresses. 400
+  for a bad address; 409 ``not_waiting``, ``too_soon`` or
   ``customer_inactive``.
+  Both send the email after the response, so it's still ``sending`` in
+  their answer.
 - ``POST /api/customers/{id}/doctor-notes/{note_id}/open``: a note's image
   (``health_forms.view_contents``), logged like opening a form. A note
   that isn't this customer's is a 404.
@@ -53,10 +66,19 @@ customers, each by the form that counts for them today:
   screen uses it since decision 0041.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Path,
+    Response,
+    status,
+)
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
 
 from app.admin.api.customers import NOT_FOUND, CustomerId, customer_or_404
 from app.admin.api.schemas import (
@@ -68,6 +90,7 @@ from app.admin.api.schemas import (
     DoctorNoteRefused,
     DoctorNoteRequest,
     HealthFormConflict,
+    HealthFormForParentRequest,
     HealthFormList,
     HealthFormPage,
     HealthFormQuestion,
@@ -76,13 +99,17 @@ from app.admin.api.schemas import (
     HealthFormStatus,
     HealthFormSummary,
     NotLoggedIn,
+    ParentEmailConflict,
+    ParentEmailRequest,
+    ParentRequest,
 )
 from app.admin.security import StaffLogin, require_permission
-from app.core import doctor_notes, health_forms
-from app.core.clock import local_today
+from app.core import doctor_notes, health_forms, parent_approvals
+from app.core.clock import local_today, to_local
 from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
 from app.core.http import JPEG_DATA_URL, PNG_DATA_URL, data_url_bytes
+from app.core.models import Customer
 from app.core.permissions import Permission
 
 router = APIRouter(
@@ -130,11 +157,38 @@ def status_answer(found: health_forms.HealthFormStatus) -> HealthFormStatus:
     )
 
 
-def status_for(
-    login: StaffLogin, found: health_forms.HealthFormStatus
-) -> HealthFormStatus:
-    """``found`` as ``login``'s staff member sees it (decision 0041)."""
-    return status_answer(found.as_seen_by(login.staff.role))
+def status_for(db: Session, login: StaffLogin, customer: Customer) -> HealthFormStatus:
+    """The customer's status today as ``login``'s staff member sees it
+    (decision 0041), with where a parent's link stands."""
+    today = health_forms.local_today()
+    found = health_forms.health_form_status(db, customer, today)
+    answer = status_answer(found.as_seen_by(login.staff.role))
+    waiting = parent_approvals.waiting_for_parent(db, customer, today)
+    if waiting is not None:
+        answer.parent_request = ParentRequest(
+            address=waiting.email.address,
+            sent_at=to_local(waiting.email.created_at),
+            delivery=waiting.delivery,
+            may_resend=waiting.may_resend,
+        )
+    return answer
+
+
+def _form_refused(refused: health_forms.InvalidHealthFormError) -> JSONResponse:
+    answer = HealthFormRefused(errors={field: "invalid" for field in refused.fields})
+    return JSONResponse(answer.model_dump(), status.HTTP_400_BAD_REQUEST)
+
+
+def _form_conflict(
+    error: Literal["form_version_changed", "already_signed", "customer_inactive"],
+) -> JSONResponse:
+    answer = HealthFormConflict(error=error)
+    return JSONResponse(answer.model_dump(), status.HTTP_409_CONFLICT)
+
+
+def _send_later(background: BackgroundTasks, link: parent_approvals.LinkToSend) -> None:
+    """Send the email once the request has committed (decision 0027)."""
+    background.add_task(parent_approvals.deliver, link.email.id, link.token)
 
 
 def customer_forms(found: list[health_forms.CustomerForm]) -> CustomerForms:
@@ -165,9 +219,7 @@ def health_form_status(
     customer_id: CustomerId, db: DbSession, login: CanViewStatus
 ) -> HealthFormStatus:
     customer = customer_or_404(db, customer_id)
-    return status_for(
-        login, health_forms.health_form_status(db, customer, health_forms.local_today())
-    )
+    return status_for(db, login, customer)
 
 
 @router.get("/health-forms")
@@ -178,6 +230,7 @@ def health_form_list(
     forms = health_forms.list_forms(db, customer)
     notes = doctor_notes.notes_by_form(db, forms)
     accepted = doctor_notes.accepted_forms(db, forms)
+    addresses = parent_approvals.signed_from(db, forms)
     return HealthFormList(
         forms=[
             HealthFormSummary(
@@ -187,6 +240,7 @@ def health_form_list(
                 expires_on=health_forms.last_day(form),
                 signer_name=form.signer_name,
                 signed_by_guardian=form.signed_by_guardian,
+                parent_email=addresses.get(form.id),
                 needs_doctor_note=form.needs_doctor_note,
                 doctor_note_ids=notes[form.id],
                 accepted=form.id in accepted,
@@ -274,21 +328,97 @@ def sign_health_form(
             signature_png=data_url_bytes(body.signature, PNG_DATA_URL),
         )
     except health_forms.FormVersionChangedError:
-        answer = HealthFormConflict(error="form_version_changed")
-        return JSONResponse(answer.model_dump(), status.HTTP_409_CONFLICT)
+        return _form_conflict("form_version_changed")
     except health_forms.InvalidHealthFormError as refused:
-        answer = HealthFormRefused(
-            errors={field: "invalid" for field in refused.fields}
-        )
-        return JSONResponse(answer.model_dump(), status.HTTP_400_BAD_REQUEST)
+        return _form_refused(refused)
     customer = customer_or_404(db, customer_id)
     today = health_forms.local_today()
     try:
         health_forms.save_form(db, customer, checked, today=today, by=login.staff)
+    except health_forms.ParentSignsError:
+        # The page offers this only to adults; reloaded, it asks for a
+        # parent's email.
+        return _form_conflict("form_version_changed")
     except CustomerInactiveError:
-        answer = HealthFormConflict(error="customer_inactive")
+        return _form_conflict("customer_inactive")
+    return status_for(db, login, customer)
+
+
+@router.post(
+    "/health-form/for-parent",
+    response_model=HealthFormStatus,
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"model": HealthFormRefused},
+        status.HTTP_409_CONFLICT: {"model": HealthFormConflict},
+    },
+)
+def send_to_parent(
+    customer_id: CustomerId,
+    body: HealthFormForParentRequest,
+    db: DbSession,
+    login: CanFillIn,
+    background: BackgroundTasks,
+) -> HealthFormStatus | JSONResponse:
+    try:
+        checked = parent_approvals.check_request(
+            version=body.version,
+            answers=body.answers,
+            details=body.details,
+            gender=body.gender,
+            parent_email=body.parent_email,
+        )
+    except health_forms.FormVersionChangedError:
+        return _form_conflict("form_version_changed")
+    except health_forms.InvalidHealthFormError as refused:
+        return _form_refused(refused)
+    customer = customer_or_404(db, customer_id)
+    today = health_forms.local_today()
+    try:
+        link = parent_approvals.submit(
+            db, customer, checked, today=today, by=login.staff
+        )
+    except CustomerInactiveError:
+        return _form_conflict("customer_inactive")
+    except parent_approvals.SubmitRefusedError as refused:
+        adult = refused.refusal is parent_approvals.SubmitRefusal.ADULT
+        return _form_conflict("form_version_changed" if adult else "already_signed")
+    _send_later(background, link)
+    return status_for(db, login, customer)
+
+
+@router.post(
+    "/health-form/parent-email",
+    response_model=HealthFormStatus,
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"model": HealthFormRefused},
+        status.HTTP_409_CONFLICT: {"model": ParentEmailConflict},
+    },
+)
+def resend_to_parent(
+    customer_id: CustomerId,
+    body: ParentEmailRequest,
+    db: DbSession,
+    login: CanFillIn,
+    background: BackgroundTasks,
+) -> HealthFormStatus | JSONResponse:
+    try:
+        address = parent_approvals.check_address(body.parent_email)
+    except health_forms.InvalidHealthFormError as refused:
+        return _form_refused(refused)
+    customer = customer_or_404(db, customer_id)
+    today = health_forms.local_today()
+    try:
+        link = parent_approvals.resend(
+            db, customer, address, today=today, by=login.staff
+        )
+    except CustomerInactiveError:
+        answer = ParentEmailConflict(error="customer_inactive")
         return JSONResponse(answer.model_dump(), status.HTTP_409_CONFLICT)
-    return status_for(login, health_forms.health_form_status(db, customer, today))
+    except parent_approvals.ResendRefusedError as refused:
+        answer = ParentEmailConflict(error=refused.refusal.value)
+        return JSONResponse(answer.model_dump(), status.HTTP_409_CONFLICT)
+    _send_later(background, link)
+    return status_for(db, login, customer)
 
 
 @router.post(
@@ -325,7 +455,7 @@ def add_doctor_note(
     except doctor_notes.NoNoteNeededError as refused:
         answer = DoctorNoteConflict(error="no_note_needed", state=refused.state)
         return JSONResponse(answer.model_dump(mode="json"), status.HTTP_409_CONFLICT)
-    return status_for(login, health_forms.health_form_status(db, customer, today))
+    return status_for(db, login, customer)
 
 
 @router.post(
@@ -346,7 +476,7 @@ def accept_health_form(
     except doctor_notes.NoNoteNeededError as refused:
         answer = DoctorNoteConflict(error="no_note_needed", state=refused.state)
         return JSONResponse(answer.model_dump(mode="json"), status.HTTP_409_CONFLICT)
-    return status_for(login, health_forms.health_form_status(db, customer, today))
+    return status_for(db, login, customer)
 
 
 @router.post(

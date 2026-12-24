@@ -24,6 +24,7 @@ from app.core.opening_hours import (
     Hours,
     InvalidHoursError,
     clear_date,
+    day_shifts,
     hours_in_force,
     hours_on,
     is_open,
@@ -407,3 +408,102 @@ def test_clearing_a_date_without_changes_does_nothing(
 ) -> None:
     assert not clear_date(db, SUNDAY, today=SUNDAY, by=owner)
     assert logs(db, Action.OPENING_HOURS_CLEAR_DATE) == []
+
+
+# ── A day's check-ins, split into morning and evening ───────────────────
+
+
+def split(db: Session, day: date, clock: str) -> Shift:
+    shifts = day_shifts(db, day)
+    assert shifts is not None
+    return shifts.of(at(day, clock))
+
+
+@pytest.mark.usefixtures("week")
+@pytest.mark.parametrize(
+    ("clock", "shift"),
+    [
+        ("00:00", Shift.MORNING),
+        ("06:00", Shift.MORNING),
+        # Between the shifts still counts as the morning.
+        ("13:30", Shift.MORNING),
+        ("15:44", Shift.MORNING),
+        # The first check-ins the evening lets in.
+        ("15:45", Shift.EVENING),
+        ("16:00", Shift.EVENING),
+        ("23:59", Shift.EVENING),
+    ],
+)
+def test_the_evening_starts_15_minutes_before_it_opens(
+    db: Session, clock: str, shift: Shift
+) -> None:
+    assert split(db, SUNDAY, clock) is shift
+
+
+@pytest.mark.usefixtures("week")
+def test_the_split_keeps_the_written_hours_in_summer_time(db: Session) -> None:
+    summer_sunday = date(2027, 7, 4)
+
+    assert split(db, summer_sunday, "15:44") is Shift.MORNING
+    assert split(db, summer_sunday, "15:45") is Shift.EVENING
+
+
+@pytest.mark.usefixtures("week")
+def test_a_change_for_the_date_moves_the_split(db: Session, owner: StaffUser) -> None:
+    set_date(
+        db,
+        SUNDAY,
+        {Shift.EVENING: Hours.parse("18:00-20:00")},
+        today=SUNDAY,
+        by=owner,
+    )
+
+    assert split(db, SUNDAY, "17:44") is Shift.MORNING
+    assert split(db, SUNDAY, "17:45") is Shift.EVENING
+    assert split(db, date(2027, 1, 10), "15:45") is Shift.EVENING
+
+
+@pytest.mark.usefixtures("week")
+def test_a_day_without_both_shifts_isnt_split(db: Session, owner: StaffUser) -> None:
+    friday, saturday, monday = date(2027, 1, 8), date(2027, 1, 9), date(2027, 1, 4)
+    for closed in ({Shift.EVENING: None}, {Shift.MORNING: None}):
+        set_date(db, SUNDAY, closed, today=SUNDAY, by=owner)
+        assert day_shifts(db, SUNDAY) is None
+
+    assert day_shifts(db, friday) is None  # the morning only
+    assert day_shifts(db, saturday) is None  # the evening only
+    assert day_shifts(db, monday) is not None
+
+
+def test_without_regular_hours_no_day_is_split(db: Session, owner: StaffUser) -> None:
+    assert day_shifts(db, SUNDAY) is None
+
+    # Even with both shifts entered for the date: hours aren't in force yet.
+    set_date(
+        db,
+        SUNDAY,
+        {Shift.MORNING: MORNING, Shift.EVENING: EVENING},
+        today=SUNDAY,
+        by=owner,
+    )
+    assert day_shifts(db, SUNDAY) is None
+
+
+@pytest.mark.usefixtures("week")
+@pytest.mark.parametrize(
+    ("now", "shown"),
+    [
+        (at(SUNDAY, "15:44"), Shift.MORNING),
+        (at(SUNDAY, "15:45"), Shift.EVENING),
+        # The next day, Sunday is an earlier day: it opens on the morning.
+        (at(date(2027, 1, 4), "00:00"), Shift.MORNING),
+        (at(date(2027, 1, 4), "20:00"), Shift.MORNING),
+    ],
+)
+def test_today_opens_on_the_current_shift_and_an_earlier_day_on_the_morning(
+    db: Session, now: datetime, shown: Shift
+) -> None:
+    shifts = day_shifts(db, SUNDAY)
+    assert shifts is not None
+
+    assert shifts.to_show(now) is shown

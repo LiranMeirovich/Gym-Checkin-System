@@ -14,7 +14,7 @@ The phone opens the gym's check-in page, which is served from the gym PC through
 - Hosting: the system runs on the gym PC; Cloudflare Tunnel makes the customer check-in page reachable from phones. No cloud server. **Under review:** the manager wants the system always on, so it will probably move to a server (the village's server or a paid VPS). See Open questions.
 - Plans: customers choose their own plan (monthly or single entry; tri-monthly was removed, decision 0058) on their phone at their first check-in of each month, which also confirms they're continuing. Punch cards are a fourth option (see Punch cards; decision 0042).
 - Health form: every customer must have a valid signed health form before any check-in. It's filled in on the phone, or on a gym device at the desk (see Health form).
-- Prices: the manager keeps an editable price table with one price for every plan, the same for every customer (decision 0036).
+- Prices: the manager keeps an editable price table with one price for every plan, the same for every customer (decision 0036), and lower ones for special groups (decision 0069).
 - Report: generated automatically on the 1st, emailed to the manager, and sent on to the other recipients once the manager approves it.
 
 **Goals**
@@ -49,12 +49,16 @@ There are three roles. Staff (the manager and instructors) each have their own l
 | Action | Instructor | Manager |
 | --- | --- | --- |
 | See the dashboard, today's check-ins, customer list and customer pages | Yes | Yes |
-| Manual check-in (with no plan this month, an instructor's check-in records single entry) | Yes | Yes |
-| Pick a plan for a customer who has none this month | No | Yes |
+| See an earlier day's check-ins (a date field on the dashboard) | No | Yes |
+| Manual check-in (with no plan this month, an instructor's check-in records single entry, or asks them to pick for a special group's member, decision 0069) | Yes | Yes |
+| Pick a plan for a customer who has none this month | No (only for a special group's member, at a check-in) | Yes |
+| See a customer's special group | Yes | Yes |
+| Set a customer's special group; add and rename groups (decision 0069) | No | Yes |
 | Add a customer; edit name, phone and notes (a new customer can also sign up on their own phone, decision 0035) | Yes | Yes |
 | Link or unlink a customer's phone | Yes | Yes |
 | See whether a customer's health form is valid and when it expires | Yes | Yes |
 | Open the health form on a gym device for a customer | Yes | Yes |
+| See that an under-18's form waits for a parent, and send the parent's link again or to another address (decision 0067) | Yes | Yes |
 | See which forms with a "yes" wait for review; accept one without a doctor's note (decision 0041) | No | Yes |
 | Add a doctor's note to a form waiting for review (the server allows instructors; only the manager's screens offer it, decision 0041) | Yes | Yes |
 | View the contents of a health form | No | Yes |
@@ -63,7 +67,7 @@ There are three roles. Staff (the manager and instructors) each have their own l
 | Deactivate a customer (customers are never deleted; adding their phone again brings them back) | No | Yes |
 | See prices, upcoming changes and the price history | Yes | Yes |
 | Edit prices | No | Yes |
-| View, regenerate, approve and send reports | No | Yes |
+| View, edit, regenerate, approve and send reports | No | Yes |
 | Settings, backups and restore | No | Yes |
 | Manage staff accounts and reset their PINs (managers' accounts: the owner only; anyone may reset their own PIN; nobody else changes the owner's account, decision 0039) | No | Yes |
 | View the activity log | No | Yes |
@@ -98,7 +102,7 @@ The tunnel is an outbound connection from the server, so no ports are opened, at
 | Domain | A gym domain on Cloudflare, e.g. `checkin.<gym-domain>` | Needed for the named tunnel, https, Cloudflare Access and a stable QR URL; about $10–15/year |
 | Scheduled jobs | A thread inside the admin app runs at startup and every hour; each job checks what's due (decision 0045) | Monthly report on or after the 1st, daily backup; catches up if the server was off |
 | Off-site backups | `rclone` (a compose service) copies each night's encrypted backup to the gym's Google Drive, run by a systemd timer at midnight (decision 0053) | A copy survives a dead disk or a stolen machine; Google holds only encrypted zips |
-| Email | SMTP through the gym's Google account with an app password | Sends the report to the manager and, after approval, to the recipients |
+| Email | SMTP through the gym's Google account with an app password | The admin app sends the report to the manager and, after approval, to the recipients; both apps send parents the link to sign an under-18's health form (decision 0067) |
 | Admin window | Any browser on the desk PC (or another computer), at the admin app's hostname | No software to install at the desk |
 | Updates | `scripts/deploy.sh` on the server: pull, build, stop, migrate, start (decision 0053) | No step skipped or reordered |
 | Reports | openpyxl (Excel) + fpdf2 (PDF) | Standard, offline |
@@ -117,7 +121,7 @@ A linked phone checks in with one scan of the wall QR and a tap on "כניסה" 
 
 Every check-in runs the same checks in order: **linked phone → the gym is open → valid health form → an active punch card, or else a plan for this month → checked in** (the card comes first, decision 0057). The gym is open from 15 minutes before a shift opens until it closes, by the opening hours entered on the server; outside them the check-in is refused, phone and desk alike, with no staff override, and the phone shows when it opens next and the week's hours picture (decision 0064). If the customer has no valid health form (never filled in, or expired), the phone shows the health form before anything else (see Health form).
 
-The plan page lists the three plans with their prices; see Plans, prices and billing. A missing plan never blocks entry: a customer who backs out of the plan page can still talk to the instructor, who can check them in manually. **A missing health form always blocks entry**, by phone and manually.
+The plan page lists the three plans with their prices; see Plans, prices and billing. A missing plan never blocks entry: a customer who backs out of the plan page can still talk to the instructor, who can check them in manually. **A missing health form always blocks entry**, by phone and manually; an under-18's form waiting for a parent's signature doesn't (decision 0067).
 
 **The wall QR**
 
@@ -155,7 +159,7 @@ A photo of the wall QR opens the page from anywhere, so a linked phone could che
 
 **Manual check-in**
 
-From the customer list or the customer's page, a staff member clicks "Check in". The dialog shows only the name, whether the health form is valid, and this month's plan. The check-in records who did it, is logged with method `manual`, and works even when the internet is down. It follows the phone's order: the opening hours, health form, the 4-hour repeat, then a plan. If the customer has no valid health form (missing or expired), there's no check-in button: the dialog links to the health form on the desk PC, and the customer is checked in after signing (decisions 0031, 0033, 0041). With no plan this month, the manager picks one in the dialog; an instructor's check-in records single entry, and is refused if the single-entry price isn't set.
+From the customer list or the customer's page, a staff member clicks "Check in". The dialog shows only the name, whether the health form is valid, and this month's plan. The check-in records who did it, is logged with method `manual`, and works even when the internet is down. It follows the phone's order: the opening hours, health form, the 4-hour repeat, then a plan. If the customer has no valid health form (missing or expired), there's no check-in button: the dialog links to the health form on the desk PC, and the customer is checked in after signing (decisions 0031, 0033, 0041). With no plan this month, the manager picks one in the dialog; an instructor's check-in records single entry, and is refused if the single-entry price isn't set. For a special group's member the instructor picks too (decision 0069).
 
 **Cancelling a check-in made by mistake** (decision 0065)
 
@@ -177,7 +181,7 @@ Customers choose their own plan on their phone at their first check-in of each m
 - At a customer's first check-in in a calendar month, if no plan covers that month, the phone shows the plan page: monthly, single entry and the punch card, with their prices. Tapping one confirms it and completes the check-in. The choice doubles as the customer's confirmation to keep training that month.
 - While a punch card is active there's nothing to choose; each check-in uses one of its entries. A card comes before the month's plan: a partner linked to a card during a single-entry month (decision 0057) uses the card from then on, and the visits before stay single entry.
 - Once chosen, the plan is fixed for that month on the phone. Corrections are manager-only, and the row records who made them.
-- Instructors never choose or change plans. If an instructor checks in someone who has no plan for the month, the check-in records single entry for that month (chosen by staff, with the instructor recorded), so the visit is counted and the month is never left without a plan. A customer who wants a different plan asks the manager, who corrects it (a new row; the single-entry row is kept). Because the month now has a plan, the phone doesn't show the plan page for it.
+- Instructors never choose or change plans, except to pick one for a special group's member at a check-in (see Special groups). If an instructor checks in someone who has no plan for the month, the check-in records single entry for that month (chosen by staff, with the instructor recorded), so the visit is counted and the month is never left without a plan. A customer who wants a different plan asks the manager, who corrects it (a new row; the single-entry row is kept). Because the month now has a plan, the phone doesn't show the plan page for it.
 - If the manager checks in someone who has no plan for the month, the check-in dialog asks them to pick one.
 - The manager can also choose a plan on the customer page, for the current month only, if no plan covers it. The price comes from the price table; a price that isn't set refuses the choice rather than guessing one.
 - With single entry chosen, every visit that month counts as one paid entry.
@@ -185,7 +189,7 @@ Customers choose their own plan on their phone at their first check-in of each m
 
 **Prices**
 
-- The manager keeps one price table: each plan has one price, the same for every customer (decision 0036: the under-18 prices were dropped in November 2026). All staff can see it on the Prices screen; only the manager can edit it.
+- The manager keeps one price table: each plan has one price, the same for every customer (decision 0036: the under-18 prices were dropped in November 2026), and monthly and the punch card also have a group price (see Special groups). All staff can see it on the Prices screen; only the manager can edit it.
 - Each price change has a "valid from" month: the current month or up to 24 months ahead, never a past one. New prices apply from that month on; earlier months keep their old prices, so past reports never change.
 - Changes are only ever added. Correcting a price or cancelling an upcoming change is another row for the same month, and the newest row for a month wins.
 - The price is copied onto the customer's choice when it's made, so later price changes don't affect it.
@@ -219,6 +223,14 @@ A punch card is 15 entries bought for one price; each check-in uses one entry, a
 - **Sharing** (decision 0057): the manager or owner (`punch_cards.share`) can link one partner to an active card at the desk, from the buyer's customer page, picking them from a search. Both people's check-ins use its entries, the same day included; each needs their own valid health form; the partner chooses no plan and buys no card while it's active, and the partner's page shows the buyer's card. Linking is refused if the partner has a monthly plan this month, their own active card, or is the partner on another; single entry is allowed (the card pays from the link on). The partner can be removed only before their first check-in on the card, then the link is fixed until the card ends; both are logged. "Family only" is a gym policy the manager applies, not a system rule. On the report the partner gets a 0 row, "Punch card (shared with <buyer>)", with the card's end date, in each month they checked in on it.
 - Single entry stays as it is.
 
+**Special groups** (אוכלוסיות מיוחדות, decision 0069)
+
+- The owner and managers name the groups in Settings and put a customer in at most one, on the customer page. Nothing about them ships in the code.
+- Every group pays the same group prices, set on the Prices screen: one for monthly and one for the punch card. Until one is set, that option can't be chosen; the regular price is never used instead.
+- Members have no single entry, on the phone or at the desk. When an instructor checks in a member with no plan and no active card, the dialog asks them to pick monthly or the punch card.
+- Joining or leaving a group doesn't touch what's already bought. The manager can correct this month's plan; a punch card keeps its price.
+- The report lists each group in its own section (see Monthly report).
+
 ## Health form
 
 Every customer needs a valid signed health declaration before they can train. Without one the gym isn't insured, so this is the one thing that blocks a check-in.
@@ -226,7 +238,7 @@ Every customer needs a valid signed health declaration before they can train. Wi
 **On the phone**
 
 - After linking, and whenever the form is missing or expired, the phone shows the health form before the plan page: the declaration questions, a confirmation checkbox, the customer's full name and a finger-drawn signature.
-- Customers under 18 (from their date of birth) get the version signed by a parent or guardian.
+- Customers under 18 (from their date of birth) answer the questions and give a parent's email instead of signing (see "Under 18: a parent signs" below).
 - The questions are the gym's official health declaration. A form with any "yes" answer still lets the customer in, and the phone shows plain success; the manager reviews it afterwards (decision 0041, replacing 0031's block until a doctor's note).
 - On submit, the system stores the answers, the form version, and a PDF snapshot of exactly what was signed, so the form stays readable even after the questions change.
 
@@ -235,6 +247,20 @@ Every customer needs a valid signed health declaration before they can train. Wi
 - For customers without a smartphone, or who have trouble with it, staff open the same form in the admin app on the front-desk PC, and the customer fills it in and signs there (decisions 0031, 0033). There are no paper forms, and for now no gym tablet.
 - Adding a customer with the "no smartphone" box ticked goes straight to the form; while the form is missing, the customer page and the check-in dialog link to it. The form screen has no staff header, and goes back to the customer page once signed.
 - Signing on the PC is written to the activity log with the staff member who opened the form (never the answers). The PC never becomes the customer's device: it gets no `gym_device` cookie.
+
+**Under 18: a parent signs** (decision 0067)
+
+Before the launch (the pilot, decision 0071) none of this applies: an under-18 signs like an adult, no form waits for a parent, and links sent earlier stop working. From the launch month everything below applies.
+
+1. The child fills in the questions, on the phone or at the desk PC, and gives a parent's email. They don't sign, and go straight on to check in.
+2. The parent gets an email with a personal link, never an answer or the child's name. The page needs no login and shows the whole form, read-only; the parent confirms, writes their name and signs. If something is wrong they don't sign: staff have the child fill it in again at the desk, which replaces the waiting form.
+3. Signing creates the form and its PDF, valid until 31 December of the year the parent signs. A "yes" reaches the manager's review only now.
+
+- While it waits, the child may check in, until 31 December of the year the form was filled in. After that a new form is needed.
+- Every staff member sees it: the child's check-ins are amber with "חתימת הורה דרושה", on earlier days too, until the parent signs. The customer page shows the parent's email, when the link was sent and whether sending failed.
+- After 2 days without a signature, the child's next visit on the phone first asks them to check the address and send it again. Staff can send it again from the customer page: to the same address after 2 days or if sending failed, to another at any time (logged). Each new email cancels the older link; otherwise a link works until the form is signed, replaced or past its last day.
+- The address the parent signed from is kept with the signed form, and the manager sees it there. Nothing proves it's really a parent's.
+- The server refuses an under-18's own signature, on the phone and at the desk. If a child signed as an adult and staff then correct the birth date, that form stops counting: no check-in until the form is filled in again with a parent's email.
 
 **The manager's review and doctor's notes**
 
@@ -246,27 +272,30 @@ Every customer needs a valid signed health declaration before they can train. Wi
 
 - Each form stores its own expiry date, so changing the rule never rewrites old forms. A form counts until 31 December of the year it was signed, like the official form's "valid for <year>", wherever in the year that is: one signed on 31 December lasts that day (decision 0062, replacing 0031's 12 months). So every customer signs a new form on their first visit of the year. The next scan after expiry asks for a new form; nobody needs to watch for it (decision 0041 took the expiring list off the dashboard).
 - Before the launch (the pilot, decision 0060), a form stops counting at the end of the month before the launch month, whatever date it was stored with (decision 0062). The screens show that date; the signed PDF keeps its own.
-- Instructors see only "valid until …" or "missing / expired"; a form waiting for the manager's review shows them as valid. Only the manager can open a form's contents, and every opening is written to the activity log.
+- Instructors see only "valid until …" or "missing / expired"; a form waiting for the manager's review shows them as valid, and one waiting for a parent as waiting. Only the manager can open a form's contents, and every opening is written to the activity log.
 - Old forms are kept (never overwritten); the newest valid one counts.
 - The exact questions follow the official health declaration form the manager provides.
 
 ## Data model
 
-One SQLite file (`gym.db`, WAL mode) with twenty-two tables (`punch_cards` added in milestone 5, decisions 0042, 0043; its two partner tables by decision 0057; `checkin_cancellations` by decision 0065). All timestamps are stored in UTC and shown in Israel local time, so daylight-saving switches never shift a check-in. Money is stored in whole agorot (integers), never as floats.
+One SQLite file (`gym.db`, WAL mode) with twenty-six tables (`punch_cards` added in milestone 5, decisions 0042, 0043; its two partner tables by decision 0057; `checkin_cancellations` by decision 0065; `parent_forms` and `parent_form_emails` by decision 0067; `customer_groups` and `customer_group_changes` by decision 0069). All timestamps are stored in UTC and shown in Israel local time, so daylight-saving switches never shift a check-in. Money is stored in whole agorot (integers), never as floats.
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | `customers` | id, first\_name, last\_name, phone (unique, normalised), date\_of\_birth, notes, created\_at, active | Date of birth decides whether a parent signs the health form; deactivate instead of delete (decision 0023). No photo column for now (decision 0022) |
+| `customer_groups` | id, name (unique), created\_at | The special groups, named by the gym (decision 0069). Renamed, never deleted |
+| `customer_group_changes` | id, customer\_id, group\_id (NULL for none), staff\_user\_id, created\_at | Append-only; a customer's newest row is their group now, and the newest before a month's end is their group in that month's report |
 | `device_sessions` | id, customer\_id, token\_hash (unique), user\_agent, created\_at, last\_seen\_at, revoked\_at | One row per linked phone; at most 3 active per customer |
 | `link_codes` | id, customer\_id, code\_hash, created\_by, created\_at, expires\_at, used\_at | 6-digit code, 15-minute expiry, single use; only the customer's newest code counts |
 | `plan_choices` | id, customer\_id, plan (monthly / single\_entry; NULL for "no plan"), start\_month, end\_month, unit\_price\_agorot (nullable), chosen\_at, chosen\_by (customer / staff), staff\_user\_id (nullable), replaces\_id (nullable, unique) | Every choice covers one month (end\_month = start\_month, decision 0058). Append-only (triggers refuse UPDATE and DELETE): a correction is a new row pointing at the one it replaces, from the same start month, and a choice is active while nothing replaces it (decision 0025). A "no plan" row (no plan or price) clears the choice it replaces and covers nothing (decision 0026) |
-| `prices` | id, plan (monthly / tri\_monthly / single\_entry / punch\_card), amount\_agorot, valid\_from\_month, created\_at | The manager's price table and its history; rows are only added. The row with the latest valid\_from\_month up to a month applies, and the newest row among those for the same month wins |
+| `prices` | id, plan (monthly / tri\_monthly / single\_entry / punch\_card), for\_groups, amount\_agorot, valid\_from\_month, created\_at | The manager's price table and its history; rows are only added. `for_groups` marks the special groups' prices; a CHECK refuses one for single entry (decision 0069). The row with the latest valid\_from\_month up to a month applies, and the newest row among those for the same month wins |
 | `punch_cards` | id, customer\_id, price\_agorot, bought\_month, expires\_on, bought\_at, bought\_by (customer / staff), staff\_user\_id (nullable) | One row per card bought (decisions 0042, 0043). The price is copied in; `expires_on` is the 1st of the third month after it was bought (decision 0059; a CHECK ties it to bought\_month). Append-only; the balance is never stored |
 | `punch_card_partners` | id, punch\_card\_id, customer\_id (the partner), staff\_user\_id, created\_at | A card shared with one partner, linked by staff (decision 0057). Append-only; triggers refuse the buyer as partner and a second link while one isn't removed |
 | `punch_card_partner_removals` | id, partner\_id (unique), staff\_user\_id, created\_at | A link removed by mistake, at most once each. Append-only; a trigger refuses it once the partner has checked in on the card |
 | `checkins` | id, customer\_id, checked\_in\_at, method (phone / manual), device\_session\_id (nullable, phone only), staff\_user\_id (nullable, manual only), punch\_card\_id (nullable) | Single-entry payments count these, leaving out those charged to a punch card. Append-only (triggers refuse UPDATE and DELETE); no link to a plan choice, since a correction changes which one is active (decision 0032). Triggers refuse a card that isn't the customer's own or shared with them (decision 0057), and a 16th entry on one card (cancelled check-ins don't count). A cancelled check-in counts nowhere (decision 0065) |
 | `checkin_cancellations` | id, checkin\_id (unique), staff\_user\_id, created\_at | A check-in cancelled by the owner or a manager, at most once (decision 0065). Append-only; logged |
 | `reports` | id, month, generated\_at, staff\_user\_id (nullable: the scheduled job), rows\_json | One row per generation, append-only (decision 0044): the newest row for a month is its report. `rows_json` is the snapshot the preview and both files come from; the files' paths follow from the month. The delivery steps (emailed, approved, sent) are rows of their own in `report_deliveries` |
+| `report_edits` | id, month, customer\_id, amount\_agorot (NULL: back to the calculated amount), calculated\_agorot (at the time), reason (NULL only with the amount), staff\_user\_id, created\_at | What a customer pays in a month's report instead of the calculated amount (decision 0070). Append-only; the newest row per month and customer counts, applied at every generation; logged |
 | `report_deliveries` | id, report\_id, kind (manager\_email / approval / recipients\_email), outcome (sent / failed, emails only), recipients\_json (the addresses at the time), staff\_user\_id (nullable: the scheduled job), at | One row per delivery step of a generation, append-only (decision 0045): the newest step of each kind for a month's newest generation is where its report stands. A regeneration has no steps, so it starts unapproved |
 | `settings` | key, value | Gym name, manager email, recipient emails, lock-screen minutes (manager and instructor). The backup folder is deployment config (`GYM_BACKUPS_DIR`, decision 0049) |
 | staff\_users | id, display\_name, role (owner / manager / instructor; at most one owner), pin\_hash, failed\_attempts, last\_failed\_at, locked\_until, active, created\_at | One row per staff member; deactivate instead of delete |
@@ -275,16 +304,19 @@ One SQLite file (`gym.db`, WAL mode) with twenty-two tables (`punch_cards` added
 | `doctor_notes` | id, health\_form\_id, image (blob, JPEG), content\_type, staff\_user\_id, created\_at | The note that makes a form with a "yes" answer count (decision 0033). Append-only; re-encoded on upload; opening one is manager-only and logged |
 | `health_form_acceptances` | id, health\_form\_id (unique), staff\_user\_id, created\_at | The manager accepting a form with a "yes" without a doctor's note (decision 0041). Append-only; logged |
 | `health_forms` | id, customer\_id, form\_version, answers\_json, needs\_doctor\_note, signer\_name, signed\_by\_guardian, signed\_on, expires\_on, document (blob: PDF snapshot), created\_at | Never overwritten; the newest unexpired row counts, and one with `needs_doctor_note` lets the customer in but waits for the manager's review: a doctor's note (`doctor_notes`) or an acceptance (`health_form_acceptances`, decision 0041). The document is stored inside the database, not as a loose file, so it gets the same encryption and backups |
+| `parent_forms` | id, customer\_id, form\_version, answers\_json, needs\_doctor\_note, filled\_on, expires\_on, created\_at | An under-18's answers waiting for a parent's signature (decision 0067). Append-only; the customer's newest one counts, and filling in again adds a row |
+| `parent_form_emails` | id, parent\_form\_id, address, token\_hash (unique), staff\_user\_id (nullable: the child's phone), created\_at, outcome (sent / failed; NULL until known), health\_form\_id (nullable, unique) | One row per email to a parent; only a form's newest link works. `health_form_id` is the form signed from it, at most one per waiting form. Those last two are filled in once each; triggers refuse any other change and DELETE |
 
 **Rules the code and database enforce**
 
 - At most one active plan choice covers any customer-month (checked in the plan code and by a database trigger). "No plan" rows cover nothing.
 - A phone number belongs to one customer, active or not, stored as E.164 (`+972…`) after the Israeli normalising rules (decision 0023).
-- Login tokens and link codes are stored only as hashes; the plain values exist only in the cookie or on the admin screen.
-- Linking has no wrong-code lockout: a code is single use, lasts 15 minutes and is replaced by the next one. Guessing is limited by rate limiting at the edge (Cloudflare), not in the app (decision 0029).
-- No check-in (phone or manual) is recorded for a customer without a valid health form on that day.
+- Login tokens, link codes and the tokens in parents' links are stored only as hashes; the plain values exist only in the cookie, on the admin screen or in the email.
+- Linking has no wrong-code lockout: a code is single use, lasts 15 minutes and is replaced by the next one. Guessing is limited by rate limiting at the edge (Cloudflare), not in the app (decisions 0029, 0068).
+- No check-in (phone or manual) is recorded for a customer without a valid health form on that day, or for an under-18 one waiting for a parent (decision 0067).
 - A second check-in by the same customer within 4 hours of their last recorded one, in the same month, is ignored (shown as "already checked in") and doesn't count as an extra single entry or punch-card entry: leaving and coming back is one visit. The window runs from the last recorded visit, so a repeat doesn't extend it. The first visit of a month is never a repeat of the evening before (decisions 0032, 0063).
 - A check-in is cancelled only by the owner or a manager, only from this month or from last month until its report is approved, and never changed: a `checkin_cancellations` row is added (decision 0065).
+- A report's amounts are edited only until any generation of its month is approved, always with a reason, and a report missing an edit can't be approved (decision 0070).
 - Staff PINs (6–12 digits) are stored as Argon2id hashes, and 5 wrong PINs in a row (each within 15 minutes of the last) lock that account for 5 minutes; the SMTP password is kept in the OS secret store or an environment variable (TBD), not in the database.
 
 ## Monthly report
@@ -295,7 +327,7 @@ On the 1st of each month the system builds the previous month's report and email
 
 1. **Generate**: on the 1st, the app builds the report for the previous month (the manager can also generate any finished month from the Reports screen). Generation runs outside any request's transaction, so check-ins aren't held up. If the PC is off on the 1st, it does this at the first startup on or after the 1st. It never generates the same month twice on its own.
 2. **Email the manager**: the report goes to the manager's address with the Excel and PDF attached. Only the scheduled job's own generation is emailed; a regeneration from the Reports screen isn't (the manager is looking at it).
-3. **Review**: the manager opens the report on the admin Reports screen. If something is wrong, the manager fixes the data (a plan choice, or cancels a check-in made by mistake, decision 0065) and clicks "Regenerate".
+3. **Review**: the manager opens the report on the admin Reports screen. If something is wrong, the manager fixes the data (a plan choice, or cancels a check-in made by mistake, decision 0065) and clicks "Regenerate". Or the manager changes what a customer pays, with a reason, from the row's edit button (decision 0070): the report is generated again with it, and "Regenerate" keeps it. Once the month was approved, its amounts are locked.
 4. **Approve and send**: the manager clicks "Approve and send", and the app emails the report to the recipient list in Settings. Forwarding the email by hand also works.
 
 The dashboard shows where last month's report stands (generated, emailed, approved, sent) and flags a failed email so it can be retried.
@@ -310,12 +342,12 @@ The dashboard shows where last month's report stands (generated, emailed, approv
 | Noa | Friedman | Punch card (shared card of Maya Katz) | 0 | 28 Feb 2027 |
 | Avi | Peretz | Punch card + Monthly | Card price + monthly price (the card ran out mid-month) | 31 Oct 2026 (the latest plan's end) |
 
-Payment uses the price saved on each customer's choice or card, never the price table. A customer with two plans in one month gets one row: the plans in the order they were made, the payments added up, and the latest plan's end date. There's no total row, on the screen or in the files (the developer's call).
+Payment uses the price saved on each customer's choice or card, never the price table. A customer with two plans in one month gets one row: the plans in the order they were made, the payments added up, and the latest plan's end date. There's no total row, on the screen or in the files (the developer's call). Special groups' members come after everyone else, in a section under each group's name, by the group they were in when the month ended (decision 0069). An amount a manager changed shows on the screen with the calculated amount crossed out, the reason and who changed it; the files and the email have only the final amount (decision 0070).
 
 **Format and storage**
 
 - Excel (.xlsx) and PDF, saved to a `reports/` folder (included in backups) and named `report-2026-10.xlsx`.
-- Regenerating a past month gives the same result, because it's calculated from history, not from current state.
+- Regenerating a past month gives the same result, because it's calculated from history, not from current state; the managers' edits are part of that history, and locked once the month was approved (decision 0070).
 - Email goes out through SMTP from the gym's Google account, using an app password. It needs internet; if sending fails, the app retries at startup and every hour, and the manager can press "Send again" on the Reports screen. The SMTP settings are deployment config (`GYM_SMTP_*`) until hosting is decided (decision 0045).
 
 ## Security and backups
@@ -324,10 +356,11 @@ The public app's check-in pages are open to phones; the admin app is reachable o
 
 **Public app (reachable through the tunnel)**
 
-- Mounts only the customer routes: the check-in page, the link and sign-up pages, and static files. Admin routes are not registered on this instance, so they can't be reached even by guessing URLs.
+- Mounts only the customer routes: the check-in page, the link and sign-up pages, the page where a parent signs, and static files. Admin routes are not registered on this instance, so they can't be reached even by guessing URLs.
 - Listens on `127.0.0.1:8001` only; `cloudflared` is the one thing that connects to it. No router ports are opened. Both apps refuse any request that reaches them on another address, even if started on `0.0.0.0` (decision 0050).
 - Shows a customer only their own name, plan and visit count, never other customers' data.
-- Is rate-limited by IP at the edge (a Cloudflare rule in front of the tunnel), not in the app (decision 0029).
+- The parent's page has no login: the link is the key, and whoever holds it can read that one child's form until it's signed, replaced or expired (decision 0067). Its token comes after the `#`, so it never reaches a server or proxy log; every link that doesn't work gets the same answer.
+- Is rate-limited by IP at the edge (a Cloudflare rule in front of the tunnel; check-in isn't, since the gym's Wi-Fi shares one IP). The app itself limits only the emails to parents asked for from phones: 50 in 24 hours, 5 to one address; past that the form is saved and staff send the email (decisions 0029, 0068).
 - Sends security headers (HTTPS-only in prod, no framing, a content security policy allowing only its own origin; the admin app sends them too) and, in prod, rejects requests that don't name the tunnel's hostname (`GYM_PUBLIC_HOSTNAME`) (decision 0050).
 - Dependencies (Python packages, the Docker base images, `cloudflared`, `rclone`) are kept up to date; Ubuntu's automatic security updates stay on (they cover Docker too, installed from Ubuntu's packages).
 
@@ -362,7 +395,7 @@ Decision 0049 has the details.
 
 **Restore** is a command run on the server with both apps stopped (`python -m app.restore_backup <backup file>` in the admin container, decision 0049; `docs/docker.md`), not a menu action: swapping the database while both apps have it open isn't safe. It asks for the backup password, checks the whole backup first (password, checksums, the database key, integrity, the migration), keeps the current database and reports under a `.before-restore-` name, and swaps the backup in. Test a full restore once before going live. If the server's own backups are lost, the newest zip is downloaded from the Drive and restored the same way.
 
-**Privacy**: store only name, phone, notes, an optional photo and the health form. Health information belongs only in the health form, never in the free-text notes; the notes field says so in the interface. Customers are archived, never deleted: their data, visits and activity-log history are kept, since the gym may need them later (for example for its insurer). This was decided on the advice that Israeli law allows keeping such records; confirm it with the manager before launch (decision 0021).
+**Privacy**: store only name, phone, notes, an optional photo, the health form and, for an under-18, the parent's email address. Health information belongs only in the health form, never in the free-text notes; the notes field says so in the interface. Customers are archived, never deleted: their data, visits and activity-log history are kept, since the gym may need them later (for example for its insurer). This was decided on the advice that Israeli law allows keeping such records; confirm it with the manager before launch (decision 0021).
 
 ## UI demos
 
@@ -374,13 +407,15 @@ The built screens share one look (decision 0034): the gym's logo (kept outside t
 
 &#91;embedded content: customer phone pages · link, choose a plan, status, sample prices\]
 
-Sign-up (with the link page as the second option, for a customer with a code from the desk) appears only on a phone that isn't linked yet; the plan page only at the first check-in of a month with no plan. Every other scan goes straight to the status page (or "Already checked in"). Pages are mobile-first, with large text and no login form.
+Sign-up (with the link page as the second option, for a customer with a code from the desk) appears only on a phone that isn't linked yet; the plan page only at the first check-in of a month with no plan. Every other scan opens the "כניסה" page and, after the tap, the status page (or "Already checked in"); both show the gym's logo large, over the greeting. Pages are mobile-first, with large text and no login form.
 
 ### Admin: dashboard
 
 &#91;embedded content: admin dashboard · sample data\]
 
 The home screen, as the manager sees it. Instructors don't get the Reports, Staff or Settings menus or the report card, and can only view Prices. The report card shows where the latest month's report stands (generated, emailed to the manager, approved, sent); the backup card turns red if no backup succeeded in 2 days. "Locked · Unlock" opens the PIN prompt for edit mode.
+
+A day's check-ins are split into two tabs, morning (בוקר) and evening (ערב), each with its number of check-ins; the heading keeps the whole day's number, and cancelled check-ins count in neither. The evening starts 15 minutes before the evening shift opens, by the opening hours and their changes for the date; everything earlier is the morning. Today opens on the current shift and moves to the evening by itself; an earlier day opens on the morning. A day without both shifts, or a gym with no hours entered, shows one list. Past regular hours aren't kept, so an earlier day is split by today's.
 
 ### Admin: customer page
 
@@ -392,11 +427,11 @@ Everything about one customer in one place. Buttons that change data (check in, 
 
 The price table, one row per plan with its price (sample prices; the real ones come from the manager). All staff see it; only the manager gets the edit form:
 
-| Plan | Price (₪) | Valid from |
+| Plan | Price (₪) | Special groups (₪) |
 | --- | --- | --- |
-| Monthly | 250 | Nov 2026 |
-| Punch card (15 entries) | 450 | Nov 2026 |
-| Single entry (per visit) | 40 | Nov 2026 |
+| Monthly | 250 (from Nov 2026) | 150 (from Nov 2026) |
+| Single entry (per visit) | 40 (from Nov 2026) | none |
+| Punch card (15 entries) | 450 (from Nov 2026) | 300 (from Nov 2026) |
 
 Editing a price asks which month it applies from and keeps the old row, so past months are unaffected. The screen also shows upcoming changes and the price history.
 
@@ -404,7 +439,7 @@ Editing a price asks which month it applies from and keeps the old row, so past 
 
 &#91;embedded content: monthly report preview · sample prices\]
 
-The Reports screen opens on the latest month with its status line. "Regenerate" rebuilds it after a data fix; "Approve and send" emails it to the recipients in Settings. Any past month can be opened and regenerated with the same figures (plan names follow the current names, decision 0061).
+The Reports screen opens on the latest month with its status line. Each row's edit button changes what that customer pays, until the month is approved; "Regenerate" rebuilds it after a data fix; "Approve and send" emails it to the recipients in Settings. Any past month can be opened and regenerated with the same figures (plan names follow the current names, decision 0061).
 
 ## Open questions
 
@@ -419,7 +454,7 @@ Each answer replaces an *assumption* above; none of them changes the architectur
 - [ ] Report: the manager's email, and the recipients who get it after approval.
 - [x] Should the report show the plan type as an extra column? Yes; two plans in one month are joined, "Punch card + Monthly" (decision 0044).
 - [ ] Photos: do we want them at all? (Left out for now, decision 0022; a nullable column can be added later.)
-- [ ] Health form: which official form to copy, how long it stays valid, and whether minors need a parent's signature.
+- [x] Health form: the official declaration the gym uses (decision 0031), valid until 31 December of the year signed (decision 0062); a parent signs for a minor, from an emailed link (decision 0067).
 - [ ] Health form: confirm that instructors see only valid / expired, and only the manager opens the contents.
 - [x] Punch cards: 15 entries, one price, valid through the end of the month bought plus two (decision 0059), shareable with one partner (decision 0057), bought like a plan, unused entries lost, single entry stays (decision 0042).
 

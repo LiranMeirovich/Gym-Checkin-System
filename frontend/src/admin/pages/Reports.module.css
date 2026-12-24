@@ -27,3 +27,38 @@
   font-size: var(--text-s);
   line-height: 1.7;
 }
+
+/* A special group's name, above its customers. */
+.group {
+  padding-block-start: var(--space-5);
+  color: var(--navy);
+  font-size: var(--text-m);
+  font-weight: 700;
+}
+
+/* An edited payment: the calculated amount crossed out beside it, then why
+   and by whom. */
+.calculated {
+  margin-inline-start: var(--space-2);
+  color: var(--muted);
+}
+
+.edit {
+  display: block;
+  max-width: 18rem;
+  font-size: var(--text-s);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* The calculated amount changed after the edit. */
+.changed {
+  display: block;
+  font-size: var(--text-s);
+  color: var(--warn);
+}
+
+/* The edit dialog's amount. */
+.amount {
+  max-width: 10rem;
+}

@@ -386,7 +386,9 @@ def _clean(given: Mapping[CustomerField, object]) -> dict[str, object]:
     return values
 
 
-def _clean_name(value: object) -> str:
+def clean_name(value: object) -> str:
+    """A name in its stored form; ``ValueError`` if it isn't one. Special
+    groups' names follow the same rule (``app.core.groups``)."""
     if not isinstance(value, str):
         raise ValueError("a name is text")
     # NFC, so the same letters typed two ways are stored the same, and runs
@@ -440,8 +442,8 @@ def _clean_notes(value: object) -> str:
 
 
 _CLEANERS = {
-    CustomerField.FIRST_NAME: _clean_name,
-    CustomerField.LAST_NAME: _clean_name,
+    CustomerField.FIRST_NAME: clean_name,
+    CustomerField.LAST_NAME: clean_name,
     CustomerField.PHONE: _clean_phone,
     CustomerField.DATE_OF_BIRTH: _clean_date_of_birth,
     CustomerField.NOTES: _clean_notes,

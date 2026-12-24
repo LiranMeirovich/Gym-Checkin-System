@@ -47,6 +47,12 @@ class Action(StrEnum):
     CUSTOMER_CHANGE_DATE_OF_BIRTH = "customer.change_date_of_birth"
     CUSTOMER_DEACTIVATE = "customer.deactivate"
     CUSTOMER_REACTIVATE = "customer.reactivate"
+    # The customer's special group (its name, or None) before and after.
+    CUSTOMER_SET_GROUP = "customer.set_group"
+
+    # A special group added or renamed.
+    GROUP_ADD = "group.add"
+    GROUP_RENAME = "group.rename"
 
     PRICE_ADD = "price.add"
 
@@ -70,6 +76,11 @@ class Action(StrEnum):
     REPORT_APPROVE_AND_SEND = "report.approve_and_send"
     # The manager sent a failed report email again (which one: "resent").
     REPORT_RESEND = "report.resend"
+    # The manager changed what a customer pays in a month's report, or put
+    # them back on the calculated amount. The target is the customer; the
+    # month, the amounts and the reason are in before / after.
+    REPORT_EDIT_PAYMENT = "report.edit_payment"
+    REPORT_UNDO_PAYMENT_EDIT = "report.undo_payment_edit"
 
     # A link code for a customer's phone (never the code itself).
     PHONE_ISSUE_CODE = "phone.issue_code"
@@ -83,8 +94,12 @@ class Action(StrEnum):
     # (decision 0041).
     HEALTH_FORM_ACCEPT = "health_form.accept"
     # Staff opened the form on the admin PC and the customer signed it
-    # there (never the answers).
+    # there (never the answers). An under-18 doesn't sign: the target is the
+    # customer, and the parent's address is in after.
     HEALTH_FORM_FILL_IN = "health_form.fill_in"
+    # Staff sent a parent the link to sign an under-18's form again (the
+    # address before and after).
+    HEALTH_FORM_RESEND_TO_PARENT = "health_form.resend_to_parent"
     # The manager opened a doctor's note (its image).
     DOCTOR_NOTE_OPEN = "doctor_note.open"
 
@@ -116,6 +131,7 @@ class Target(StrEnum):
     # before/after.
     SETTINGS = "settings"
     CUSTOMER = "customer"
+    CUSTOMER_GROUP = "customer_group"
     PRICE = "price"
     PLAN_CHOICE = "plan_choice"
     PUNCH_CARD = "punch_card"

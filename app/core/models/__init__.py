@@ -10,6 +10,7 @@ from app.core.models.checkins import (
     CheckInMethod,
     not_cancelled,
 )
+from app.core.models.customer_groups import CustomerGroup, CustomerGroupChange
 from app.core.models.customers import Customer
 from app.core.models.doctor_notes import DoctorNote, ImageType
 from app.core.models.health_form_acceptances import HealthFormAcceptance
@@ -20,6 +21,7 @@ from app.core.models.opening_hours import (
     OpeningHoursPicture,
     Shift,
 )
+from app.core.models.parent_forms import ParentForm, ParentFormEmail
 from app.core.models.phone_links import DeviceSession, LinkCode
 from app.core.models.plan_choices import ChosenBy, PlanChoice
 from app.core.models.prices import Plan, Price
@@ -34,6 +36,7 @@ from app.core.models.report_deliveries import (
     EmailOutcome,
     ReportDelivery,
 )
+from app.core.models.report_edits import ReportEdit
 from app.core.models.reports import Report
 from app.core.models.settings import Setting
 from app.core.models.staff import StaffUser
@@ -48,6 +51,8 @@ __all__ = [
     "CheckInMethod",
     "ChosenBy",
     "Customer",
+    "CustomerGroup",
+    "CustomerGroupChange",
     "DeliveryKind",
     "DeviceSession",
     "DoctorNote",
@@ -60,6 +65,8 @@ __all__ = [
     "OpeningHours",
     "OpeningHoursChange",
     "OpeningHoursPicture",
+    "ParentForm",
+    "ParentFormEmail",
     "Plan",
     "PlanChoice",
     "Price",
@@ -68,6 +75,7 @@ __all__ = [
     "PunchCardPartnerRemoval",
     "Report",
     "ReportDelivery",
+    "ReportEdit",
     "Setting",
     "Shift",
     "StaffSession",

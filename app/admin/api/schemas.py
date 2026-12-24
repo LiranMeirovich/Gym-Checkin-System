@@ -3,7 +3,7 @@ types are generated from these (through the OpenAPI spec), so a change
 here that breaks the frontend fails its build."""
 
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -12,13 +12,15 @@ from pydantic import (
     StrictBool,
     StrictInt,
     StringConstraints,
+    model_validator,
 )
 
 from app.core.checkins import Outcome
 from app.core.health_form_pdf import SIGNATURE_MAX_BYTES
 from app.core.health_forms import FormField, FormState
 from app.core.http import Answer, DateOfBirth
-from app.core.models import CheckInMethod, ChosenBy, Customer, Plan
+from app.core.models import CheckInMethod, ChosenBy, Customer, Plan, Shift
+from app.core.parent_approvals import Delivery
 from app.core.permissions import Permission, Role
 
 # SQLite's integer range. A bigger id can't exist, and SQLite would refuse
@@ -198,13 +200,44 @@ class LatestCustomers(Answer):
     customers: list[LatestCustomer]
 
 
+class GroupAnswer(Answer):
+    """A special group."""
+
+    id: int
+    name: str
+
+
+class GroupList(Answer):
+    """Every special group, by name."""
+
+    groups: list[GroupAnswer]
+
+
+class GroupNameRequest(BaseModel):
+    name: str = Field(max_length=200)
+
+
+class GroupRefused(Answer):
+    """400. ``invalid_name``: empty, over 50 characters or with invisible
+    ones. ``name_taken``: another group has it. Nothing was saved."""
+
+    error: Literal["invalid_name", "name_taken"]
+
+
+class CustomerGroupChoice(BaseModel):
+    """The customer's group from now on; ``None`` for none."""
+
+    group_id: int | None = Field(ge=1, le=MAX_ID)
+
+
 class CustomerDetails(CustomerSummary):
     """One customer's page. ``created_at`` is the gym's local time, with
-    its offset."""
+    its offset. ``group`` is their special group, if any."""
 
     date_of_birth: date
     notes: str
     created_at: datetime
+    group: GroupAnswer | None
 
 
 class NewCustomer(BaseModel):
@@ -264,9 +297,11 @@ MonthText = Annotated[str, Field(pattern=r"^[1-9][0-9]{3}-(0[1-9]|1[0-2])$")]
 
 
 class PriceInEffect(Answer):
-    """One plan's price this month. Both are ``None`` if it's not set yet."""
+    """One plan's price this month, the regular one or the special
+    groups'. Both are ``None`` if it's not set yet."""
 
     plan: Plan
+    for_groups: bool
     amount_agorot: int | None
     valid_from_month: MonthText | None
 
@@ -277,6 +312,7 @@ class PriceRow(Answer):
 
     id: int
     plan: Plan
+    for_groups: bool
     amount_agorot: int
     valid_from_month: MonthText
     created_at: datetime
@@ -304,6 +340,8 @@ class PriceChange(BaseModel):
     plan: Plan
     # Strict, so "100" and 100.0 are malformed rather than quietly converted.
     amount_agorot: int = Field(strict=True)
+    # The special groups' price; the regular one by default.
+    for_groups: StrictBool = False
 
 
 class PriceChanges(BaseModel):
@@ -315,7 +353,8 @@ class PriceChanges(BaseModel):
 
 class PricesRefused(Answer):
     """400: every part that breaks its rule, at once: ``valid_from_month``,
-    or a price by its plan (``monthly``). Nothing was saved."""
+    or a price by its plan (``monthly``, or ``groups.monthly`` for the
+    special groups'). Nothing was saved."""
 
     errors: dict[str, Literal["invalid"]]
 
@@ -397,7 +436,7 @@ class PlanStatus(Answer):
     """``covering`` is the choice covering ``current_month``, or ``None``;
     ``correctable`` says whether it may be changed or cleared (it started
     this month) and no punch card counts. ``options`` are the plans the
-    customer page offers;
+    customer page offers this customer, at their prices;
     ``check_in_options`` what a check-in with no plan offers (the plans and
     the punch card). ``history`` is every choice, latest month first.
 
@@ -451,8 +490,8 @@ class PlanChoiceRequest(BaseModel):
 
 class PlanRefused(Answer):
     """400. ``month_not_choosable``: not the current month.
-    ``not_a_choice``: a punch card is bought at a check-in, never chosen
-    here. ``price_not_set``: the manager hasn't entered this plan's price.
+    ``not_a_choice``: a punch card, bought at a check-in and never chosen
+    here, or single entry for a special group's member. ``price_not_set``: the manager hasn't entered this plan's price.
     Nothing was saved."""
 
     error: Literal["month_not_choosable", "not_a_choice", "price_not_set"]
@@ -525,17 +564,31 @@ class LinkedPhones(Answer):
 # ── Health forms ────────────────────────────────────────────────────────
 
 
+class ParentRequest(Answer):
+    """An under-18's form waiting for a parent: where the last link went,
+    when (Israel time) and whether it got out. ``may_resend``: the same
+    address may be sent to again now; a corrected one always may."""
+
+    address: str
+    sent_at: datetime
+    delivery: Delivery
+    may_resend: bool
+
+
 class HealthFormStatus(Answer):
     """What staff see: ``valid``, ``needs_doctor_note`` (a "yes" answer
     waiting for the manager's review; only staff who review forms see it,
-    decision 0041) or ``missing`` (none, or expired). ``valid_until``: the
+    decision 0041), ``awaiting_parent`` (an under-18's form a parent hasn't
+    signed yet) or ``missing`` (none, or expired). ``valid_until``: the
     last day of the form that counts, or null for ``missing``.
     ``allows_check_in``: whether the customer may check in with it, the
-    server's rule, so the desk doesn't repeat it. Never the answers."""
+    server's rule, so the desk doesn't repeat it. ``parent_request``: set
+    while ``awaiting_parent``, for every role. Never the answers."""
 
     state: FormState
     valid_until: date | None
     allows_check_in: bool
+    parent_request: ParentRequest | None = None
 
 
 class CustomerFormEntry(Answer):
@@ -563,6 +616,9 @@ class HealthFormSummary(Answer):
     expires_on: date
     signer_name: str
     signed_by_guardian: bool
+    # The address whose emailed link the parent signed from, kept for good;
+    # null for a form signed any other way.
+    parent_email: str | None
     needs_doctor_note: bool
     # The doctor's notes added for this form, oldest first; each image is
     # opened (and logged) on its own.
@@ -635,6 +691,33 @@ class HealthFormRequest(BaseModel):
     signature: str = Field(max_length=SIGNATURE_DATA_URL_MAX_LENGTH)
 
 
+class HealthFormForParentRequest(BaseModel):
+    """A form an under-18 filled in, for a parent to sign from a link sent
+    to ``parent_email``. The same caps as ``HealthFormRequest``."""
+
+    version: str = Field(max_length=20)
+    answers: dict[str, StrictBool] = Field(max_length=50)
+    details: dict[
+        Annotated[str, StringConstraints(max_length=50)],
+        Annotated[str, StringConstraints(max_length=1000)],
+    ] = Field(default_factory=dict, max_length=10)
+    gender: str = Field(max_length=20)
+    parent_email: str = Field(max_length=300)
+
+
+class ParentEmailRequest(BaseModel):
+    parent_email: str = Field(max_length=300)
+
+
+class ParentEmailConflict(Answer):
+    """409. ``not_waiting``: no form waits for a parent any more (signed
+    meanwhile, or past its last day). ``too_soon``: the same address was
+    sent to less than 2 days ago. ``customer_inactive``: reactivate them
+    first. Nothing was sent."""
+
+    error: Literal["not_waiting", "too_soon", "customer_inactive"]
+
+
 class HealthFormRefused(Answer):
     """400: every field that breaks its rule, at once. Nothing was
     saved."""
@@ -644,10 +727,12 @@ class HealthFormRefused(Answer):
 
 class HealthFormConflict(Answer):
     """409. ``form_version_changed``: the form changed while the page was
-    open; reload it and fill it in again. ``customer_inactive``:
+    open, or the customer's age now calls for the other way of signing;
+    reload it and fill it in again. ``already_signed``: an under-18's form
+    a parent has signed is there already. ``customer_inactive``:
     reactivate them first. Nothing was saved."""
 
-    error: Literal["form_version_changed", "customer_inactive"]
+    error: Literal["form_version_changed", "already_signed", "customer_inactive"]
 
 
 # A shrunk phone photo is far smaller; 12 MB of image is 16 MB of base64.
@@ -687,7 +772,8 @@ class ManualCheckInRequest(BaseModel):
     entry (ignored if a plan or an active card covers the customer). Only
     staff with ``plans.choose`` may send one; an instructor leaves it out
     and gets single entry when nothing covers the customer (decision
-    0017)."""
+    0017). For a special group's member, who has no single entry, every
+    role sends one."""
 
     plan: Plan | None = None
 
@@ -733,8 +819,8 @@ class CheckInHealthFormRequired(Answer):
 
 
 class CheckInPlanRequired(Answer):
-    """409: no plan covers ``month``, no punch card counts today, and the
-    manager didn't pick one; nothing was recorded. Ask for one from
+    """409: no plan covers ``month``, no punch card counts today, and none
+    this customer can have was picked; nothing was recorded. Ask for one from
     ``options`` (the plans and the punch card) and send it."""
 
     error: Literal["plan_required"] = "plan_required"
@@ -791,7 +877,8 @@ class HoursPictureRefused(Answer):
 
 
 class CheckInForbidden(Answer):
-    """403: a plan was sent by staff who may not choose plans."""
+    """403: a plan was sent by staff who may not choose plans, for a
+    customer who isn't in a special group."""
 
     error: Literal["plan_not_allowed"] = "plan_not_allowed"
 
@@ -838,16 +925,32 @@ class CheckInHistory(Answer):
     checkins: list[CheckInHistoryEntry]
 
 
-class TodaysCheckIn(CheckInEntry):
-    """One of today's check-ins, with who checked in."""
+class DayCheckIn(CheckInEntry):
+    """One of a day's check-ins, with who checked in."""
 
     customer: CustomerName
+    # The customer's form still waits for a parent's signature now, however
+    # old the check-in is. Every role.
+    parent_signature_missing: bool
+    # The shift it belongs to; null when the day isn't split.
+    shift: Shift | None
 
 
-class TodaysCheckIns(Answer):
-    """Every check-in today (the gym's local day), newest first."""
+class DayCheckIns(Answer):
+    """Every check-in on ``day`` (the gym's local day), newest first.
+    ``current_shift``: the shift the list opens on, which is the current one
+    today and ``morning`` on an earlier day. Null when the day isn't split
+    into shifts: no opening hours entered, or not both shifts open."""
 
-    checkins: list[TodaysCheckIn]
+    day: date
+    current_shift: Shift | None
+    checkins: list[DayCheckIn]
+
+
+class DayCheckInsRefused(Answer):
+    """400: a day after today, or too long ago to have check-ins."""
+
+    error: Literal["invalid_day"] = "invalid_day"
 
 
 # ── Staff accounts ──────────────────────────────────────────────────────
@@ -1035,19 +1138,36 @@ class ReportMonths(Answer):
     months: list[MonthText]
 
 
+class ReportRowEditAnswer(Answer):
+    """A manager's change to a row's payment: what was calculated, why it
+    was changed and by whom. ``calculated_changed``: the calculated amount
+    isn't what it was when the change was made."""
+
+    calculated_agorot: int
+    reason: str
+    by: str
+    calculated_changed: bool
+
+
 class ReportRowAnswer(Answer):
     """One customer's line. ``plans`` in the order they were made;
     ``ends_on`` is the latest one's end, ``None`` for single entry.
     ``shared_card_of`` has, for each of ``plans``, the buyer's name when
     it's a punch card shared with this customer, else ``None``; it's empty
-    when none is (decision 0057)."""
+    when none is (decision 0057). ``group`` is the special group they were in
+    when the month ended, or ``None``; the rows come sorted by it, ``None``
+    first, for a section each. ``payment_agorot`` is what they pay; ``edit``
+    is set when a manager changed it."""
 
+    customer_id: int
     first_name: str
     last_name: str
     plans: list[Plan]
     payment_agorot: int
     ends_on: date | None
     shared_card_of: list[str | None]
+    group: str | None
+    edit: ReportRowEditAnswer | None
 
 
 class ReportEmailAnswer(Answer):
@@ -1089,7 +1209,8 @@ class ReportAnswer(Answer):
     the gym's local time; ``generated_by`` is ``None`` for the scheduled
     job. ``generating`` is true while a generation of the month runs: the
     screen asks again until it's false. ``files`` says whether the Excel
-    and PDF files can be downloaded. ``delivery`` is where it stands."""
+    and PDF files can be downloaded. ``editable``: the payments can be
+    changed, until the month is approved. ``delivery`` is where it stands."""
 
     month: MonthText
     generating: bool
@@ -1098,6 +1219,7 @@ class ReportAnswer(Answer):
     rows: list[ReportRowAnswer]
     total_agorot: int
     files: bool
+    editable: bool
     delivery: ReportDeliveryAnswer
 
 
@@ -1141,8 +1263,8 @@ class ReportDeliveryRequest(BaseModel):
 class ReportDeliveryRefused(Answer):
     """409. ``report_changed``: ``report_id`` isn't the month's newest
     generation (it was regenerated, or never generated).
-    ``report_outdated``: a check-in of the month was cancelled after this
-    generation was made; generate it again first.
+    ``report_outdated``: a check-in of the month was cancelled, or a
+    payment edited, after this generation was made; generate it again first.
     ``already_generating``: the month is being generated now.
     ``already_sending``: an email for the month is going out now.
     ``already_approved``: this generation was approved before.
@@ -1157,6 +1279,47 @@ class ReportDeliveryRefused(Answer):
         "already_approved",
         "no_recipients",
         "nothing_to_resend",
+    ]
+
+
+class ReportEditRequest(BaseModel):
+    """Change what ``customer_id`` pays, in the generation the screen
+    showed (``delivery.report_id``). ``amount_agorot: null`` goes back to the
+    calculated amount, and takes no ``reason``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    report_id: int
+    customer_id: int
+    # Strict, as for a price.
+    amount_agorot: int | None = Field(strict=True)
+    reason: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _reason_goes_with_an_amount(self) -> Self:
+        if self.amount_agorot is None and self.reason is not None:
+            raise ValueError("going back to the calculated amount takes no reason")
+        return self
+
+
+class ReportEditRefused(Answer):
+    """Nothing was saved. 400: ``invalid_amount`` (below 0 or above
+    ₪10,000), ``invalid_reason`` (none, or over 200 characters) or
+    ``same_amount`` (it's the calculated one). 409: ``report_approved`` (the
+    month is locked), ``report_changed``, ``already_generating`` and
+    ``already_sending`` as for approving, ``not_in_report`` (the customer has
+    no row) or ``nothing_to_undo``."""
+
+    error: Literal[
+        "invalid_amount",
+        "invalid_reason",
+        "same_amount",
+        "report_approved",
+        "report_changed",
+        "already_generating",
+        "already_sending",
+        "not_in_report",
+        "nothing_to_undo",
     ]
 
 

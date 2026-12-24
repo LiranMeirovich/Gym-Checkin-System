@@ -170,6 +170,25 @@ def test_a_failure_at_any_step_is_email_not_sent(
     assert "not-a-real-password" not in caplog.text
 
 
+def test_a_refused_recipient_isnt_named_in_the_log(
+    smtp: type[FakeSMTP],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def refuse(self: FakeSMTP, message: EmailMessage) -> None:
+        raise smtplib.SMTPRecipientsRefused(
+            {"parent@example.com": (550, b"no such user parent@example.com")}
+        )
+
+    monkeypatch.setattr(FakeSMTP, "send_message", refuse)
+
+    with pytest.raises(mail.EmailNotSentError):
+        mail.send(["parent@example.com"], "Subject", "Body")
+
+    assert "550" in caplog.text
+    assert "parent@example.com" not in caplog.text
+
+
 def test_a_timeout_is_email_not_sent(
     smtp: type[FakeSMTP], monkeypatch: pytest.MonkeyPatch
 ) -> None:

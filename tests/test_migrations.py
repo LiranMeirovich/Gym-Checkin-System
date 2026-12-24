@@ -279,10 +279,11 @@ def test_one_price_keeps_the_adult_prices_and_every_choice(
 
     command.upgrade(alembic_config, "head")
 
-    # The under-18 rows are gone; the adult rows keep their ids and amounts.
+    # The under-18 rows are gone; the adult rows keep their ids and amounts
+    # (and are regular prices, not the special groups': the last 0).
     assert price_rows() == [
-        (1, "monthly", 25000, "2026-11", "2026-11-01 09:00:00.000000"),
-        (3, "single_entry", 4000, "2026-11", "2026-11-01 09:00:00.000000"),
+        (1, "monthly", 25000, "2026-11", "2026-11-01 09:00:00.000000", 0),
+        (3, "single_entry", 4000, "2026-11", "2026-11-01 09:00:00.000000", 0),
     ]
     # Every choice keeps the price copied onto it, under-18 ones included.
     assert [(row[0], row[2], row[5]) for row in plan_choice_rows()] == [
@@ -470,7 +471,8 @@ def test_check_ins_and_prices_come_through_the_punch_card_rebuild(
     command.upgrade(alembic_config, "head")
 
     assert checkin_rows() == checkins
-    assert price_rows() == prices
+    # Regular prices, not the special groups'.
+    assert price_rows() == [(*row, 0) for row in prices]
     with get_engine().connect() as connection:
         assert connection.exec_driver_sql(
             "SELECT punch_card_id FROM checkins"
@@ -485,8 +487,8 @@ def test_check_ins_and_prices_come_through_the_punch_card_rebuild(
     # A punch card can now be priced.
     with get_engine().begin() as connection:
         connection.exec_driver_sql(
-            "INSERT INTO prices (plan, amount_agorot, valid_from_month,"
-            " created_at) VALUES ('punch_card', 50000, '2026-11',"
+            "INSERT INTO prices (plan, for_groups, amount_agorot, valid_from_month,"
+            " created_at) VALUES ('punch_card', 0, 50000, '2026-11',"
             " '2026-11-02 09:00:00.000000')"
         )
 
@@ -520,8 +522,8 @@ SEED_CARD = (
         # The card terms' own downgrade refuses first.
         (SEED_CARD, "can't undo the punch card terms"),
         (
-            "INSERT INTO prices (plan, amount_agorot, valid_from_month,"
-            " created_at) VALUES ('punch_card', 50000, '2026-11',"
+            "INSERT INTO prices (plan, for_groups, amount_agorot, valid_from_month,"
+            " created_at) VALUES ('punch_card', 0, 50000, '2026-11',"
             " '2026-11-02 09:00:00.000000')",
             "can't undo punch cards",
         ),
@@ -880,3 +882,104 @@ def test_a_cancellation_stops_the_cancellations_downgrade(
         command.downgrade(alembic_config, OPENING_HOURS)
 
     assert current_revision() == CHECKIN_CANCELLATIONS
+
+
+# --- Customer groups (60578658abcf) ---
+
+PARENT_FORMS = "35006843663e"
+CUSTOMER_GROUPS = "60578658abcf"
+
+
+def test_a_group_stops_the_groups_downgrade(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, CUSTOMER_GROUPS)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO customer_groups (name, created_at)"
+            " VALUES ('Drivers', '2026-12-20 10:00:00.000000')"
+        )
+
+    with pytest.raises(RuntimeError, match="can't remove customer groups"):
+        command.downgrade(alembic_config, PARENT_FORMS)
+
+    assert current_revision() == CUSTOMER_GROUPS
+
+
+# --- Group prices (2e86be830c76) ---
+
+GROUP_PRICES = "2e86be830c76"
+
+
+def seed_regular_prices() -> None:
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO prices (id, plan, amount_agorot, valid_from_month,"
+            " created_at) VALUES"
+            " (3, 'monthly', 25000, '2026-11', '2026-10-30 09:00:00.000000'),"
+            " (7, 'single_entry', 4000, '2026-12', '2026-10-31 09:00:00.000000')"
+        )
+
+
+def test_existing_prices_become_regular_and_come_back_unchanged(
+    alembic_config: Config,
+) -> None:
+    command.upgrade(alembic_config, CUSTOMER_GROUPS)
+    seed_regular_prices()
+    before = price_rows()
+
+    command.upgrade(alembic_config, GROUP_PRICES)
+    with get_engine().connect() as connection:
+        rows = connection.exec_driver_sql(
+            "SELECT id, plan, amount_agorot, valid_from_month, created_at,"
+            " for_groups FROM prices ORDER BY id"
+        ).all()
+    assert [tuple(row) for row in rows] == [
+        (3, "monthly", 25000, "2026-11", "2026-10-30 09:00:00.000000", 0),
+        (7, "single_entry", 4000, "2026-12", "2026-10-31 09:00:00.000000", 0),
+    ]
+
+    command.downgrade(alembic_config, CUSTOMER_GROUPS)
+    assert price_rows() == before
+
+
+def test_a_group_price_stops_the_group_prices_downgrade(
+    alembic_config: Config,
+) -> None:
+    command.upgrade(alembic_config, GROUP_PRICES)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO prices (plan, for_groups, amount_agorot,"
+            " valid_from_month, created_at) VALUES"
+            " ('monthly', 1, 15000, '2026-12', '2026-12-20 09:00:00.000000')"
+        )
+
+    with pytest.raises(RuntimeError, match="can't remove group prices"):
+        command.downgrade(alembic_config, CUSTOMER_GROUPS)
+
+    assert current_revision() == GROUP_PRICES
+
+
+# --- Report edits (157502ddbba3) ---
+
+REPORT_EDITS = "157502ddbba3"
+
+
+def test_an_edit_stops_the_report_edits_downgrade(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, REPORT_EDITS)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO staff_users (display_name, role, pin_hash,"
+            " failed_attempts, active, created_at) VALUES"
+            " ('Noa', 'manager', '$argon2id$v=19$m=65536,t=3,p=4$fake', 0, 1, '2026-10-30 09:00:00.000000')"
+        )
+        connection.exec_driver_sql(SEED_CUSTOMER)
+        connection.exec_driver_sql(
+            "INSERT INTO report_edits (month, customer_id, amount_agorot,"
+            " calculated_agorot, reason, staff_user_id, created_at) VALUES"
+            " ('2026-11', 1, 8000, 12000, 'Trial', 1,"
+            " '2026-12-01 09:00:00.000000')"
+        )
+
+    with pytest.raises(RuntimeError, match="can't remove report edits"):
+        command.downgrade(alembic_config, GROUP_PRICES)
+
+    assert current_revision() == REPORT_EDITS

@@ -13,6 +13,26 @@
   }
 }
 
+/* A panel's heading row: the title, with its controls at the end. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-block-end: var(--space-4);
+}
+
+.head h2 {
+  margin: 0;
+}
+
+.dayPicker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* A panel's title, with how many rows it has. */
 .title {
   display: flex;
@@ -29,6 +49,32 @@
   font-size: var(--text-s);
   font-weight: 700;
   text-align: center;
+}
+
+/* The day's two shifts: tabs on the line above the list. */
+.tabs {
+  display: flex;
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
+  border-block-end: 1px solid var(--line);
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: -1px;
+  border: none;
+  border-block-end: 3px solid transparent;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  background: none;
+  color: var(--muted);
+}
+
+.tab[aria-selected="true"] {
+  border-block-end-color: var(--navy);
+  color: var(--navy-deep);
+  font-weight: 700;
 }
 
 .time {
@@ -69,4 +115,16 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
   font-size: var(--text-s);
+}
+
+/* A check-in of an under-18 whose parent hasn't signed yet. */
+.unsigned > td {
+  background: var(--warn-tint);
+}
+
+.unsignedNote {
+  margin-inline-start: var(--space-3);
+  font-size: var(--text-s);
+  font-weight: 600;
+  color: var(--warn);
 }

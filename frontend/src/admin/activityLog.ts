@@ -31,6 +31,9 @@ export const ACTION_NAMES: Record<string, string> = {
   "customer.change_date_of_birth": "תאריך לידה שונה",
   "customer.deactivate": "לקוח הושבת",
   "customer.reactivate": "לקוח הופעל מחדש",
+  "customer.set_group": "אוכלוסייה מיוחדת של לקוח שונתה",
+  "group.add": "אוכלוסייה מיוחדת נוספה",
+  "group.rename": "שם של אוכלוסייה מיוחדת שונה",
   "price.add": "מחיר נקבע",
   "plan.choose": "מסלול נבחר",
   "plan.correct": "מסלול תוקן",
@@ -44,12 +47,15 @@ export const ACTION_NAMES: Record<string, string> = {
   "health_form.add_doctor_note": "אישור רפואי נוסף",
   "health_form.accept": "הצהרת בריאות אושרה בלי אישור רפואי",
   "health_form.fill_in": "הצהרת בריאות מולאה בעמדה",
+  "health_form.resend_to_parent": "מייל לחתימת הורה נשלח שוב",
   "doctor_note.open": "אישור רפואי נפתח",
   "checkin.manual": "כניסה ידנית",
   "checkin.cancel": "ביטול כניסה",
   "report.generate": "דוח חודשי הופק",
   "report.approve_and_send": "דוח חודשי אושר ונשלח לנמענים",
   "report.resend": "מייל של דוח חודשי נשלח שוב",
+  "report.edit_payment": "תשלום בדוח חודשי שונה",
+  "report.undo_payment_edit": "תשלום בדוח חודשי הוחזר לסכום המחושב",
   "opening_hours.set_regular": "שעות הפתיחה הקבועות שונו",
   "opening_hours.set_date": "שעות הפתיחה לתאריך שונו",
   "opening_hours.clear_date": "השינוי בשעות לתאריך בוטל",
@@ -70,6 +76,7 @@ export const TARGET_NAMES: Record<string, string> = {
   settings: "הגדרות",
   report: "דוח חודשי",
   opening_hours: "שעות פתיחה",
+  customer_group: "אוכלוסייה מיוחדת",
 };
 
 const FIELD_NAMES: Record<string, string> = {
@@ -80,11 +87,15 @@ const FIELD_NAMES: Record<string, string> = {
   date_of_birth: "תאריך לידה",
   notes: "הערות",
   active: "פעיל",
+  group: "אוכלוסייה מיוחדת",
+  // Special groups
+  name: "שם",
   // Staff
   display_name: "שם",
   role: "תפקיד",
   // Prices and plans
   plan: "מסלול",
+  for_groups: "לאוכלוסיות מיוחדות",
   amount_agorot: "מחיר",
   unit_price_agorot: "מחיר",
   valid_from_month: "בתוקף מ־",
@@ -105,6 +116,8 @@ const FIELD_NAMES: Record<string, string> = {
   // Reports
   month: "חודש",
   rows: "שורות",
+  payment_agorot: "תשלום",
+  reason: "סיבה",
   total_agorot: 'סה"כ',
   recipients: "נמענים",
   // Which email of the report was sent again.
@@ -124,6 +137,7 @@ const FIELD_NAMES: Record<string, string> = {
   partner_customer_id: "שותף",
   link_code_id: "קוד חיבור",
   doctor_note_id: "אישור רפואי",
+  parent_email: "אימייל ההורה",
   revoked: "נותק",
 };
 

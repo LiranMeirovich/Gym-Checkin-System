@@ -16,11 +16,15 @@
   (``app.core.report_delivery``). Answered 202.
 - ``POST /api/reports/{month}/resend``: Send again the failed email of
   that generation, the same way. Logged.
+- ``POST /api/reports/{month}/edits``: change what one customer pays, or
+  go back to the calculated amount, until the month is approved
+  (``app.core.report_edits``). Saved and logged in this request; the month
+  is generated again after the response. Answered 202.
 - ``GET /api/reports/latest``: the dashboard's report card, where last
   month's report stands.
 
-Approve and resend answer 409 with a code when refused; nothing is
-recorded then.
+Approve, resend and edits answer 409 with a code when refused (400 for an
+amount or a reason that can't be used); nothing is recorded then.
 """
 
 from typing import Annotated
@@ -37,18 +41,23 @@ from app.admin.api.schemas import (
     ReportDeliveryAnswer,
     ReportDeliveryRefused,
     ReportDeliveryRequest,
+    ReportEditRefused,
+    ReportEditRequest,
     ReportEmailAnswer,
     ReportMonths,
     ReportRefused,
     ReportRowAnswer,
+    ReportRowEditAnswer,
 )
 from app.admin.security import StaffLogin, require_permission
 from app.core import report_delivery as delivery
+from app.core import report_edits as edits
 from app.core import report_generation as core
 from app.core.clock import to_local
 from app.core.db import DbSession
 from app.core.months import Month
 from app.core.permissions import Permission
+from app.core.reports import ReportRow
 
 router = APIRouter(
     prefix="/reports",
@@ -192,6 +201,63 @@ def resend_report(
     return _answer(db, wanted)
 
 
+_EDIT_REFUSALS: dict[type[Exception], tuple[int, str]] = {
+    edits.InvalidAmountError: (status.HTTP_400_BAD_REQUEST, "invalid_amount"),
+    edits.InvalidReasonError: (status.HTTP_400_BAD_REQUEST, "invalid_reason"),
+    edits.SameAmountError: (status.HTTP_400_BAD_REQUEST, "same_amount"),
+    edits.ReportApprovedError: (status.HTTP_409_CONFLICT, "report_approved"),
+    edits.NotInReportError: (status.HTTP_409_CONFLICT, "not_in_report"),
+    edits.NothingToUndoError: (status.HTTP_409_CONFLICT, "nothing_to_undo"),
+    delivery.ReportChangedError: (status.HTTP_409_CONFLICT, "report_changed"),
+    delivery.GenerationRunningError: (
+        status.HTTP_409_CONFLICT,
+        "already_generating",
+    ),
+    delivery.SendingError: (status.HTTP_409_CONFLICT, "already_sending"),
+}
+
+
+@router.post(
+    "/{month}/edits",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=ReportAnswer,
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"model": ReportEditRefused},
+        status.HTTP_409_CONFLICT: {"model": ReportEditRefused},
+    },
+)
+def edit_report(
+    month: MonthPath,
+    body: ReportEditRequest,
+    db: DbSession,
+    login: CanManage,
+    background: BackgroundTasks,
+) -> ReportAnswer | JSONResponse:
+    wanted = Month.parse(month)
+    try:
+        if body.amount_agorot is None:
+            job = edits.undo_edit(
+                db, wanted, body.report_id, body.customer_id, by=login.staff
+            )
+        else:
+            job = edits.edit_payment(
+                db,
+                wanted,
+                body.report_id,
+                body.customer_id,
+                body.amount_agorot,
+                body.reason or "",
+                by=login.staff,
+            )
+    except tuple(_EDIT_REFUSALS) as error:
+        code, reason = _EDIT_REFUSALS[type(error)]
+        answer = ReportEditRefused.model_validate({"error": reason})
+        return JSONResponse(answer.model_dump(), code)
+    # Runs after the response, once the edit has committed.
+    background.add_task(job)
+    return _answer(db, wanted)
+
+
 def _refused(error: Exception) -> JSONResponse:
     answer = ReportDeliveryRefused.model_validate(
         {"error": _DELIVERY_REFUSALS[type(error)]}
@@ -235,21 +301,34 @@ def _answer(db: DbSession, month: Month) -> ReportAnswer:
         generating=core.is_generating(month),
         generated_at=None if saved is None else to_local(saved.generated_at),
         generated_by=None if saved is None else saved.staff_name,
-        rows=[
-            ReportRowAnswer(
-                first_name=row.first_name,
-                last_name=row.last_name,
-                plans=list(row.plans),
-                payment_agorot=row.payment_agorot,
-                ends_on=row.ends_on,
-                shared_card_of=list(row.shared_card_of),
-            )
-            for row in rows
-        ],
+        rows=[_row(row) for row in rows],
         total_agorot=0 if saved is None else saved.report.total_agorot,
         files=saved is not None
         and all(core.file_path(month, kind).is_file() for kind in _MEDIA_TYPES),
+        editable=saved is not None and not delivery.was_approved(db, month),
         delivery=_delivery(delivery.status(db, month)),
+    )
+
+
+def _row(row: ReportRow) -> ReportRowAnswer:
+    edit = row.edit
+    return ReportRowAnswer(
+        customer_id=row.customer_id,
+        first_name=row.first_name,
+        last_name=row.last_name,
+        plans=list(row.plans),
+        payment_agorot=row.payment_agorot,
+        ends_on=row.ends_on,
+        shared_card_of=list(row.shared_card_of),
+        group=row.group,
+        edit=None
+        if edit is None
+        else ReportRowEditAnswer(
+            calculated_agorot=edit.calculated_agorot,
+            reason=edit.reason,
+            by=edit.staff_name,
+            calculated_changed=edit.calculated_changed,
+        ),
     )
 
 

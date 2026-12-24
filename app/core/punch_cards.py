@@ -40,6 +40,7 @@ from app.core.activity_log import Action, Target, record
 from app.core.clock import to_local, utc_now
 from app.core.config import get_settings
 from app.core.customers import CustomerInactiveError
+from app.core.groups import in_a_group
 from app.core.models import (
     CARD_ENTRIES,
     CheckIn,
@@ -192,7 +193,8 @@ def buy_card(
     *,
     by: StaffUser | None,
 ) -> PunchCard:
-    """``customer`` buys a card in ``month``, at that month's price (its
+    """``customer`` buys a card in ``month``, at that month's price, or the
+    special groups' price if they're in one (its
     stored month and expiry may be earlier in the pilot, ``card_month()``): on
     their phone when ``by`` is ``None``, or from staff member ``by`` at a
     manual check-in (logged).
@@ -209,7 +211,7 @@ def buy_card(
     current = active_card(db, customer, today)
     if current is not None:
         raise PunchCardActiveError(current.card)
-    price = price_for(db, Plan.PUNCH_CARD, month)
+    price = price_for(db, Plan.PUNCH_CARD, month, for_groups=in_a_group(db, customer))
     if price is None:
         raise PriceNotSetError(Plan.PUNCH_CARD)
     stored = card_month(month)

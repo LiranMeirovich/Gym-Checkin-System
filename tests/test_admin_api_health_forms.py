@@ -196,6 +196,7 @@ def test_an_instructor_sees_the_status(
         "state": "valid",
         "valid_until": "2026-12-31",
         "allows_check_in": True,
+        "parent_request": None,
     }
 
 
@@ -209,6 +210,7 @@ def test_a_yes_answer_shows_the_manager_its_waiting(
         "state": "needs_doctor_note",
         "valid_until": "2026-12-31",
         "allows_check_in": True,
+        "parent_request": None,
     }
 
 
@@ -222,6 +224,7 @@ def test_a_yes_answer_shows_an_instructor_valid(
         "state": "valid",
         "valid_until": "2026-12-31",
         "allows_check_in": True,
+        "parent_request": None,
     }
 
 
@@ -230,6 +233,7 @@ def test_no_form_shows_as_missing(as_instructor: Staff, customer: Customer) -> N
         "state": "missing",
         "valid_until": None,
         "allows_check_in": False,
+        "parent_request": None,
     }
 
 
@@ -269,6 +273,7 @@ def test_the_manager_lists_forms_newest_first(
         "expires_on": "2026-12-31",
         "signer_name": "Noa Levi",
         "signed_by_guardian": False,
+        "parent_email": None,
         "needs_doctor_note": True,
         "doctor_note_ids": [],
         "accepted": False,
@@ -366,6 +371,7 @@ def test_an_instructor_adds_a_note_and_the_form_counts(
         "state": "valid",
         "valid_until": "2026-12-31",
         "allows_check_in": True,
+        "parent_request": None,
     }
     [note] = notes(db)
     assert note.health_form_id == form.id
@@ -486,6 +492,7 @@ def test_the_manager_accepts_a_form_and_it_counts(
         "state": "valid",
         "valid_until": "2026-12-31",
         "allows_check_in": True,
+        "parent_request": None,
     }
     [accepted] = acceptances(db)
     assert (accepted.health_form_id, accepted.staff_user_id) == (form.id, manager.id)
@@ -698,6 +705,7 @@ def test_signing_on_the_pc_makes_the_form_valid_and_is_logged(
         "state": "valid",
         "valid_until": expires_on(date(2026, 11, 4)).isoformat(),
         "allows_check_in": True,
+        "parent_request": None,
     }
     # The PC never becomes the customer's device.
     assert "set-cookie" not in response.headers

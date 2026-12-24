@@ -42,17 +42,24 @@ class Permission(StrEnum):
     # The only way to remove a customer: nothing is deleted, the data and
     # the activity log stay (decision 0021).
     CUSTOMERS_ARCHIVE = "customers.archive"
+    # Put a customer in a special group or take them out: decides the prices
+    # they pay. Every role sees the group.
+    CUSTOMERS_SET_GROUP = "customers.set_group"
 
     CHECKINS_MANUAL = "checkins.manual"
     # Cancel a check-in made by mistake (requested change 7): the visit
     # then counts nowhere, a punch-card entry comes back. Not instructors.
     CHECKINS_CANCEL = "checkins.cancel"
+    # Every check-in on an earlier day, from the dashboard. Today's list is
+    # CUSTOMERS_VIEW, for every role.
+    CHECKINS_VIEW_PAST = "checkins.view_past"
     # Link or unlink a customer's phone.
     PHONES_LINK = "phones.link"
 
     # Pick a plan for a month that has none. Instructors don't get it: their
     # manual check-in records single entry instead (design doc: "The
-    # monthly choice"). That rule lives in the check-in logic, not here.
+    # monthly choice"), or, for a special group's member, asks them for a
+    # plan or a punch card. That rule lives in the check-in logic, not here.
     PLANS_CHOOSE = "plans.choose"
     # Change or clear a plan already chosen.
     PLANS_CORRECT = "plans.correct"
@@ -70,7 +77,8 @@ class Permission(StrEnum):
     # Accept a form with a "yes" answer without a doctor's note (the
     # manager's, decision 0041).
     HEALTH_FORMS_ACCEPT = "health_forms.accept"
-    # Open the form on the desk PC for a customer to fill in and sign.
+    # Open the form on the desk PC for a customer to fill in and sign, and
+    # send an under-18's link to their parent again.
     HEALTH_FORMS_FILL_IN = "health_forms.fill_in"
 
     # The price table, upcoming changes and the history.

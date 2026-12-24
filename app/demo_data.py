@@ -35,17 +35,21 @@ from datetime import UTC, date, datetime
 from PIL import Image, ImageDraw
 from sqlalchemy.orm import Session
 
+from app.core import parent_approvals
 from app.core.checkins import check_in_manually
 from app.core.config import get_settings
 from app.core.customers import add_customer, deactivate_customer
 from app.core.db import get_engine
 from app.core.doctor_notes import add_doctor_note, check_note_image
+from app.core.groups import add_group, set_group
 from app.core.gym_settings import update_gym_settings
 from app.core.health_forms import (
     CURRENT_VERSION,
     FORMS,
     Gender,
     check_form,
+    check_signing,
+    in_pilot,
     local_today,
     save_form,
 )
@@ -54,6 +58,9 @@ from app.core.models import (
     CheckInMethod,
     ChosenBy,
     Customer,
+    CustomerGroup,
+    CustomerGroupChange,
+    EmailOutcome,
     Plan,
     PlanChoice,
     Price,
@@ -82,6 +89,12 @@ PRICES = {
     Plan.MONTHLY: 25000,
     Plan.SINGLE_ENTRY: 4000,
     Plan.PUNCH_CARD: 50000,
+}
+# A made-up special group, and what every group pays (decision 0069).
+GROUP_NAME = "סטודנטים"
+GROUP_PRICES = {
+    Plan.MONTHLY: 15000,
+    Plan.PUNCH_CARD: 30000,
 }
 
 
@@ -117,7 +130,6 @@ def _sign_form(
     gender: Gender,
     *,
     yes: tuple[str, ...] = (),
-    signer: str | None = None,
 ) -> None:
     """The customer signs today's form on their phone, answering "yes"
     to the questions in ``yes`` and "no" to the rest."""
@@ -127,11 +139,38 @@ def _sign_form(
         answers={q.key: q.key in yes for q in form.questions},
         details={},
         gender=gender,
-        signer_name=signer or f"{customer.first_name} {customer.last_name}",
+        signer_name=f"{customer.first_name} {customer.last_name}",
         confirmed=True,
         signature_png=_signature(),
     )
     save_form(db, customer, checked, today=local_today())
+
+
+def _ask_parent(db: Session, child: Customer, gender: Gender, address: str) -> str:
+    """The under-18 fills in today's form on their phone, all "no", and a
+    parent's email went out. Returns its link's token."""
+    checked = parent_approvals.check_request(
+        version=CURRENT_VERSION,
+        answers={q.key: False for q in FORMS[CURRENT_VERSION].questions},
+        details={},
+        gender=gender,
+        parent_email=address,
+    )
+    link = parent_approvals.submit(db, child, checked, today=local_today())
+    link.email.outcome = EmailOutcome.SENT
+    db.flush()
+    return link.token
+
+
+def _parent_signs(db: Session, token: str, signer: str) -> None:
+    today = local_today()
+    email = parent_approvals.open_link(db, token, today)
+    if email is None:
+        raise RuntimeError("the demo parent's link doesn't work")
+    signing = check_signing(
+        signer_name=signer, confirmed=True, signature_png=_signature()
+    )
+    parent_approvals.sign(db, email, signing, today=today)
 
 
 def _customer(
@@ -161,13 +200,17 @@ def _last_month(
     single_entry: Customer,
     card_holder: Customer,
     card_partner: Customer,
+    member: Customer,
+    group: CustomerGroup,
     owner: StaffUser,
     instructor: StaffUser,
 ) -> None:
     """Last month, written directly (see the module docstring): the prices
     from then on, the plans and a punch card shared with a partner
-    (decision 0057), and check-ins on them. Its report: three monthly, three
-    single entries, the card and the partner's 0 "shared card" row."""
+    (decision 0057), and check-ins on them. ``member``, one of ``monthly``,
+    joined the special group then, at its price. Its report: three monthly
+    (the member's in the group's section), three single entries, the card
+    and the partner's 0 "shared card" row."""
     last = month.plus(-1)
 
     def visit(customer: Customer, day: int, card: PunchCard | None = None) -> None:
@@ -181,15 +224,25 @@ def _last_month(
             )
         )
 
-    for plan, amount in PRICES.items():
-        db.add(
-            Price(
-                plan=plan,
-                amount_agorot=amount,
-                valid_from_month=last,
-                created_at=_evening(last, 1),
+    for for_groups, amounts in [(False, PRICES), (True, GROUP_PRICES)]:
+        for plan, amount in amounts.items():
+            db.add(
+                Price(
+                    plan=plan,
+                    for_groups=for_groups,
+                    amount_agorot=amount,
+                    valid_from_month=last,
+                    created_at=_evening(last, 1),
+                )
             )
+    db.add(
+        CustomerGroupChange(
+            customer_id=member.id,
+            group_id=group.id,
+            staff_user_id=owner.id,
+            created_at=_evening(last, 1),
         )
+    )
     for customer, plan in [
         *[(c, Plan.MONTHLY) for c in monthly],
         (single_entry, Plan.SINGLE_ENTRY),
@@ -200,7 +253,9 @@ def _last_month(
                 plan=plan,
                 start_month=last,
                 end_month=last,
-                unit_price_agorot=PRICES[plan],
+                unit_price_agorot=(GROUP_PRICES if customer is member else PRICES)[
+                    plan
+                ],
                 chosen_at=_evening(last, 2),
                 chosen_by=ChosenBy.STAFF,
                 staff_user_id=owner.id,
@@ -258,7 +313,8 @@ def fill(db: Session) -> None:
     uri = add("אורי", "מזרחי", "050-555-0106", date(1993, 11, 8))
     noy = add("נוי", "ברק", "050-555-0113", date(1994, 4, 2))
     # Last month: monthly for Dana, Yossi and Adi, single entries for Maya,
-    # a card for Uri, shared with Noy.
+    # a card for Uri, shared with Noy. Adi is in the special group.
+    students = add_group(db, GROUP_NAME, by=owner)
     _last_month(
         db,
         month,
@@ -266,6 +322,8 @@ def fill(db: Session) -> None:
         single_entry=maya,
         card_holder=uri,
         card_partner=noy,
+        member=adi,
+        group=students,
         owner=owner,
         instructor=instructor,
     )
@@ -280,10 +338,25 @@ def fill(db: Session) -> None:
     _sign_form(db, maya, FEMALE)
     check_in_manually(db, maya, by=instructor)
 
-    # Under 18: the form is signed by a parent.
+    # Under 18: a parent signed from the emailed link.
+    # Before the launch (GYM_LAUNCH_MONTH) under-18s sign for themselves.
+    pilot = in_pilot(local_today())
     eitan = add("איתן", "גולן", "050-555-0105", date(2011, 2, 14))
-    _sign_form(db, eitan, MALE, signer="אבי גולן")
+    if pilot:
+        _sign_form(db, eitan, MALE)
+    else:
+        token = _ask_parent(db, eitan, MALE, "avi@example.com")
+        _parent_signs(db, token, "אבי גולן")
     choose_plan(db, eitan, Plan.MONTHLY, month, by=owner)
+
+    # Under 18, the parent hasn't signed yet: in today, marked on the
+    # check-in list.
+    roni = add("רוני", "שדה", "050-555-0114", date(2012, 8, 9))
+    if pilot:
+        _sign_form(db, roni, FEMALE)
+    else:
+        _ask_parent(db, roni, FEMALE, "parent@example.com")
+    check_in_manually(db, roni, by=instructor)
 
     # Valid form, a punch card from last month with entries left, and its
     # partner: the card covers both.
@@ -292,6 +365,12 @@ def fill(db: Session) -> None:
 
     # Valid form, no plan yet: the phone's plan page.
     _sign_form(db, add("ליאור", "שפירא", "050-555-0107", date(1988, 3, 17)), FEMALE)
+
+    # The same in the special group: the groups' prices and no single entry,
+    # so an instructor's check-in asks for a plan too.
+    tal = add("טל", "שגיא", "050-555-0115", date(2002, 9, 14))
+    _sign_form(db, tal, MALE)
+    set_group(db, tal, students, by=owner)
 
     # "Yes" to a question: waiting for a doctor's note.
     noam = add("נועם", "ביטון", "050-555-0108", date(1979, 7, 5))

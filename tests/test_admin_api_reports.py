@@ -24,10 +24,13 @@ from app.core.models import (
     ActivityLogEntry,
     ChosenBy,
     Customer,
+    CustomerGroup,
+    CustomerGroupChange,
     Plan,
     PlanChoice,
     PunchCard,
     Report,
+    ReportEdit,
     StaffUser,
 )
 from app.core.months import Month
@@ -208,6 +211,7 @@ def test_a_month_never_generated_is_empty(as_manager: Staff) -> None:
         "rows": [],
         "total_agorot": 0,
         "files": False,
+        "editable": False,
         "delivery": {
             "report_id": None,
             "stage": "not_generated",
@@ -221,8 +225,23 @@ def test_a_month_never_generated_is_empty(as_manager: Staff) -> None:
 
 
 def test_generating_answers_202_then_the_preview_shows_the_snapshot(
-    db: Session, as_manager: Staff, customers: None
+    db: Session, manager: StaffUser, as_manager: Staff, customers: None
 ) -> None:
+    noa = db.scalars(select(Customer).where(Customer.first_name == "Noa")).one()
+    maya = db.scalars(select(Customer).where(Customer.first_name == "Maya")).one()
+    group = CustomerGroup(name="Made-up group")
+    db.add(group)
+    db.flush()
+    db.add(
+        CustomerGroupChange(
+            customer_id=noa.id,
+            group_id=group.id,
+            staff_user_id=manager.id,
+            created_at=datetime(2026, 11, 2, 9, tzinfo=UTC),
+        )
+    )
+    db.commit()
+
     answer = as_manager.generate("2026-11")
 
     assert answer.status_code == 202
@@ -234,20 +253,26 @@ def test_generating_answers_202_then_the_preview_shows_the_snapshot(
     assert preview["generated_at"].endswith("+02:00")
     assert preview["rows"] == [
         {
+            "customer_id": maya.id,
             "first_name": "Maya",
             "last_name": "Katz",
             "plans": ["punch_card"],
             "payment_agorot": 0,
             "ends_on": "2026-12-31",
             "shared_card_of": [],
+            "group": None,
+            "edit": None,
         },
         {
+            "customer_id": noa.id,
             "first_name": "Noa",
             "last_name": "Levi",
             "plans": ["monthly"],
             "payment_agorot": MONTHLY,
             "ends_on": "2026-11-30",
             "shared_card_of": [],
+            "group": "Made-up group",
+            "edit": None,
         },
     ]
     assert preview["total_agorot"] == MONTHLY
@@ -535,3 +560,143 @@ def test_the_dashboard_card_shows_last_month(as_manager: Staff, sent: FakeSend) 
     approve(as_manager, "2026-11", generated_id(as_manager))
 
     assert as_manager.get("/latest").json()["delivery"]["stage"] == "sent"
+
+
+# --- Edits ----------------------------------------------------------------
+
+
+def edit(staff: Staff, report_id: int, customer: Customer, **body: object) -> Response:
+    """Half price for the customer, unless ``body`` says otherwise."""
+    return staff.client.post(
+        "/api/reports/2026-11/edits",
+        json={
+            "report_id": report_id,
+            "customer_id": customer.id,
+            "amount_agorot": 12500,
+            "reason": "Half a month",
+            **body,
+        },
+        headers=staff.headers,
+    )
+
+
+def undo(staff: Staff, report_id: int, customer: Customer) -> Response:
+    return edit(staff, report_id, customer, amount_agorot=None, reason=None)
+
+
+def row_of(staff: Staff, name: str) -> dict[str, object]:
+    [row] = [
+        row for row in staff.get("/2026-11").json()["rows"] if row["first_name"] == name
+    ]
+    return row
+
+
+@pytest.fixture
+def noa(db: Session, customers: None) -> Customer:
+    customer = db.scalars(select(Customer).where(Customer.first_name == "Noa")).one()
+    db.rollback()
+    return customer
+
+
+def test_an_edit_answers_202_then_the_preview_shows_it_and_undo_clears_it(
+    db: Session, as_manager: Staff, noa: Customer
+) -> None:
+    report_id = generated_id(as_manager)
+    assert as_manager.get("/2026-11").json()["editable"] is True
+
+    answer = edit(as_manager, report_id, noa)
+
+    assert answer.status_code == 202
+    assert answer.json()["generating"] is True
+    # TestClient runs the background task before returning.
+    row = row_of(as_manager, "Noa")
+    assert row["payment_agorot"] == 12500
+    assert row["edit"] == {
+        "calculated_agorot": MONTHLY,
+        "reason": "Half a month",
+        "by": "מנהלת",
+        "calculated_changed": False,
+    }
+    preview = as_manager.get("/2026-11").json()
+    assert preview["total_agorot"] == 12500
+    newer = preview["delivery"]["report_id"]
+    assert newer != report_id
+
+    assert undo(as_manager, newer, noa).status_code == 202
+    row = row_of(as_manager, "Noa")
+    assert (row["payment_agorot"], row["edit"]) == (MONTHLY, None)
+
+
+@pytest.mark.usefixtures("recipients")
+def test_edit_refusals_are_codes_and_save_nothing(
+    db: Session, as_manager: Staff, manager: StaffUser, noa: Customer, sent: FakeSend
+) -> None:
+    report_id = generated_id(as_manager)
+
+    def refuses(answer: Response, status: int, code: str) -> None:
+        assert (answer.status_code, answer.json()) == (status, {"error": code})
+
+    for amount in (-1, 1_000_001):
+        answer = edit(as_manager, report_id, noa, amount_agorot=amount)
+        refuses(answer, 400, "invalid_amount")
+    for reason in (None, "  ", "x" * 201):
+        answer = edit(as_manager, report_id, noa, reason=reason)
+        refuses(answer, 400, "invalid_reason")
+    answer = edit(as_manager, report_id, noa, amount_agorot=MONTHLY)
+    refuses(answer, 400, "same_amount")
+    answer = edit(as_manager, report_id, noa, customer_id=999)
+    refuses(answer, 409, "not_in_report")
+    refuses(undo(as_manager, report_id, noa), 409, "nothing_to_undo")
+    refuses(edit(as_manager, report_id + 1, noa), 409, "report_changed")
+    # A refusal never leaves the month looking busy.
+    assert as_manager.get("/2026-11").json()["generating"] is False
+
+    job = report_generation.start(Month(2026, 11), by=manager)
+    try:
+        refuses(edit(as_manager, report_id, noa), 409, "already_generating")
+    finally:
+        job()
+
+    newer = as_manager.get("/2026-11").json()["delivery"]["report_id"]
+    assert approve(as_manager, "2026-11", newer).status_code == 202
+    refuses(edit(as_manager, newer, noa), 409, "report_approved")
+    assert as_manager.get("/2026-11").json()["editable"] is False
+    # Generated again after the approval: still locked.
+    again = generated_id(as_manager)
+    refuses(edit(as_manager, again, noa), 409, "report_approved")
+    assert as_manager.get("/2026-11").json()["editable"] is False
+    assert count(db, ReportEdit) == 0
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"amount_agorot": "12500"},
+        {"amount_agorot": 125.5},
+        {"amount_agorot": None},
+        {"reason": "x" * 1001},
+        {"x": 1},
+    ],
+)
+def test_a_malformed_edit_is_422(
+    as_manager: Staff, noa: Customer, bad: dict[str, object]
+) -> None:
+    assert edit(as_manager, 1, noa, **bad).status_code == 422
+
+
+def test_only_a_logged_in_manager_with_the_csrf_token_can_edit(
+    db: Session, client: TestClient, manager: StaffUser, instructor: StaffUser
+) -> None:
+    body = {
+        "report_id": 1,
+        "customer_id": 1,
+        "amount_agorot": 100,
+        "reason": "Trial",
+    }
+    path = "/api/reports/2026-11/edits"
+    assert client.post(path, json=body, headers=SAME_ORIGIN).status_code == 401
+    staff = Staff(client, instructor)
+    assert client.post(path, json=body, headers=staff.headers).status_code == 403
+    Staff(client, manager)
+    assert client.post(path, json=body, headers=SAME_ORIGIN).status_code == 403
+    assert count(db, ReportEdit) == 0

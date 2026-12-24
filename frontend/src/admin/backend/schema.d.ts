@@ -211,6 +211,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Groups */
+        get: operations["groups_api_groups_get"];
+        put?: never;
+        /** Add */
+        post: operations["add_api_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename */
+        put: operations["rename_api_groups__group_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/{customer_id}/group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Customer Group */
+        put: operations["set_customer_group_api_customers__customer_id__group_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/prices": {
         parameters: {
             query?: never;
@@ -418,6 +470,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customers/{customer_id}/health-form/for-parent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send To Parent */
+        post: operations["send_to_parent_api_customers__customer_id__health_form_for_parent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/{customer_id}/health-form/parent-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resend To Parent */
+        post: operations["resend_to_parent_api_customers__customer_id__health_form_parent_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers/{customer_id}/health-form/doctor-note": {
         parameters: {
             query?: never;
@@ -546,6 +632,23 @@ export interface paths {
         };
         /** Today */
         get: operations["today_api_checkins_today_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checkins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** On Day */
+        get: operations["on_day_api_checkins_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -828,6 +931,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/{month}/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit Report */
+        post: operations["edit_report_api_reports__month__edits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/backups/latest": {
         parameters: {
             query?: never;
@@ -1040,7 +1160,8 @@ export interface components {
         };
         /**
          * CheckInForbidden
-         * @description 403: a plan was sent by staff who may not choose plans.
+         * @description 403: a plan was sent by staff who may not choose plans, for a
+         *     customer who isn't in a special group.
          */
         CheckInForbidden: {
             /**
@@ -1115,8 +1236,8 @@ export interface components {
         CheckInMethod: "phone" | "manual";
         /**
          * CheckInPlanRequired
-         * @description 409: no plan covers ``month``, no punch card counts today, and the
-         *     manager didn't pick one; nothing was recorded. Ask for one from
+         * @description 409: no plan covers ``month``, no punch card counts today, and none
+         *     this customer can have was picked; nothing was recorded. Ask for one from
          *     ``options`` (the plans and the punch card) and send it.
          */
         CheckInPlanRequired: {
@@ -1242,7 +1363,7 @@ export interface components {
         /**
          * CustomerDetails
          * @description One customer's page. ``created_at`` is the gym's local time, with
-         *     its offset.
+         *     its offset. ``group`` is their special group, if any.
          */
         CustomerDetails: {
             /** Id */
@@ -1267,6 +1388,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            group: components["schemas"]["GroupAnswer"] | null;
         };
         /**
          * CustomerEdit
@@ -1308,6 +1430,14 @@ export interface components {
         CustomerForms: {
             /** Forms */
             forms: components["schemas"]["CustomerFormEntry"][];
+        };
+        /**
+         * CustomerGroupChoice
+         * @description The customer's group from now on; ``None`` for none.
+         */
+        CustomerGroupChoice: {
+            /** Group Id */
+            group_id: number | null;
         };
         /**
          * CustomerList
@@ -1379,6 +1509,61 @@ export interface components {
             date_of_birth: string;
         };
         /**
+         * DayCheckIn
+         * @description One of a day's check-ins, with who checked in.
+         */
+        DayCheckIn: {
+            /** Id */
+            id: number;
+            /**
+             * Checked In At
+             * Format: date-time
+             */
+            checked_in_at: string;
+            method: components["schemas"]["CheckInMethod"];
+            /** Cancelled At */
+            cancelled_at: string | null;
+            customer: components["schemas"]["CustomerName"];
+            /** Parent Signature Missing */
+            parent_signature_missing: boolean;
+            shift: components["schemas"]["Shift"] | null;
+        };
+        /**
+         * DayCheckIns
+         * @description Every check-in on ``day`` (the gym's local day), newest first.
+         *     ``current_shift``: the shift the list opens on, which is the current one
+         *     today and ``morning`` on an earlier day. Null when the day isn't split
+         *     into shifts: no opening hours entered, or not both shifts open.
+         */
+        DayCheckIns: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            current_shift: components["schemas"]["Shift"] | null;
+            /** Checkins */
+            checkins: components["schemas"]["DayCheckIn"][];
+        };
+        /**
+         * DayCheckInsRefused
+         * @description 400: a day after today, or too long ago to have check-ins.
+         */
+        DayCheckInsRefused: {
+            /**
+             * Error
+             * @default invalid_day
+             * @constant
+             */
+            error: "invalid_day";
+        };
+        /**
+         * Delivery
+         * @description What became of an email.
+         * @enum {string}
+         */
+        Delivery: "sending" | "sent" | "failed";
+        /**
          * DoctorNoteConflict
          * @description 409, from adding a doctor's note or accepting a form without one.
          *     ``no_note_needed``: the form that counts today isn't waiting for review
@@ -1420,12 +1605,47 @@ export interface components {
          * @description The fields a refused form can name.
          * @enum {string}
          */
-        FormField: "answers" | "details" | "gender" | "signer_name" | "confirmed" | "signature";
+        FormField: "answers" | "details" | "gender" | "signer_name" | "confirmed" | "signature" | "parent_email";
         /**
          * FormState
          * @enum {string}
          */
-        FormState: "valid" | "needs_doctor_note" | "missing";
+        FormState: "valid" | "needs_doctor_note" | "awaiting_parent" | "missing";
+        /**
+         * GroupAnswer
+         * @description A special group.
+         */
+        GroupAnswer: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * GroupList
+         * @description Every special group, by name.
+         */
+        GroupList: {
+            /** Groups */
+            groups: components["schemas"]["GroupAnswer"][];
+        };
+        /** GroupNameRequest */
+        GroupNameRequest: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * GroupRefused
+         * @description 400. ``invalid_name``: empty, over 50 characters or with invisible
+         *     ones. ``name_taken``: another group has it. Nothing was saved.
+         */
+        GroupRefused: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "invalid_name" | "name_taken";
+        };
         /**
          * GymSettingsAnswer
          * @description The current settings. ``problems`` lists the settings whose stored
@@ -1459,7 +1679,9 @@ export interface components {
         /**
          * HealthFormConflict
          * @description 409. ``form_version_changed``: the form changed while the page was
-         *     open; reload it and fill it in again. ``customer_inactive``:
+         *     open, or the customer's age now calls for the other way of signing;
+         *     reload it and fill it in again. ``already_signed``: an under-18's form
+         *     a parent has signed is there already. ``customer_inactive``:
          *     reactivate them first. Nothing was saved.
          */
         HealthFormConflict: {
@@ -1467,7 +1689,28 @@ export interface components {
              * Error
              * @enum {string}
              */
-            error: "form_version_changed" | "customer_inactive";
+            error: "form_version_changed" | "already_signed" | "customer_inactive";
+        };
+        /**
+         * HealthFormForParentRequest
+         * @description A form an under-18 filled in, for a parent to sign from a link sent
+         *     to ``parent_email``. The same caps as ``HealthFormRequest``.
+         */
+        HealthFormForParentRequest: {
+            /** Version */
+            version: string;
+            /** Answers */
+            answers: {
+                [key: string]: boolean;
+            };
+            /** Details */
+            details?: {
+                [key: string]: string;
+            };
+            /** Gender */
+            gender: string;
+            /** Parent Email */
+            parent_email: string;
         };
         /**
          * HealthFormList
@@ -1572,10 +1815,12 @@ export interface components {
          * HealthFormStatus
          * @description What staff see: ``valid``, ``needs_doctor_note`` (a "yes" answer
          *     waiting for the manager's review; only staff who review forms see it,
-         *     decision 0041) or ``missing`` (none, or expired). ``valid_until``: the
+         *     decision 0041), ``awaiting_parent`` (an under-18's form a parent hasn't
+         *     signed yet) or ``missing`` (none, or expired). ``valid_until``: the
          *     last day of the form that counts, or null for ``missing``.
          *     ``allows_check_in``: whether the customer may check in with it, the
-         *     server's rule, so the desk doesn't repeat it. Never the answers.
+         *     server's rule, so the desk doesn't repeat it. ``parent_request``: set
+         *     while ``awaiting_parent``, for every role. Never the answers.
          */
         HealthFormStatus: {
             state: components["schemas"]["FormState"];
@@ -1583,6 +1828,7 @@ export interface components {
             valid_until: string | null;
             /** Allows Check In */
             allows_check_in: boolean;
+            parent_request: components["schemas"]["ParentRequest"] | null;
         };
         /**
          * HealthFormSummary
@@ -1608,6 +1854,8 @@ export interface components {
             signer_name: string;
             /** Signed By Guardian */
             signed_by_guardian: boolean;
+            /** Parent Email */
+            parent_email: string | null;
             /** Needs Doctor Note */
             needs_doctor_note: boolean;
             /** Doctor Note Ids */
@@ -1764,7 +2012,8 @@ export interface components {
          *     entry (ignored if a plan or an active card covers the customer). Only
          *     staff with ``plans.choose`` may send one; an instructor leaves it out
          *     and gets single entry when nothing covers the customer (decision
-         *     0017).
+         *     0017). For a special group's member, who has no single entry, every
+         *     role sends one.
          */
         ManualCheckInRequest: {
             plan?: components["schemas"]["Plan"] | null;
@@ -1822,11 +2071,48 @@ export interface components {
          */
         Outcome: "checked_in" | "already_checked_in";
         /**
+         * ParentEmailConflict
+         * @description 409. ``not_waiting``: no form waits for a parent any more (signed
+         *     meanwhile, or past its last day). ``too_soon``: the same address was
+         *     sent to less than 2 days ago. ``customer_inactive``: reactivate them
+         *     first. Nothing was sent.
+         */
+        ParentEmailConflict: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "not_waiting" | "too_soon" | "customer_inactive";
+        };
+        /** ParentEmailRequest */
+        ParentEmailRequest: {
+            /** Parent Email */
+            parent_email: string;
+        };
+        /**
+         * ParentRequest
+         * @description An under-18's form waiting for a parent: where the last link went,
+         *     when (Israel time) and whether it got out. ``may_resend``: the same
+         *     address may be sent to again now; a corrected one always may.
+         */
+        ParentRequest: {
+            /** Address */
+            address: string;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+            delivery: components["schemas"]["Delivery"];
+            /** May Resend */
+            may_resend: boolean;
+        };
+        /**
          * Permission
          * @description Everything a role can be allowed to do, named ``<area>.<action>``.
          * @enum {string}
          */
-        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "checkins.manual" | "checkins.cancel" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
+        Permission: "customers.view" | "customers.add" | "customers.edit" | "customers.edit_birth_date" | "customers.archive" | "customers.set_group" | "checkins.manual" | "checkins.cancel" | "checkins.view_past" | "phones.link" | "plans.choose" | "plans.correct" | "plans.freeze" | "punch_cards.share" | "health_forms.view_status" | "health_forms.view_contents" | "health_forms.add_doctor_note" | "health_forms.accept" | "health_forms.fill_in" | "prices.view" | "prices.edit" | "reports.manage" | "settings.edit" | "backups.manage" | "staff.manage" | "staff.manage_managers" | "activity_log.view";
         /** PinReset */
         PinReset: {
             /** Pin */
@@ -1924,8 +2210,8 @@ export interface components {
         /**
          * PlanRefused
          * @description 400. ``month_not_choosable``: not the current month.
-         *     ``not_a_choice``: a punch card is bought at a check-in, never chosen
-         *     here. ``price_not_set``: the manager hasn't entered this plan's price.
+         *     ``not_a_choice``: a punch card, bought at a check-in and never chosen
+         *     here, or single entry for a special group's member. ``price_not_set``: the manager hasn't entered this plan's price.
          *     Nothing was saved.
          */
         PlanRefused: {
@@ -1940,7 +2226,7 @@ export interface components {
          * @description ``covering`` is the choice covering ``current_month``, or ``None``;
          *     ``correctable`` says whether it may be changed or cleared (it started
          *     this month) and no punch card counts. ``options`` are the plans the
-         *     customer page offers;
+         *     customer page offers this customer, at their prices;
          *     ``check_in_options`` what a check-in with no plan offers (the plans and
          *     the punch card). ``history`` is every choice, latest month first.
          *
@@ -1970,6 +2256,11 @@ export interface components {
             plan: components["schemas"]["Plan"];
             /** Amount Agorot */
             amount_agorot: number;
+            /**
+             * For Groups
+             * @default false
+             */
+            for_groups: boolean;
         };
         /**
          * PriceChanges
@@ -1983,10 +2274,13 @@ export interface components {
         };
         /**
          * PriceInEffect
-         * @description One plan's price this month. Both are ``None`` if it's not set yet.
+         * @description One plan's price this month, the regular one or the special
+         *     groups'. Both are ``None`` if it's not set yet.
          */
         PriceInEffect: {
             plan: components["schemas"]["Plan"];
+            /** For Groups */
+            for_groups: boolean;
             /** Amount Agorot */
             amount_agorot: number | null;
             /** Valid From Month */
@@ -2020,6 +2314,8 @@ export interface components {
             /** Id */
             id: number;
             plan: components["schemas"]["Plan"];
+            /** For Groups */
+            for_groups: boolean;
             /** Amount Agorot */
             amount_agorot: number;
             /** Valid From Month */
@@ -2033,7 +2329,8 @@ export interface components {
         /**
          * PricesRefused
          * @description 400: every part that breaks its rule, at once: ``valid_from_month``,
-         *     or a price by its plan (``monthly``). Nothing was saved.
+         *     or a price by its plan (``monthly``, or ``groups.monthly`` for the
+         *     special groups'). Nothing was saved.
          */
         PricesRefused: {
             /** Errors */
@@ -2118,7 +2415,8 @@ export interface components {
          *     the gym's local time; ``generated_by`` is ``None`` for the scheduled
          *     job. ``generating`` is true while a generation of the month runs: the
          *     screen asks again until it's false. ``files`` says whether the Excel
-         *     and PDF files can be downloaded. ``delivery`` is where it stands.
+         *     and PDF files can be downloaded. ``editable``: the payments can be
+         *     changed, until the month is approved. ``delivery`` is where it stands.
          */
         ReportAnswer: {
             /** Month */
@@ -2135,6 +2433,8 @@ export interface components {
             total_agorot: number;
             /** Files */
             files: boolean;
+            /** Editable */
+            editable: boolean;
             delivery: components["schemas"]["ReportDeliveryAnswer"];
         };
         /** ReportApprovalAnswer */
@@ -2177,8 +2477,8 @@ export interface components {
          * ReportDeliveryRefused
          * @description 409. ``report_changed``: ``report_id`` isn't the month's newest
          *     generation (it was regenerated, or never generated).
-         *     ``report_outdated``: a check-in of the month was cancelled after this
-         *     generation was made; generate it again first.
+         *     ``report_outdated``: a check-in of the month was cancelled, or a
+         *     payment edited, after this generation was made; generate it again first.
          *     ``already_generating``: the month is being generated now.
          *     ``already_sending``: an email for the month is going out now.
          *     ``already_approved``: this generation was approved before.
@@ -2200,6 +2500,38 @@ export interface components {
         ReportDeliveryRequest: {
             /** Report Id */
             report_id: number;
+        };
+        /**
+         * ReportEditRefused
+         * @description Nothing was saved. 400: ``invalid_amount`` (below 0 or above
+         *     ₪10,000), ``invalid_reason`` (none, or over 200 characters) or
+         *     ``same_amount`` (it's the calculated one). 409: ``report_approved`` (the
+         *     month is locked), ``report_changed``, ``already_generating`` and
+         *     ``already_sending`` as for approving, ``not_in_report`` (the customer has
+         *     no row) or ``nothing_to_undo``.
+         */
+        ReportEditRefused: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "invalid_amount" | "invalid_reason" | "same_amount" | "report_approved" | "report_changed" | "already_generating" | "already_sending" | "not_in_report" | "nothing_to_undo";
+        };
+        /**
+         * ReportEditRequest
+         * @description Change what ``customer_id`` pays, in the generation the screen
+         *     showed (``delivery.report_id``). ``amount_agorot: null`` goes back to the
+         *     calculated amount, and takes no ``reason``.
+         */
+        ReportEditRequest: {
+            /** Report Id */
+            report_id: number;
+            /** Customer Id */
+            customer_id: number;
+            /** Amount Agorot */
+            amount_agorot: number | null;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * ReportEmailAnswer
@@ -2247,9 +2579,14 @@ export interface components {
          *     ``ends_on`` is the latest one's end, ``None`` for single entry.
          *     ``shared_card_of`` has, for each of ``plans``, the buyer's name when
          *     it's a punch card shared with this customer, else ``None``; it's empty
-         *     when none is (decision 0057).
+         *     when none is (decision 0057). ``group`` is the special group they were in
+         *     when the month ended, or ``None``; the rows come sorted by it, ``None``
+         *     first, for a section each. ``payment_agorot`` is what they pay; ``edit``
+         *     is set when a manager changed it.
          */
         ReportRowAnswer: {
+            /** Customer Id */
+            customer_id: number;
             /** First Name */
             first_name: string;
             /** Last Name */
@@ -2262,6 +2599,25 @@ export interface components {
             ends_on: string | null;
             /** Shared Card Of */
             shared_card_of: (string | null)[];
+            /** Group */
+            group: string | null;
+            edit: components["schemas"]["ReportRowEditAnswer"] | null;
+        };
+        /**
+         * ReportRowEditAnswer
+         * @description A manager's change to a row's payment: what was calculated, why it
+         *     was changed and by whom. ``calculated_changed``: the calculated amount
+         *     isn't what it was when the change was made.
+         */
+        ReportRowEditAnswer: {
+            /** Calculated Agorot */
+            calculated_agorot: number;
+            /** Reason */
+            reason: string;
+            /** By */
+            by: string;
+            /** Calculated Changed */
+            calculated_changed: boolean;
         };
         /**
          * Role
@@ -2366,6 +2722,12 @@ export interface components {
             needed: true;
         };
         /**
+         * Shift
+         * @description A day's two shifts. The values are what the database stores.
+         * @enum {string}
+         */
+        Shift: "morning" | "evening";
+        /**
          * SortBy
          * @description The list's order. The values are the API's.
          * @enum {string}
@@ -2441,31 +2803,6 @@ export interface components {
             errors: {
                 [key: string]: "invalid";
             };
-        };
-        /**
-         * TodaysCheckIn
-         * @description One of today's check-ins, with who checked in.
-         */
-        TodaysCheckIn: {
-            /** Id */
-            id: number;
-            /**
-             * Checked In At
-             * Format: date-time
-             */
-            checked_in_at: string;
-            method: components["schemas"]["CheckInMethod"];
-            /** Cancelled At */
-            cancelled_at: string | null;
-            customer: components["schemas"]["CustomerName"];
-        };
-        /**
-         * TodaysCheckIns
-         * @description Every check-in today (the gym's local day), newest first.
-         */
-        TodaysCheckIns: {
-            /** Checkins */
-            checkins: components["schemas"]["TodaysCheckIn"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -3171,6 +3508,234 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    groups_api_groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_api_groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_api_groups__group_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_customer_group_api_customers__customer_id__group_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerGroupChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerConflict"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -4078,6 +4643,158 @@ export interface operations {
             };
         };
     };
+    send_to_parent_api_customers__customer_id__health_form_for_parent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthFormForParentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_to_parent_api_customers__customer_id__health_form_parent_email_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParentEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthFormRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParentEmailConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_doctor_note_api_customers__customer_id__health_form_doctor_note_post: {
         parameters: {
             query?: never;
@@ -4476,7 +5193,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodaysCheckIns"];
+                    "application/json": components["schemas"]["DayCheckIns"];
                 };
             };
             /** @description Unauthorized */
@@ -4494,6 +5211,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    on_day_api_checkins_get: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayCheckIns"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayCheckInsRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -5463,6 +6236,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportDeliveryRefused"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_report_api_reports__month__edits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportAnswer"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportEditRefused"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportEditRefused"];
                 };
             };
             /** @description Validation Error */

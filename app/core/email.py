@@ -1,10 +1,11 @@
-"""Sending an email with attachments: the monthly report to the manager and
-to the recipients (design doc: "Monthly report").
+"""Sending an email: the monthly report to the manager and to the recipients
+(design doc: "Monthly report"), and the link for a parent to sign an
+under-18's health form (``app.core.parent_approvals``).
 
 The message is built with the standard library's ``email`` package, which
 encodes Hebrew subjects and file names and refuses a header with a line
 break in it (no injected headers or recipients). The addresses come from
-the gym's settings, which are validated when saved.
+the gym's settings or a health form, and are validated when saved.
 
 Where it goes depends on the deployment config:
 
@@ -96,9 +97,18 @@ def send(
         # The class and message only: smtplib's errors hold the server's
         # reply, never the password.
         logger.warning(
-            "email %r not sent: %s: %s", subject, type(error).__name__, error
+            "email %r not sent: %s: %s", subject, type(error).__name__, _cause(error)
         )
         raise EmailNotSentError(str(subject)) from error
+
+
+def _cause(error: Exception) -> str:
+    """The error's text for the log. A refused recipient's names the
+    addresses, some of them a customer's parent's: only the codes."""
+    if isinstance(error, smtplib.SMTPRecipientsRefused):
+        codes = sorted({code for code, _reply in error.recipients.values()})
+        return f"recipients refused, {codes}"
+    return str(error)
 
 
 def build(

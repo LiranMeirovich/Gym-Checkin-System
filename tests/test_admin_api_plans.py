@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.admin.main import app
 from app.core import card_partners, months, pins, punch_cards
 from app.core.db import get_engine
+from app.core.groups import add_group, set_group
 from app.core.models import (
     ActivityLogEntry,
     CheckIn,
@@ -917,3 +918,52 @@ def test_a_partners_single_entry_is_not_correctable_while_the_card_counts(
     assert body["covering"]["plan"] == "single_entry"
     assert body["punch_card"] is not None
     assert body["correctable"] is False
+
+
+# A special group's member
+
+
+def join_group(db: Session, customer: Customer, by: StaffUser) -> None:
+    """Put the customer in a group, with the groups' monthly price set."""
+    set_group(db, customer, add_group(db, "Made-up group", by=by), by=by)
+    db.add(
+        Price(
+            plan=Plan.MONTHLY,
+            for_groups=True,
+            amount_agorot=15000,
+            valid_from_month=Month(2026, 1),
+        )
+    )
+    db.commit()
+
+
+def test_a_members_page_offers_monthly_only_and_refuses_single_entry(
+    as_manager: Staff,
+    db: Session,
+    manager: StaffUser,
+    customer: Customer,
+    prices: None,
+) -> None:
+    join_group(db, customer, by=manager)
+
+    body = as_manager.get(customer.id).json()
+    assert [(o["plan"], o["amount_agorot"]) for o in body["options"]] == [
+        ("monthly", 15000)
+    ]
+
+    refused = as_manager.post(customer.id, {"plan": "single_entry", "month": "2026-11"})
+    assert (refused.status_code, refused.json()) == (400, {"error": "not_a_choice"})
+
+
+def test_an_instructor_cannot_choose_on_a_members_page(
+    as_instructor: Staff,
+    db: Session,
+    manager: StaffUser,
+    customer: Customer,
+    prices: None,
+) -> None:
+    join_group(db, customer, by=manager)
+
+    answer = as_instructor.post(customer.id, {"plan": "monthly", "month": "2026-11"})
+
+    assert answer.status_code == 403
