@@ -1526,10 +1526,14 @@ export interface components {
             customer: components["schemas"]["CustomerName"];
             /** Parent Signature Missing */
             parent_signature_missing: boolean;
+            shift: components["schemas"]["Shift"] | null;
         };
         /**
          * DayCheckIns
          * @description Every check-in on ``day`` (the gym's local day), newest first.
+         *     ``current_shift``: the shift the list opens on, which is the current one
+         *     today and ``morning`` on an earlier day. Null when the day isn't split
+         *     into shifts: no opening hours entered, or not both shifts open.
          */
         DayCheckIns: {
             /**
@@ -1537,6 +1541,7 @@ export interface components {
              * Format: date
              */
             day: string;
+            current_shift: components["schemas"]["Shift"] | null;
             /** Checkins */
             checkins: components["schemas"]["DayCheckIn"][];
         };
@@ -2716,6 +2721,12 @@ export interface components {
              */
             needed: true;
         };
+        /**
+         * Shift
+         * @description A day's two shifts. The values are what the database stores.
+         * @enum {string}
+         */
+        Shift: "morning" | "evening";
         /**
          * SortBy
          * @description The list's order. The values are the API's.
