@@ -161,10 +161,22 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - Special groups' members don't get the button, since they have no single entry.
    - Decide in planning: what a row shows when it has both a host and a changed amount's reason, and what happens to the host when the manager changes the guest to monthly.
 
+Later, after 10 and 11, in this order (decided 2026-12-27; no dates yet):
+
+12. **Opening hours read from the week's picture** (record a decision that amends 0064; needs a new dependency). Today the picture is uploaded on Settings and the hours are typed separately on the server.
+   - **On Settings:** the manager uploads the week's picture as now, the server reads the hours from it, and the screen shows what it read. The manager corrects it if needed and confirms; nothing changes before that, since a misread hour would refuse customers while the gym is open.
+   - Hours on the admin app are fine: the server command was only the quick way at the time, not a rule. The confirm screen also lets the manager fix hours without the server.
+   - **Read it locally** (the developer's preference): the picture always has the same layout, so a small text reader (OCR, such as Tesseract) on the server is the first thing to try. No account, no running cost, and the picture stays on the server. A hosted model needs its own API key and billing; consider it only if the local one reads badly.
+   - Decide in planning: test the reader on several real pictures first (kept out of the repo), including a holiday week; whether the picture's dates are read too; what the screen does when it can't read one.
+13. **The admin app on a phone** (amends decision 0046, which left phones out). For the manager only. Before 14, which touches the same screens.
+   - First the home screen, a customer's page and the desk check-in; the reports screen last, since its wide tables are the hardest.
+   - Decide in planning: which screens the manager really uses on a phone.
+14. **Cosmetic changes to the admin app.** The developer goes over the screens and brings the list; one feature for all of it.
+15. **Statistics for the owner and managers** (waiting for the manager's list of what he wants). The month so far, worked out live from the report's own calculation and marked as not final, rather than generating the report early: a saved early report would stop the scheduled job from making the full one, and could be approved with partial figures. Report edits (decision 0070) count in the figures.
+
 Not now:
 - Editing name and date of birth on the health form: left as is (staff can already correct the date of birth on the customer page). Revisit if it keeps coming up.
 - Editing plan names in settings: maybe later, not a priority.
-- **Statistics for the owner and managers** (later; waiting for the manager's list of what he wants). The month so far, worked out live from the report's own calculation and marked as not final, rather than generating the report early: a saved early report would stop the scheduled job from making the full one, and could be approved with partial figures. Report edits (decision 0070) count in the figures.
 
 ## Before launch: confirm with the manager
 - During an internet outage nobody can check in (decision 0054): a paper list at the desk for the visits, entered in the admin app once it's back, the same day if possible.
