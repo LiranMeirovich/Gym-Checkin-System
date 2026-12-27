@@ -24,7 +24,7 @@ For each feature, in order, give it the next free slot (A, B, C; a slot is taken
 - `prompt`: exactly `/start-feature <feature> (test slot <X>)`, the command first, nothing before it
 - `background`: that this is one of several features running in parallel, each in its own worktree; the others' names and slots; that it must not edit the main folder or the other features' files, and tests in the browser only on its own slot.
 
-Before each call write a bold title line and one sentence, as the session rules ask; call `mcp__ccd_session__mark_chapter` once first ("Parallel features").
+Before each call write a bold title line and one sentence, as the session rules ask.
 
 ## 3. Report
 List each session with its link, slot and branch. Remind the developer:
