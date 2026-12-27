@@ -367,7 +367,7 @@ def test_the_email_has_the_link_and_no_answers(
     assert message["To"] == ADDRESS
     # A failed email's subject is logged: no names in it.
     assert "prize" not in message["Subject"]
-    text = message.get_content()
+    text = message.get_body(("plain",)).get_content()
     assert link_url(get_settings(), link.token) in text
     assert "ילדכם" in text
     assert "prize" not in text
@@ -375,6 +375,18 @@ def test_the_email_has_the_link_and_no_answers(
     assert "knee" not in text
     db.rollback()  # A fresh look: deliver() wrote in its own session.
     assert link.email.outcome is EmailOutcome.SENT
+
+
+@pytest.mark.parametrize(
+    ("gym_name", "words"),
+    [
+        ("חדר כושר לדוגמה", "לאימונים בחדר כושר לדוגמה."),
+        ("Example Gym", "לאימונים ב-Example Gym."),
+        (None, "לאימונים בחדר הכושר."),
+    ],
+)
+def test_the_email_names_the_gym_once(gym_name: str | None, words: str) -> None:
+    assert words in parent_approvals.body(gym_name, "https://example.com/parent#x")
 
 
 def test_the_email_shows_the_gyms_name_as_its_sender(

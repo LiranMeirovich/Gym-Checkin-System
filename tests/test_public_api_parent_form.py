@@ -91,7 +91,7 @@ def emailed(folder: Path) -> dict[str, str]:
     found = {}
     for path in (folder / "outbox").glob("*.eml"):
         message = email.message_from_bytes(path.read_bytes(), policy=default)
-        link = re.search(r"/parent#(\S+)", message.get_content())
+        link = re.search(r"/parent#(\S+)", message.get_body(("plain",)).get_content())
         assert link is not None
         found[message["To"]] = link[1]
     return found
