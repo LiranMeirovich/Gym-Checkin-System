@@ -340,7 +340,7 @@ def deliver(email_id: int, token: str) -> None:
             address = row.address
             gym_name = load_gym_settings(db).gym_name
             text = body(gym_name, link_url(get_settings(), token))
-        mail.send([address], subject(gym_name), text)
+        mail.send([address], subject(gym_name), text, sender_name=gym_name)
         outcome = EmailOutcome.SENT
     except mail.EmailNotSentError:
         pass  # Logged by mail.send(); recorded as failed below.

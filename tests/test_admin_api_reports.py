@@ -364,6 +364,8 @@ class FakeSend:
         subject: str,
         body: str,
         attachments: Sequence[email.Attachment] = (),
+        *,
+        sender_name: str | None = None,
     ) -> None:
         if self.failing:
             raise email.EmailNotSentError(subject)

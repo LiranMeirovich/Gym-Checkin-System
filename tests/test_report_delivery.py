@@ -63,6 +63,7 @@ class Sent:
     subject: str
     body: str
     attachments: list[email.Attachment]
+    sender_name: str | None
 
 
 class Outbox:
@@ -78,10 +79,12 @@ class Outbox:
         subject: str,
         body: str,
         attachments: Sequence[email.Attachment] = (),
+        *,
+        sender_name: str | None = None,
     ) -> None:
         if self.failing:
             raise email.EmailNotSentError(subject)
-        self.sent.append(Sent(tuple(to), subject, body, list(attachments)))
+        self.sent.append(Sent(tuple(to), subject, body, list(attachments), sender_name))
 
 
 @pytest.fixture(autouse=True)
@@ -257,6 +260,7 @@ def test_the_manager_gets_both_files_with_the_gym_name(
     (sent,) = outbox.sent
     assert sent.to == (MANAGER,)
     assert sent.subject == "דוח חודשי: נובמבר 2026 – Example Gym"
+    assert sent.sender_name == "Example Gym"
     assert "אישור ושליחה" in sent.body
     assert [a.filename for a in sent.attachments] == [
         "report-2026-11.xlsx",

@@ -27,6 +27,7 @@ import ssl
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from pathlib import Path
@@ -64,14 +65,19 @@ def send(
     subject: str,
     body: str,
     attachments: Sequence[Attachment] = (),
+    *,
+    sender_name: str | None = None,
 ) -> None:
     """Send one email to every address in ``to``, or in dev without SMTP,
-    save it to the outbox. Raises ``EmailNotSentError``."""
+    save it to the outbox. The recipients see ``sender_name`` (the gym's
+    name) as the sender, beside the address: a bare address looks more like
+    spam. Raises ``EmailNotSentError``."""
     if not to:
         raise ValueError("an email needs at least one address")
     settings = get_settings()
     message = build(
         sender=settings.smtp_user or OUTBOX_SENDER,
+        sender_name=sender_name,
         to=to,
         subject=subject,
         body=body,
@@ -118,11 +124,17 @@ def build(
     subject: str,
     body: str,
     attachments: Sequence[Attachment] = (),
+    sender_name: str | None = None,
 ) -> EmailMessage:
     """The message ``send()`` sends. Raises ``ValueError`` for a header
     value with a line break in it."""
     message = EmailMessage()
-    message["From"] = sender
+    # Address quotes and encodes the name, whatever is in it.
+    message["From"] = (
+        sender
+        if sender_name is None
+        else Address(display_name=sender_name, addr_spec=sender)
+    )
     message["To"] = ", ".join(to)
     message["Subject"] = subject
     message["Date"] = formatdate(localtime=False)

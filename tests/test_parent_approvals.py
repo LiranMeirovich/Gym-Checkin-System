@@ -19,6 +19,7 @@ from app.core.activity_log import Action, Target
 from app.core.config import get_settings
 from app.core.customers import CustomerInactiveError
 from app.core.db import get_engine
+from app.core.gym_settings import load_gym_settings
 from app.core.health_forms import (
     CURRENT_VERSION,
     FormField,
@@ -376,10 +377,23 @@ def test_the_email_has_the_link_and_no_answers(
     assert link.email.outcome is EmailOutcome.SENT
 
 
+def test_the_email_shows_the_gyms_name_as_its_sender(
+    db: Session, child: Customer, isolated_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = load_gym_settings(db).model_copy(update={"gym_name": "Example Gym"})
+    monkeypatch.setattr(parent_approvals, "load_gym_settings", lambda _db: settings)
+    link = send(db, child)
+
+    deliver(link.email.id, link.token)
+
+    (message,) = in_outbox(isolated_env)
+    assert message["From"].addresses[0].display_name == "Example Gym"
+
+
 def test_a_failed_email_is_recorded(
     db: Session, child: Customer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(*_: object) -> None:
+    def refuse(*_: object, **__: object) -> None:
         raise mail.EmailNotSentError("refused")
 
     monkeypatch.setattr(mail, "send", refuse)
@@ -394,7 +408,7 @@ def test_a_failed_email_is_recorded(
 def test_an_unexpected_error_is_recorded_as_failed_too(
     db: Session, child: Customer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def break_down(*_: object) -> None:
+    def break_down(*_: object, **__: object) -> None:
         raise RuntimeError("made up")
 
     monkeypatch.setattr(mail, "send", break_down)

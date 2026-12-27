@@ -11,7 +11,7 @@
 // here; each passes its own `load` and `submit`. The types below mirror
 // both APIs' shapes, so if either API drifts, its caller stops
 // type-checking.
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SignaturePad } from "./SignaturePad";
 import { formatDay } from "./dates";
@@ -79,6 +79,8 @@ type Props<Status> = {
   submit: (form: FilledInForm) => Promise<SubmitOutcome<Status>>;
   /** Sends an under-18's form to a parent; throws like `submit`. */
   submitForParent: (form: FormForParent) => Promise<SubmitOutcome<Status>>;
+  /** Shown under the parent's email field. */
+  parentEmailNote?: ReactNode;
   /** Called with the new status once the form is saved. */
   onSigned: (status: Status) => void;
 };
@@ -90,6 +92,7 @@ export function HealthForm<Status>({
   load,
   submit,
   submitForParent,
+  parentEmailNote,
   onSigned,
 }: Props<Status>) {
   // Kept here, not in the form: a new version remounts the form, which
@@ -112,6 +115,7 @@ export function HealthForm<Status>({
         page={page}
         submit={submit}
         submitForParent={submitForParent}
+        parentEmailNote={parentEmailNote}
         onSigned={onSigned}
         onVersionChanged={() => {
           setVersionChanged(true);
@@ -126,12 +130,14 @@ function FilledForm<Status>({
   page,
   submit: send,
   submitForParent,
+  parentEmailNote,
   onSigned,
   onVersionChanged,
 }: {
   page: Page;
   submit: (form: FilledInForm) => Promise<SubmitOutcome<Status>>;
   submitForParent: (form: FormForParent) => Promise<SubmitOutcome<Status>>;
+  parentEmailNote?: ReactNode;
   onSigned: (status: Status) => void;
   onVersionChanged: () => void;
 }) {
@@ -317,6 +323,7 @@ function FilledForm<Status>({
               onChange={(event) => setParentEmail(event.target.value)}
             />
           </p>
+          {parentEmailNote}
         </div>
       ) : (
         <>

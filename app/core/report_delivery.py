@@ -507,6 +507,7 @@ def _send(
                             _PDF_TYPE,
                         ),
                     ],
+                    sender_name=settings.gym_name,
                 )
                 sent = True
             except email.EmailNotSentError:

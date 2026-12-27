@@ -123,6 +123,7 @@ def test_the_message_has_its_headers_body_and_attachments() -> None:
     ("field", "value"),
     [
         ("subject", "October\r\nBcc: someone@example.com"),
+        ("sender_name", "Gym\r\nBcc: someone@example.com"),
         ("to", ["manager@example.com\nBcc: someone@example.com"]),
     ],
 )
@@ -137,6 +138,23 @@ def test_a_line_break_in_a_header_is_refused(field: str, value: object) -> None:
 
     with pytest.raises(ValueError):
         mail.build(**fields)
+
+
+@pytest.mark.parametrize(
+    "name", ["חדר כושר לדוגמה", 'חדר כושר "לדוגמה"', "Example, Gym <a@evil.example>"]
+)
+def test_the_sender_shows_the_gyms_name_beside_the_address(name: str) -> None:
+    message = mail.build(
+        sender="gym@example.com",
+        sender_name=name,
+        to=["parent@example.com"],
+        subject="Subject",
+        body="Body",
+    )
+
+    parsed = email.message_from_bytes(message.as_bytes(), policy=default)
+    (sender,) = parsed["From"].addresses
+    assert (sender.display_name, sender.addr_spec) == (name, "gym@example.com")
 
 
 def test_smtp_starts_tls_with_certificate_checks_before_logging_in(
