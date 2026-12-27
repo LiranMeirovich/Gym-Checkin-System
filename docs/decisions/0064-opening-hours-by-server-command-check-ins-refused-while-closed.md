@@ -1,6 +1,6 @@
 # 0064. Opening hours are entered by a server command, and check-ins are refused while the gym is closed
 
-- Status: Accepted
+- Status: Accepted. Keeping the hours off the admin app was only the quick way at the time, not a rule: requested change 12 (`docs/follow-ups.md`) brings them there.
 - Date: 2026-12-17
 
 ## Context
