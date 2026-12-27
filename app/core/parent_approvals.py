@@ -377,7 +377,12 @@ def body(gym_name: str | None, url: str) -> str:
     """The email's text: never an answer, nor that there was a "yes". Nor
     the child's name: whoever signed up typed it, so it could carry a
     message to a stranger in the gym's name."""
-    gym = "בחדר הכושר" if gym_name is None else f"בחדר הכושר {gym_name}"
+    if gym_name is None:
+        gym = "בחדר הכושר"
+    else:
+        # The name alone: it often starts with "חדר כושר" already.
+        hebrew = "א" <= gym_name[:1] <= "ת"
+        gym = f"ב{gym_name}" if hebrew else f"ב-{gym_name}"
     return (
         "שלום,\n\n"
         f"התקבלה הצהרת בריאות עבור ילדכם לאימונים {gym}.\n"

@@ -21,7 +21,9 @@ Sending can take seconds, so callers run it outside a request's
 transaction (decision 0027).
 """
 
+import html
 import logging
+import re
 import smtplib
 import ssl
 import uuid
@@ -140,6 +142,7 @@ def build(
     message["Date"] = formatdate(localtime=False)
     message["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1])
     message.set_content(body)
+    message.add_alternative(_right_to_left(body), subtype="html")
     for attachment in attachments:
         maintype, subtype = attachment.content_type.split("/", 1)
         message.add_attachment(
@@ -149,6 +152,24 @@ def build(
             filename=attachment.filename,
         )
     return message
+
+
+def _right_to_left(body: str) -> str:
+    """``body`` as HTML that reads right to left, with its links clickable.
+    Mail programs lay plain text out left to right, which puts Hebrew
+    punctuation on the wrong side."""
+    text = re.sub(
+        r"https?://\S+", r'<a href="\g<0>" dir="ltr">\g<0></a>', html.escape(body)
+    )
+    paragraphs = "".join(
+        f"<p>{paragraph.replace(chr(10), '<br>')}</p>"
+        for paragraph in text.strip().split("\n\n")
+    )
+    return (
+        '<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"></head>'
+        '<body dir="rtl"><div dir="rtl" style="text-align:right;'
+        f'font-family:Arial,sans-serif;font-size:16px">{paragraphs}</div></body></html>'
+    )
 
 
 def _save_to_outbox(message: EmailMessage) -> None:

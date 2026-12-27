@@ -108,7 +108,8 @@ def test_the_message_has_its_headers_body_and_attachments() -> None:
     assert parsed["To"] == "manager@example.com, accounts@example.com"
     assert parsed["Subject"] == SUBJECT
     assert parsed["Date"] and parsed["Message-ID"].endswith("@example.com>")
-    assert parsed.get_body().get_content().strip() == "הדוח החודשי מצורף."
+    text = parsed.get_body(("plain",))
+    assert text.get_content().strip() == "הדוח החודשי מצורף."
     files = [
         (part.get_filename(), part.get_content_type(), part.get_content())
         for part in parsed.iter_attachments()
@@ -138,6 +139,26 @@ def test_a_line_break_in_a_header_is_refused(field: str, value: object) -> None:
 
     with pytest.raises(ValueError):
         mail.build(**fields)
+
+
+def test_the_email_reads_right_to_left_with_a_link_and_no_markup_from_the_text() -> (
+    None
+):
+    link = "https://checkin.example.com/parent#abc_DEF-1"
+    message = mail.build(
+        sender="gym@example.com",
+        to=["parent@example.com"],
+        subject="Subject",
+        body=f"שלום, <b>חדר</b>\n\nלחתימה:\n{link}\n",
+    )
+
+    parsed = email.message_from_bytes(message.as_bytes(), policy=default)
+    assert link in parsed.get_body(("plain",)).get_content()
+    page = parsed.get_body(("html",)).get_content()
+    assert '<div dir="rtl"' in page
+    assert f'<a href="{link}" dir="ltr">{link}</a>' in page
+    assert "&lt;b&gt;" in page
+    assert "<b>" not in page
 
 
 @pytest.mark.parametrize(
