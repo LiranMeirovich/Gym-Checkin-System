@@ -38,14 +38,14 @@ Autogenerate is a first draft. Read every line and fix:
 - **Foreign keys:** `env.py` turns them off while migrations run and runs `PRAGMA foreign_key_check` before committing. Never change the `foreign_keys` pragma inside a migration, and never "fix" a failed check by deleting rows without the developer's OK.
 
 ## 5. Test it
-- `uv run pytest`. The migration tests fail if the models and migrations disagree, if there's more than one head, or if a migration can't be undone and re-applied.
+- `uv run pytest -q --tb=short tests/test_migrations.py`, plus the test files for the tables that changed. The migration tests fail if the models and migrations disagree, if there's more than one head, or if a migration can't be undone and re-applied.
 - If the change touches tables that already hold rows, add a test that seeds made-up rows at the previous revision, upgrades, and checks the data came through.
 - Try it on a dev database: `uv run alembic upgrade head`, then `uv run alembic downgrade -1`, then `upgrade head` again.
 
 ## 6. Rules that never bend
 - **Never edit a migration that has been merged into `main`.** Someone's database has already run it. Fix it with a new migration.
 - **One linear history:** if two branches each add a migration (two heads), re-point the newer one's `down_revision` before merging. Don't use `alembic merge`.
-- **Back up before upgrading a production database.** Until automatic backups exist (milestone 6), copy `gym.db` while both apps are stopped.
+- **Back up before upgrading a production database.**
 - No real customer data in migrations, tests or seeds (the repo is public).
 - **Gym settings are rows, not columns.** Adding a field to `GymSettings` (`app/core/gym_settings.py`) needs no migration. Removing or renaming one does: a data migration deletes (or re-keys) its rows in `settings`, or every page in both apps fails on the unknown key.
 
