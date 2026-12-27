@@ -4,6 +4,7 @@
 // again 2 days later if there's still no signature.
 import { useState, type FormEvent } from "react";
 import { api } from "../backend/client";
+import { ParentEmailNote } from "../ParentEmailNote";
 import { FIELD_ERRORS } from "../../shared/healthFormErrors";
 import { NO_CONNECTION_TRY_AGAIN } from "../../shared/NoConnection";
 import styles from "./Phone.module.css";
@@ -68,6 +69,7 @@ export function RemindParent({
             onChange={(event) => setEmail(event.target.value)}
           />
         </p>
+        <ParentEmailNote />
         <button type="submit" className={styles.wide} disabled={sending}>
           שליחה שוב והמשך
         </button>

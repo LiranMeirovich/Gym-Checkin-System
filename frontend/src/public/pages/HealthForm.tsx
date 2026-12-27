@@ -10,6 +10,7 @@ import {
 } from "../../shared/HealthForm";
 import type { HealthFormField } from "../../shared/healthFormErrors";
 import { api, type Schemas } from "../backend/client";
+import { ParentEmailNote } from "../ParentEmailNote";
 
 type Status = Schemas["HealthFormStatus"];
 
@@ -66,6 +67,7 @@ export function HealthForm({ onSigned }: Props) {
       load={load}
       submit={submit}
       submitForParent={submitForParent}
+      parentEmailNote={<ParentEmailNote />}
       onSigned={onSigned}
     />
   );

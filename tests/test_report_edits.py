@@ -550,7 +550,7 @@ def test_the_recipients_get_the_edited_amount(
 ) -> None:
     sent: list[email.Attachment] = []
     monkeypatch.setattr(
-        email, "send", lambda _to, _subject, _body, attached: sent.extend(attached)
+        email, "send", lambda _to, _subject, _body, attached, **_: sent.extend(attached)
     )
     edit(db, noa, manager, 12550)
 
