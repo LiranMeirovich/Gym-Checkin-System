@@ -96,6 +96,8 @@ const FIELD_NAMES: Record<string, string> = {
   // Prices and plans
   plan: "מסלול",
   for_groups: "לאוכלוסיות מיוחדות",
+  // Whose guest a customer on single entry is (decision 0074).
+  host_name: "מארח/ת",
   amount_agorot: "מחיר",
   unit_price_agorot: "מחיר",
   valid_from_month: "בתוקף מ־",

@@ -17,13 +17,20 @@ import re
 from datetime import date
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+)
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import get_settings
+from app.core.guest_hosts import clean_host_name
 
 API_PREFIX = "/api"
 
@@ -51,6 +58,10 @@ def _iso_date_text(value: object) -> object:
 # A date of birth in a request: only "YYYY-MM-DD" text. Whether it's a
 # believable one is app.core.customers' rule.
 DateOfBirth = Annotated[date, BeforeValidator(_iso_date_text)]
+
+# A guest's host in a request, in its stored form (app.core.guest_hosts'
+# rule). The cap only keeps junk out.
+HostName = Annotated[str, Field(max_length=200), AfterValidator(clean_host_name)]
 
 
 def data_url_bytes(data_url: str, *prefixes: str) -> bytes:

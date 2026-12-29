@@ -2014,9 +2014,15 @@ export interface components {
          *     and gets single entry when nothing covers the customer (decision
          *     0017). For a special group's member, who has no single entry, every
          *     role sends one.
+         *
+         *     ``host_name``: whose guest the customer is (decision 0074), when this
+         *     check-in records a new single entry: with ``single_entry``, or with no
+         *     plan from an instructor. Ignored if the customer is already covered.
          */
         ManualCheckInRequest: {
             plan?: components["schemas"]["Plan"] | null;
+            /** Host Name */
+            host_name?: string | null;
         };
         /** NewCustomer */
         NewCustomer: {

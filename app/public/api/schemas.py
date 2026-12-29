@@ -5,7 +5,6 @@ from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import (
-    AfterValidator,
     BaseModel,
     Field,
     StrictBool,
@@ -14,10 +13,9 @@ from pydantic import (
 )
 
 from app.core.checkins import Outcome
-from app.core.guest_hosts import clean_host_name
 from app.core.health_form_pdf import SIGNATURE_MAX_BYTES
 from app.core.health_forms import FormField, FormState, Gender
-from app.core.http import Answer, DateOfBirth
+from app.core.http import Answer, DateOfBirth, HostName
 from app.core.models import Plan
 
 # Base64 grows bytes by 4/3, plus the "data:image/png;base64," prefix.
@@ -264,9 +262,7 @@ class CheckInRequest(BaseModel):
     (decision 0074). Free text, kept with the plan; ignored with it."""
 
     plan: Plan | None = None
-    host_name: (
-        Annotated[str, Field(max_length=200), AfterValidator(clean_host_name)] | None
-    ) = None
+    host_name: HostName | None = None
 
     @model_validator(mode="after")
     def _host_only_with_single_entry(self) -> Self:

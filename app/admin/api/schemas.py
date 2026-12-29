@@ -18,7 +18,7 @@ from pydantic import (
 from app.core.checkins import Outcome
 from app.core.health_form_pdf import SIGNATURE_MAX_BYTES
 from app.core.health_forms import FormField, FormState
-from app.core.http import Answer, DateOfBirth
+from app.core.http import Answer, DateOfBirth, HostName
 from app.core.models import CheckInMethod, ChosenBy, Customer, Plan, Shift
 from app.core.parent_approvals import Delivery
 from app.core.permissions import Permission, Role
@@ -773,9 +773,20 @@ class ManualCheckInRequest(BaseModel):
     staff with ``plans.choose`` may send one; an instructor leaves it out
     and gets single entry when nothing covers the customer (decision
     0017). For a special group's member, who has no single entry, every
-    role sends one."""
+    role sends one.
+
+    ``host_name``: whose guest the customer is (decision 0074), when this
+    check-in records a new single entry: with ``single_entry``, or with no
+    plan from an instructor. Ignored if the customer is already covered."""
 
     plan: Plan | None = None
+    host_name: HostName | None = None
+
+    @model_validator(mode="after")
+    def _host_only_with_single_entry(self) -> Self:
+        if self.host_name is not None and self.plan not in (None, Plan.SINGLE_ENTRY):
+            raise ValueError("only a single entry has a host")
+        return self
 
 
 class CoveringPlan(Answer):

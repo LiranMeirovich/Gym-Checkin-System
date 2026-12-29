@@ -3,7 +3,8 @@ choice"; decisions 0004, 0017, 0032).
 
 - ``POST /api/customers/{id}/check-in`` (``checkins.manual``, every role):
   check the customer in as the logged-in staff member. The same order as
-  the phone: health form, the 4-hour repeat, a plan for this month.
+  the phone: health form, the 4-hour repeat, a plan for this month. A
+  guest's new single entry may come with their host's name.
 
   - 200 ``checked_in`` or ``already_checked_in``, with the plan covering
     this month or the punch card that paid (decision 0042). An active
@@ -254,7 +255,9 @@ def check_in(
 ) -> CheckedIn | JSONResponse:
     customer = customer_or_404(db, customer_id)
     try:
-        result = check_in_manually(db, customer, by=login.staff, plan=body.plan)
+        result = check_in_manually(
+            db, customer, by=login.staff, plan=body.plan, host=body.host_name
+        )
     except PlanNotAllowedError:
         return JSONResponse(CheckInForbidden().model_dump(), status.HTTP_403_FORBIDDEN)
     except GymClosedError as refused:
