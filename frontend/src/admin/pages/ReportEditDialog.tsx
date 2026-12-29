@@ -1,7 +1,9 @@
 // Changing what one customer pays in a month's report, before it's approved
 // (app/core/report_edits.py): the new amount and why, or back to the
-// calculated amount. The server checks everything and generates the report
-// again; the Reports screen then waits for it, as for its own Regenerate.
+// calculated amount. The reason goes out with the report, in its files'
+// note column (app/core/report_files.py), so the dialog says so. The server
+// checks everything and generates the report again; the Reports screen then
+// waits for it, as for its own Regenerate.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type Schemas } from "../backend/client";
 import { Field } from "../layout/ui";
@@ -151,11 +153,16 @@ export function ReportEditDialog({
           <Field id="edit-reason" label="סיבה" error={reasonError}>
             <textarea
               id="edit-reason"
+              aria-describedby="edit-reason-sent"
               maxLength={MAX_REASON}
               value={reason}
               disabled={outdated}
               onChange={(event) => setReason(event.target.value)}
             />
+            <span id="edit-reason-sent" className={ui.muted}>
+              הסיבה נשלחת עם הדוח, בעמודה &quot;הערה&quot;. אל תכתבו בה מידע
+              פרטי, ובמיוחד לא מידע רפואי.
+            </span>
           </Field>
           {error && <p role="alert">{error}</p>}
           {!outdated && (

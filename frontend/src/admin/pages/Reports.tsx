@@ -557,7 +557,7 @@ function Rows({
 }
 
 /** What the customer pays. If a manager changed it, also the calculated
- * amount, the reason and who; the recipients' files have none of that. */
+ * amount, the reason and who; the recipients' files have only the reason. */
 function Payment({ row }: { row: Row }) {
   const { edit } = row;
   if (edit === null) {
