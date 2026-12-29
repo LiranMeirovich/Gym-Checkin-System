@@ -149,18 +149,11 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
 10. ~~Notes in the sent report~~: done (decision 0073). The report's Excel and PDF have a "הערה" column with the reason a manager changed the amount, and the edit window says the reason is sent.
    - **On the server:** deploy it before anyone edits December's report (possible from 1 January 2027). Before that, look at November and earlier on the Reports screen: a reason typed there as private appears if that month is generated or emailed again.
    - Open a real report's Excel file in Excel itself and check that a long note wraps and its row grows.
-   - For 11: a row's note is decided only in `note()` (`app/core/report_files.py`), for both files.
-11. **Guest entry** (כניסת אורח; decided 2026-12-24; protected areas: plans, check-in, report; schema, needs `/migration`). Best live by 1 January 2027: a guest who comes before it is in January's report with no host. After 10.
-   - **On the phone:** a guest scans the QR and does everything as usual (sign-up, health form). On the plan screen, right under "כניסה חד פעמית", a "כניסת אורח" button opens a new screen where they type their host's name and confirm.
-   - It's a normal single entry, at the same price, with the host's name kept beside it. The host's name is free text: nothing checks that they're a member, the host isn't told, and a guest can't look up members.
-   - **One host for the month:** the plan screen shows only on the month's first visit, so later visits that month count under the same host.
-   - **At the desk:** the check-in dialog has an optional host name when the check-in records a single entry, for a guest without a phone, instructors included.
-   - **In the report,** sent files included, the guest shows as "כניסה חד פעמית" with a note in the "הערה" column, like "אורח של ישראל ישראלי". Staff also see the host on the guest's page.
-   - **Managers (and the owner) correct or add a host's name** until the month's report is approved; logged.
-   - Special groups' members don't get the button, since they have no single entry.
-   - Decide in planning: what a row shows when it has both a host and a changed amount's reason, and what happens to the host when the manager changes the guest to monthly.
+11. ~~Guest entry~~: done (decision 0074). "כניסת אורח" on the phone's plan screen, an optional host at the desk check-in, the host on the customer's page (the owner and managers change it until the month's report is approved) and in the report's "הערה" column.
+   - **On the server:** deploy it before 1 January 2027, with 9 and 10 (back up first: a migration adds a table). A guest who comes before that is in January's report with no host, unless a manager adds it on their page.
+   - Tell the manager to look over the "הערה" column before approving: a guest can type any name, and it's sent.
 
-After 11 (decided 2026-12-29), numbered after the later ones below but built before them:
+Next (decided 2026-12-29), numbered after the later ones below but built before them:
 
 16. **From single entry to a punch card** (protected areas: plans, punch cards). The owner and managers switch a customer on כניסה חד פעמית to a punch card on the customer's page, in the current month.
    - **They pay** the month's single entries so far, plus the card's price. The report adds the two up.
