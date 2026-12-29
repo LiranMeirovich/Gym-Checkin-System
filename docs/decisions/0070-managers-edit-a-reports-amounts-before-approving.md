@@ -1,6 +1,6 @@
 # 0070. Managers edit a report's amounts before approving it
 
-- Status: Accepted; built in December 2026 (amends 0044, 0045)
+- Status: Accepted; built in December 2026 (amends 0044, 0045; what the recipients see is amended by 0073)
 - Date: 2026-12-23
 
 ## Context

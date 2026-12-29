@@ -334,15 +334,16 @@ The dashboard shows where last month's report stands (generated, emailed, approv
 
 **Columns** (one row per customer who had a plan or a punch card that month; decision 0044)
 
-| First name | Last name | Plan | Payment (₪) | Subscription ends |
-| --- | --- | --- | --- | --- |
-| Dana | Levi | Monthly | Monthly price | 31 Oct 2026 |
-| Yossi | Cohen | Single entry | 3 × single-entry price (check-ins not charged to a card) | (empty) |
-| Maya | Katz | Punch card | Punch card price (month it was bought) | 28 Feb 2027 (bought in December: the card's last valid day) |
-| Noa | Friedman | Punch card (shared card of Maya Katz) | 0 | 28 Feb 2027 |
-| Avi | Peretz | Punch card + Monthly | Card price + monthly price (the card ran out mid-month) | 31 Oct 2026 (the latest plan's end) |
+| First name | Last name | Plan | Payment (₪) | Subscription ends | Note |
+| --- | --- | --- | --- | --- | --- |
+| Dana | Levi | Monthly | Monthly price | 31 Oct 2026 | (empty) |
+| Yossi | Cohen | Single entry | 3 × single-entry price (check-ins not charged to a card) | (empty) | (empty) |
+| Maya | Katz | Punch card | Punch card price (month it was bought) | 28 Feb 2027 (bought in December: the card's last valid day) | (empty) |
+| Noa | Friedman | Punch card (shared card of Maya Katz) | 0 | 28 Feb 2027 | (empty) |
+| Avi | Peretz | Punch card + Monthly | Card price + monthly price (the card ran out mid-month) | 31 Oct 2026 (the latest plan's end) | (empty) |
+| Rina | Shalev | Monthly | The amount a manager entered | 31 Oct 2026 | The manager's reason |
 
-Payment uses the price saved on each customer's choice or card, never the price table. A customer with two plans in one month gets one row: the plans in the order they were made, the payments added up, and the latest plan's end date. There's no total row, on the screen or in the files (the developer's call). Special groups' members come after everyone else, in a section under each group's name, by the group they were in when the month ended (decision 0069). An amount a manager changed shows on the screen with the calculated amount crossed out, the reason and who changed it; the files and the email have only the final amount (decision 0070).
+Payment uses the price saved on each customer's choice or card, never the price table. A customer with two plans in one month gets one row: the plans in the order they were made, the payments added up, and the latest plan's end date. There's no total row, on the screen or in the files (the developer's call). Special groups' members come after everyone else, in a section under each group's name, by the group they were in when the month ended (decision 0069). An amount a manager changed shows on the screen with the calculated amount crossed out, the reason and who changed it; the files have the final amount, with the reason in the note column, which is empty for everyone else, and never the calculated amount or who changed it (decisions 0070, 0073). The edit window tells the manager that the reason is sent, so nothing private belongs in it.
 
 **Format and storage**
 
