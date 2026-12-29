@@ -64,6 +64,7 @@ There are three roles. Staff (the manager and instructors) each have their own l
 | View the contents of a health form | No | Yes |
 | Edit a customer's date of birth (decides who signs the health form) | No | Yes |
 | Change or clear a plan already chosen | No | Yes |
+| Add, change or remove a guest's host after the check-in, until the month's report is approved (decision 0074) | No | Yes |
 | Deactivate a customer (customers are never deleted; adding their phone again brings them back) | No | Yes |
 | See prices, upcoming changes and the price history | Yes | Yes |
 | Edit prices | No | Yes |
@@ -231,6 +232,18 @@ A punch card is 15 entries bought for one price; each check-in uses one entry, a
 - Joining or leaving a group doesn't touch what's already bought. The manager can correct this month's plan; a punch card keeps its price.
 - The report lists each group in its own section (see Monthly report).
 
+**Guests** (כניסת אורח, decision 0074)
+
+A guest is an ordinary customer on single entry, at the ordinary price, with the name of the member who brought them kept beside it.
+
+- **On the phone**, "כניסת אורח" sits right under single entry on the plan page. It opens a screen that asks for the host's name (required) and says that all the month's visits count under this host; confirming checks the guest in. Special groups' members don't see it, since they have no single entry.
+- **At the desk**, the check-in dialog has an optional host field when the check-in records a new single entry, for a guest without a phone. Instructors have it too.
+- **The name is free text**, up to 60 characters. Nothing checks that the host is a member, the host isn't told, and a guest can't look members up.
+- **One host for the month**, because the plan is chosen once a month.
+- Every role sees the host on the guest's page, beside this month's plan and in the plan history. The owner and managers can add, change or remove it there until that month's report is approved; each change is logged. If the report was already prepared, the page asks to prepare it again.
+- **Changed to monthly**, the guest has no host any more; it stays in the plan history. Changed back to single entry, the host is typed again. A correction that only updates the single-entry price keeps it.
+- The report names the host in its note column (see Monthly report).
+
 ## Health form
 
 Every customer needs a valid signed health declaration before they can train. Without one the gym isn't insured, so this is the one thing that blocks a check-in.
@@ -278,7 +291,7 @@ Before the launch (the pilot, decision 0071) none of this applies: an under-18 s
 
 ## Data model
 
-One SQLite file (`gym.db`, WAL mode) with twenty-six tables (`punch_cards` added in milestone 5, decisions 0042, 0043; its two partner tables by decision 0057; `checkin_cancellations` by decision 0065; `parent_forms` and `parent_form_emails` by decision 0067; `customer_groups` and `customer_group_changes` by decision 0069). All timestamps are stored in UTC and shown in Israel local time, so daylight-saving switches never shift a check-in. Money is stored in whole agorot (integers), never as floats.
+One SQLite file (`gym.db`, WAL mode) with twenty-eight tables (`punch_cards` added in milestone 5, decisions 0042, 0043; its two partner tables by decision 0057; `checkin_cancellations` by decision 0065; `parent_forms` and `parent_form_emails` by decision 0067; `customer_groups` and `customer_group_changes` by decision 0069; `guest_hosts` by decision 0074). All timestamps are stored in UTC and shown in Israel local time, so daylight-saving switches never shift a check-in. Money is stored in whole agorot (integers), never as floats.
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
@@ -288,6 +301,7 @@ One SQLite file (`gym.db`, WAL mode) with twenty-six tables (`punch_cards` added
 | `device_sessions` | id, customer\_id, token\_hash (unique), user\_agent, created\_at, last\_seen\_at, revoked\_at | One row per linked phone; at most 3 active per customer |
 | `link_codes` | id, customer\_id, code\_hash, created\_by, created\_at, expires\_at, used\_at | 6-digit code, 15-minute expiry, single use; only the customer's newest code counts |
 | `plan_choices` | id, customer\_id, plan (monthly / single\_entry; NULL for "no plan"), start\_month, end\_month, unit\_price\_agorot (nullable), chosen\_at, chosen\_by (customer / staff), staff\_user\_id (nullable), replaces\_id (nullable, unique) | Every choice covers one month (end\_month = start\_month, decision 0058). Append-only (triggers refuse UPDATE and DELETE): a correction is a new row pointing at the one it replaces, from the same start month, and a choice is active while nothing replaces it (decision 0025). A "no plan" row (no plan or price) clears the choice it replaces and covers nothing (decision 0026) |
+| `guest_hosts` | id, plan\_choice\_id, host\_name (NULL: removed), staff\_user\_id (nullable: the customer's phone), created\_at | Whose guest a single-entry customer is (decision 0074). Append-only; the newest row for a choice counts, and a trigger refuses one on another plan |
 | `prices` | id, plan (monthly / tri\_monthly / single\_entry / punch\_card), for\_groups, amount\_agorot, valid\_from\_month, created\_at | The manager's price table and its history; rows are only added. `for_groups` marks the special groups' prices; a CHECK refuses one for single entry (decision 0069). The row with the latest valid\_from\_month up to a month applies, and the newest row among those for the same month wins |
 | `punch_cards` | id, customer\_id, price\_agorot, bought\_month, expires\_on, bought\_at, bought\_by (customer / staff), staff\_user\_id (nullable) | One row per card bought (decisions 0042, 0043). The price is copied in; `expires_on` is the 1st of the third month after it was bought (decision 0059; a CHECK ties it to bought\_month). Append-only; the balance is never stored |
 | `punch_card_partners` | id, punch\_card\_id, customer\_id (the partner), staff\_user\_id, created\_at | A card shared with one partner, linked by staff (decision 0057). Append-only; triggers refuse the buyer as partner and a second link while one isn't removed |
@@ -317,6 +331,7 @@ One SQLite file (`gym.db`, WAL mode) with twenty-six tables (`punch_cards` added
 - A second check-in by the same customer within 4 hours of their last recorded one, in the same month, is ignored (shown as "already checked in") and doesn't count as an extra single entry or punch-card entry: leaving and coming back is one visit. The window runs from the last recorded visit, so a repeat doesn't extend it. The first visit of a month is never a repeat of the evening before (decisions 0032, 0063).
 - A check-in is cancelled only by the owner or a manager, only from this month or from last month until its report is approved, and never changed: a `checkin_cancellations` row is added (decision 0065).
 - A report's amounts are edited only until any generation of its month is approved, always with a reason, and a report missing an edit can't be approved (decision 0070).
+- A guest's host is changed only until any generation of its month is approved, and a report with an outdated host can't be approved (decision 0074).
 - Staff PINs (6–12 digits) are stored as Argon2id hashes, and 5 wrong PINs in a row (each within 15 minutes of the last) lock that account for 5 minutes; the SMTP password is kept in the OS secret store or an environment variable (TBD), not in the database.
 
 ## Monthly report
@@ -341,9 +356,10 @@ The dashboard shows where last month's report stands (generated, emailed, approv
 | Maya | Katz | Punch card | Punch card price (month it was bought) | 28 Feb 2027 (bought in December: the card's last valid day) | (empty) |
 | Noa | Friedman | Punch card (shared card of Maya Katz) | 0 | 28 Feb 2027 | (empty) |
 | Avi | Peretz | Punch card + Monthly | Card price + monthly price (the card ran out mid-month) | 31 Oct 2026 (the latest plan's end) | (empty) |
+| Tal | Mizrahi | Single entry | 1 × single-entry price | (empty) | Guest of Dana Levi |
 | Rina | Shalev | Monthly | The amount a manager entered | 31 Oct 2026 | The manager's reason |
 
-Payment uses the price saved on each customer's choice or card, never the price table. A customer with two plans in one month gets one row: the plans in the order they were made, the payments added up, and the latest plan's end date. There's no total row, on the screen or in the files (the developer's call). Special groups' members come after everyone else, in a section under each group's name, by the group they were in when the month ended (decision 0069). An amount a manager changed shows on the screen with the calculated amount crossed out, the reason and who changed it; the files have the final amount, with the reason in the note column, which is empty for everyone else, and never the calculated amount or who changed it (decisions 0070, 0073). The edit window tells the manager that the reason is sent, so nothing private belongs in it.
+Payment uses the price saved on each customer's choice or card, never the price table. A customer with two plans in one month gets one row: the plans in the order they were made, the payments added up, and the latest plan's end date. There's no total row, on the screen or in the files (the developer's call). Special groups' members come after everyone else, in a section under each group's name, by the group they were in when the month ended (decision 0069). An amount a manager changed shows on the screen with the calculated amount crossed out, the reason and who changed it; the files have the final amount, with the reason in the note column, and never the calculated amount or who changed it (decisions 0070, 0073). The edit window tells the manager that the reason is sent, so nothing private belongs in it. A guest's note names their host ("אורח של …"), before the reason if there is one; the screen shows it under the plan (decision 0074). Everyone else's note is empty.
 
 **Format and storage**
 
