@@ -13,6 +13,7 @@ from app.core.models.checkins import (
 from app.core.models.customer_groups import CustomerGroup, CustomerGroupChange
 from app.core.models.customers import Customer
 from app.core.models.doctor_notes import DoctorNote, ImageType
+from app.core.models.guest_hosts import GuestHost
 from app.core.models.health_form_acceptances import HealthFormAcceptance
 from app.core.models.health_forms import HealthForm
 from app.core.models.opening_hours import (
@@ -57,6 +58,7 @@ __all__ = [
     "DeviceSession",
     "DoctorNote",
     "EmailOutcome",
+    "GuestHost",
     "HealthForm",
     "HealthFormAcceptance",
     "ImageType",

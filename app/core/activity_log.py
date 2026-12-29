@@ -60,6 +60,9 @@ class Action(StrEnum):
     # A choice replaced by another plan, or cleared by a "no plan" row.
     PLAN_CORRECT = "plan.correct"
     PLAN_CLEAR = "plan.clear"
+    # The manager added, changed or removed the host of a guest on single
+    # entry (decision 0074).
+    PLAN_SET_HOST = "plan.set_host"
 
     # The manager bought a punch card for a customer at a manual check-in.
     # A customer's own purchase on their phone isn't logged.
