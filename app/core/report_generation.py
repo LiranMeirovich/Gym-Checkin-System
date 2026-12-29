@@ -176,6 +176,7 @@ def to_json(report: MonthReport) -> str:
                 "ends_on": None if row.ends_on is None else row.ends_on.isoformat(),
                 "shared_card_of": list(row.shared_card_of),
                 "group": row.group,
+                "host": row.host,
                 "edit": None if row.edit is None else asdict(row.edit),
             }
             for row in report.rows
@@ -202,6 +203,8 @@ def from_json(month: Month, text: str) -> MonthReport:
                 shared_card_of=tuple(row.get("shared_card_of", [])),
                 # Snapshots from before special groups have none.
                 group=row.get("group"),
+                # Snapshots from before guests' hosts have none.
+                host=row.get("host"),
                 # Snapshots from before report edits have none.
                 edit=RowEdit(**row["edit"]) if row.get("edit") else None,
             )

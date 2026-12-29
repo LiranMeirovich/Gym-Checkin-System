@@ -55,7 +55,7 @@ from app.core.models import (
     StaffUser,
 )
 from app.core.months import Month
-from app.core.reports import has_every_edit
+from app.core.reports import has_every_edit, has_every_host
 
 logger = logging.getLogger(__name__)
 
@@ -88,8 +88,9 @@ class ReportChangedError(ValueError):
 
 class ReportOutdatedError(ValueError):
     """A check-in of the month was cancelled after the generation was made
-    (requested change 7), or it lacks an edit made since (its rebuild
-    failed): generate it again before approving."""
+    (requested change 7), it lacks an edit made since (its rebuild failed),
+    or a guest's host was changed since (decision 0074): generate it again
+    before approving."""
 
 
 class GenerationRunningError(RuntimeError):
@@ -266,8 +267,11 @@ def start_approve_and_send(
     check_newest(db, month, report_id)
     if _cancelled_since(db, month, report_id):
         raise ReportOutdatedError(f"a check-in of {month} was cancelled since")
-    if not _has_every_edit(db, month, report_id):
+    saved = report_generation.from_json(month, db.get_one(Report, report_id).rows_json)
+    if not has_every_edit(db, saved):
         raise ReportOutdatedError(f"an amount of {month} was edited since")
+    if not has_every_host(db, saved):
+        raise ReportOutdatedError(f"a guest's host in {month} was changed since")
     current = status(db, month)
     if current.approval is not None:
         raise AlreadyApprovedError(f"report {report_id} is approved already")
@@ -408,11 +412,6 @@ def _cancelled_since(db: Session, month: Month, report_id: int) -> bool:
             )
         )
     )
-
-
-def _has_every_edit(db: Session, month: Month, report_id: int) -> bool:
-    row = db.get_one(Report, report_id)
-    return has_every_edit(db, report_generation.from_json(month, row.rows_json))
 
 
 def _newest_report_id(db: Session, month: Month) -> int | None:

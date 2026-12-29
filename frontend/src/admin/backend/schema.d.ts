@@ -2539,7 +2539,8 @@ export interface components {
          * @description 409. ``report_changed``: ``report_id`` isn't the month's newest
          *     generation (it was regenerated, or never generated).
          *     ``report_outdated``: a check-in of the month was cancelled, or a
-         *     payment edited, after this generation was made; generate it again first.
+         *     payment or a guest's host changed, after this generation was made;
+         *     generate it again first.
          *     ``already_generating``: the month is being generated now.
          *     ``already_sending``: an email for the month is going out now.
          *     ``already_approved``: this generation was approved before.
@@ -2642,7 +2643,8 @@ export interface components {
          *     it's a punch card shared with this customer, else ``None``; it's empty
          *     when none is (decision 0057). ``group`` is the special group they were in
          *     when the month ended, or ``None``; the rows come sorted by it, ``None``
-         *     first, for a section each. ``payment_agorot`` is what they pay; ``edit``
+         *     first, for a section each. ``host`` is whose guest they were, on the
+         *     month's single entry (decision 0074). ``payment_agorot`` is what they pay; ``edit``
          *     is set when a manager changed it.
          */
         ReportRowAnswer: {
@@ -2662,6 +2664,8 @@ export interface components {
             shared_card_of: (string | null)[];
             /** Group */
             group: string | null;
+            /** Host */
+            host: string | null;
             edit: components["schemas"]["ReportRowEditAnswer"] | null;
         };
         /**

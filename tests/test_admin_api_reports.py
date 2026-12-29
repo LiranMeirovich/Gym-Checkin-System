@@ -261,6 +261,7 @@ def test_generating_answers_202_then_the_preview_shows_the_snapshot(
             "ends_on": "2026-12-31",
             "shared_card_of": [],
             "group": None,
+            "host": None,
             "edit": None,
         },
         {
@@ -272,6 +273,7 @@ def test_generating_answers_202_then_the_preview_shows_the_snapshot(
             "ends_on": "2026-11-30",
             "shared_card_of": [],
             "group": "Made-up group",
+            "host": None,
             "edit": None,
         },
     ]

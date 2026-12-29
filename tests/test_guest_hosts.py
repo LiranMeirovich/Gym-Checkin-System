@@ -12,7 +12,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import checkins, months
+from app.core import checkins, months, report_delivery
 from app.core.activity_log import Action
 from app.core.checkins import check_in_by_phone, check_in_manually
 from app.core.db import get_engine
@@ -24,6 +24,7 @@ from app.core.guest_hosts import (
     host_of,
     hosts_of,
 )
+from app.core.gym_settings import update_gym_settings
 from app.core.models import (
     ActivityLogEntry,
     ChosenBy,
@@ -43,6 +44,7 @@ from app.core.months import Month
 from app.core.permissions import Role
 from app.core.plans import ChoiceReplacedError, correct_plan, covering_choice
 from app.core.report_edits import ReportApprovedError
+from app.core.report_generation import generate, latest
 
 NOW = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
 NOV = Month(2026, 11)
@@ -399,3 +401,35 @@ def test_a_host_row_cant_be_changed_or_deleted(
     db.flush()
     with pytest.raises(IntegrityError, match="guest_hosts is append-only"):
         db.execute(text(statement))
+
+
+@pytest.mark.parametrize("name", [HOST, None])
+def test_a_report_with_an_old_host_cant_be_approved_until_generated_again(
+    db: Session, customer: Customer, manager: StaffUser, name: str | None
+) -> None:
+    update_gym_settings(db, {"report_recipients": ["accounts@example.com"]}, by=manager)
+    choice = add_choice(db, customer, month=OCT)
+    set_host(db, choice, "Dana Katz", by=manager)
+    db.commit()
+    generate(OCT, by=manager)
+    outdated = newest_report(db)
+
+    assert set_host(db, choice, name, by=manager) == OCT
+    db.commit()
+    with pytest.raises(report_delivery.ReportOutdatedError):
+        report_delivery.start_approve_and_send(db, OCT, outdated, by=manager)
+
+    generate(OCT, by=manager)
+    report_delivery.start_approve_and_send(db, OCT, newest_report(db), by=manager)
+    saved = latest(db, OCT)
+    assert saved is not None
+    assert [row.host for row in saved.report.rows] == [name]
+    # Lets go of the month's claim, as a refused request does.
+    db.rollback()
+
+
+def newest_report(db: Session) -> int:
+    db.rollback()
+    report_id = report_delivery.status(db, OCT).report_id
+    assert report_id is not None
+    return report_id

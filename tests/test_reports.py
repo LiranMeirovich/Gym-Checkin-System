@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.core.db import get_engine
+from app.core.guest_hosts import add_host
 from app.core.models import (
     CARD_ENTRIES,
     CheckIn,
@@ -32,7 +33,7 @@ from app.core.models import (
 from app.core.months import Month
 from app.core.permissions import Role
 from app.core.punch_cards import buy_card, expiry_for
-from app.core.reports import MonthReport, ReportRow, calculate
+from app.core.reports import MonthReport, ReportRow, calculate, has_every_host
 from tests.conftest import use_launch_month
 
 OCT = Month(2026, 10)
@@ -724,3 +725,48 @@ def test_a_partners_cancelled_visit_makes_no_shared_card_row(
     report = calculate(db, NOV)
 
     assert [row.customer_id for row in report.rows] == [noa.id]
+
+
+# --- Guests (decision 0074) ----------------------------------------------
+
+
+def test_a_guests_row_names_the_host_and_charges_the_same(
+    db: Session, staff: StaffUser
+) -> None:
+    guest, other = add_customer(db, "Noa"), add_customer(db, "Yossi")
+    for customer in (guest, other):
+        choose(db, customer, Plan.SINGLE_ENTRY, NOV, SINGLE)
+        visit(db, customer, staff, at(NOV, 5))
+    last_month = choose(db, other, Plan.SINGLE_ENTRY, OCT, SINGLE)
+    choice = db.query(PlanChoice).filter_by(customer_id=guest.id).one()
+    add_host(db, choice, "Dana Katz", by=None)
+    add_host(db, last_month, "Maya Katz", by=None)
+
+    rows = {row.first_name: row for row in calculate(db, NOV).rows}
+
+    assert rows["Noa"].host == "Dana Katz"
+    # A host counts for their own month only.
+    assert rows["Yossi"].host is None
+    assert rows["Noa"].payment_agorot == rows["Yossi"].payment_agorot == SINGLE
+
+
+def test_a_guest_moved_to_monthly_has_no_host(db: Session) -> None:
+    guest = add_customer(db)
+    single = choose(db, guest, Plan.SINGLE_ENTRY, NOV, SINGLE)
+    add_host(db, single, "Dana Katz", by=None)
+    choose(db, guest, Plan.MONTHLY, NOV, MONTHLY, replaces=single)
+
+    assert only_row(calculate(db, NOV)).host is None
+
+
+def test_a_host_added_changed_or_removed_later_makes_a_report_outdated(
+    db: Session,
+) -> None:
+    guest = add_customer(db)
+    choice = choose(db, guest, Plan.SINGLE_ENTRY, NOV, SINGLE)
+    for host in ("Dana Katz", "Maya Katz", None):
+        before = calculate(db, NOV)
+        assert has_every_host(db, before)
+        add_host(db, choice, host, by=None)
+        assert not has_every_host(db, before)
+        assert has_every_host(db, calculate(db, NOV))

@@ -321,6 +321,7 @@ def _row(row: ReportRow) -> ReportRowAnswer:
         ends_on=row.ends_on,
         shared_card_of=list(row.shared_card_of),
         group=row.group,
+        host=row.host,
         edit=None
         if edit is None
         else ReportRowEditAnswer(

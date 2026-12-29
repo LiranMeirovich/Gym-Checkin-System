@@ -75,6 +75,24 @@ def test_a_note_is_the_reason_the_amount_was_changed() -> None:
     assert note(ROWS[0]) == ""
 
 
+def test_a_guests_note_names_the_host_before_the_reason() -> None:
+    guest = replace(ROWS[1], host="ישראל ישראלי")
+
+    assert note(guest) == "אורח של ישראל ישראלי"
+    assert note(edited(guest, "שולם מראש")) == "אורח של ישראל ישראלי; שולם מראש"
+    # The plan and the amount say nothing about it.
+    assert plan_names(guest) == "כניסה חד פעמית"
+    report = MonthReport(NOV, (guest,))
+    sheet = sheet_of(excel(report))
+    assert [cell.value for cell in sheet[4]][2:] == [
+        "כניסה חד פעמית",
+        120,
+        None,
+        "אורח של ישראל ישראלי",
+    ]
+    assert pdf(report).startswith(b"%PDF")
+
+
 # --- Excel ---------------------------------------------------------------
 
 
