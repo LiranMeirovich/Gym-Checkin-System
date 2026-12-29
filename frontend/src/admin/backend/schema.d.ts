@@ -316,6 +316,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customers/{customer_id}/plan/host": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Host */
+        post: operations["change_host_api_customers__customer_id__plan_host_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/punch-cards/{card_id}/partner": {
         parameters: {
             query?: never;
@@ -1647,6 +1664,36 @@ export interface components {
             error: "invalid_name" | "name_taken";
         };
         /**
+         * GuestHostRefused
+         * @description 409. ``not_single_entry``: another plan, which has no host.
+         *     ``choice_replaced``: corrected or cleared since. ``report_approved``:
+         *     the month's report was approved. Nothing was saved.
+         */
+        GuestHostRefused: {
+            /**
+             * Error
+             * @enum {string}
+             */
+            error: "not_single_entry" | "choice_replaced" | "report_approved";
+        };
+        /** GuestHostRequest */
+        GuestHostRequest: {
+            /** Choice Id */
+            choice_id: number;
+            /** Host Name */
+            host_name: string | null;
+        };
+        /**
+         * GuestHostSaved
+         * @description The updated plan status, and the month whose report must be generated
+         *     again before it's approved, if it already was generated.
+         */
+        GuestHostSaved: {
+            plan: components["schemas"]["PlanStatus"];
+            /** Report To Regenerate */
+            report_to_regenerate: string | null;
+        };
+        /**
          * GymSettingsAnswer
          * @description The current settings. ``problems`` lists the settings whose stored
          *     value is broken: each shows its default here, and saving the form
@@ -2151,6 +2198,10 @@ export interface components {
          *
          *     A "no plan" row (``plan`` and ``unit_price_agorot`` both ``None``)
          *     cleared the choice it replaces; it's never ``covering``.
+         *
+         *     ``host_name`` is whose guest the customer is, on a single entry only
+         *     (decision 0074). ``host_editable``: staff with ``plans.correct`` may
+         *     change it now (still in force, its month's report not approved).
          */
         PlanChoiceRow: {
             /** Id */
@@ -2175,6 +2226,10 @@ export interface components {
             replaces_id: number | null;
             /** Replaced By Id */
             replaced_by_id: number | null;
+            /** Host Name */
+            host_name: string | null;
+            /** Host Editable */
+            host_editable: boolean;
         };
         /**
          * PlanConflict
@@ -4041,6 +4096,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CorrectionConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_host_api_customers__customer_id__plan_host_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestHostRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestHostSaved"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotLoggedIn"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestHostRefused"];
                 };
             };
             /** @description Validation Error */

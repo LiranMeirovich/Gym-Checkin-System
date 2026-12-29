@@ -38,6 +38,7 @@ export const ACTION_NAMES: Record<string, string> = {
   "plan.choose": "מסלול נבחר",
   "plan.correct": "מסלול תוקן",
   "plan.clear": "מסלול בוטל",
+  "plan.set_host": "מארח/ת של אורח שונה",
   "punch_card.buy": "כרטיסייה נמכרה",
   "punch_card.link_partner": "שותף נוסף לכרטיסייה",
   "punch_card.remove_partner": "שותף הוסר מהכרטיסייה",

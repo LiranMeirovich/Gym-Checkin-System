@@ -376,7 +376,11 @@ class PlanChoiceRow(Answer):
     corrected or cleared it, if any (then it's no longer in force).
 
     A "no plan" row (``plan`` and ``unit_price_agorot`` both ``None``)
-    cleared the choice it replaces; it's never ``covering``."""
+    cleared the choice it replaces; it's never ``covering``.
+
+    ``host_name`` is whose guest the customer is, on a single entry only
+    (decision 0074). ``host_editable``: staff with ``plans.correct`` may
+    change it now (still in force, its month's report not approved)."""
 
     id: int
     plan: ChosenPlan | None
@@ -388,6 +392,8 @@ class PlanChoiceRow(Answer):
     staff_name: str | None
     replaces_id: int | None
     replaced_by_id: int | None
+    host_name: str | None
+    host_editable: bool
 
 
 class PlanOption(Answer):
@@ -532,6 +538,29 @@ class CorrectionConflict(Answer):
         "choice_replaced", "month_covered", "punch_card_active", "customer_inactive"
     ]
     choice_id: int | None = None
+
+
+class GuestHostRequest(BaseModel):
+    # The single entry the host belongs to.
+    choice_id: int = Field(ge=1, le=MAX_ID)
+    # The host's name, or ``None`` (sent explicitly) to remove it.
+    host_name: HostName | None
+
+
+class GuestHostSaved(Answer):
+    """The updated plan status, and the month whose report must be generated
+    again before it's approved, if it already was generated."""
+
+    plan: PlanStatus
+    report_to_regenerate: MonthText | None
+
+
+class GuestHostRefused(Answer):
+    """409. ``not_single_entry``: another plan, which has no host.
+    ``choice_replaced``: corrected or cleared since. ``report_approved``:
+    the month's report was approved. Nothing was saved."""
+
+    error: Literal["not_single_entry", "choice_replaced", "report_approved"]
 
 
 # ── Linked phones ───────────────────────────────────────────────────────

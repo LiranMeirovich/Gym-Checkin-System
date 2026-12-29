@@ -8,6 +8,8 @@
 // with them; on the buyer's page the manager shares it with a partner
 // (decision 0057, CardPartner). A card comes before this month's plan:
 // a partner linked during a single-entry month uses the card.
+// A guest's host (decision 0074) shows beside the plan and in the history,
+// where the owner and managers change it (GuestHostDialog).
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -25,6 +27,7 @@ import ui from "../layout/ui.module.css";
 import { StatusBadge } from "../../shared/Status";
 import styles from "./CustomerPlan.module.css";
 import { CardPartner } from "./CardPartner";
+import { GuestHostDialog } from "./GuestHostDialog";
 
 type PlanStatus = Schemas["PlanStatus"];
 type PlanChoice = Schemas["PlanChoiceRow"];
@@ -134,6 +137,11 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
           <>
             <StatusBadge tone="ok">יש מסלול</StatusBadge>
             <strong>{describe(covering)}</strong>
+            {covering.host_name && (
+              <span className={ui.muted}>
+                אורח של <bdi>{covering.host_name}</bdi>
+              </span>
+            )}
           </>
         ) : (
           <>
@@ -177,7 +185,11 @@ export function CustomerPlan({ customer }: { customer: Customer }) {
             לשנות אותו.
           </p>
         ))}
-      <History choices={data.history} />
+      <History
+        customer={customer}
+        choices={data.history}
+        canEditHost={can(session, "plans.correct")}
+      />
       <Cards cards={data.punch_cards} />
     </section>
   );
@@ -446,11 +458,49 @@ function state(choice: PlanChoice): string {
   return "בתוקף";
 }
 
-function History({ choices }: { choices: PlanChoice[] }) {
+function History({
+  customer,
+  choices,
+  canEditHost,
+}: {
+  customer: Customer;
+  choices: PlanChoice[];
+  canEditHost: boolean;
+}) {
+  const queryClient = useQueryClient();
+  // The single entry whose host is being changed.
+  const [editing, setEditing] = useState<PlanChoice | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [regenerate, setRegenerate] = useState<string | null>(null);
   if (choices.length === 0) return null;
   return (
     <div className={ui.subsection}>
       <h3>היסטוריית מסלולים</h3>
+      {saved && <p role="status">השינוי נשמר.</p>}
+      {regenerate && (
+        <p role="alert">
+          הדוח של {formatMonth(regenerate)} כבר הוכן: יש להכין אותו מחדש לפני
+          השליחה.
+        </p>
+      )}
+      {editing && (
+        <GuestHostDialog
+          customerId={customer.id}
+          name={`${customer.first_name} ${customer.last_name}`}
+          choice={editing}
+          onSaved={(answer) => {
+            queryClient.setQueryData(planKey(customer.id), answer.plan);
+            setSaved(true);
+            setRegenerate(answer.report_to_regenerate);
+          }}
+          onRefused={() =>
+            void queryClient.invalidateQueries({
+              queryKey: planKey(customer.id),
+            })
+          }
+          onClose={() => setEditing(null)}
+        />
+      )}
       <div className={ui.flushTable}>
         <table>
           <thead>
@@ -473,6 +523,26 @@ function History({ choices }: { choices: PlanChoice[] }) {
                 </td>
                 <td>
                   {choice.plan === null ? "ללא מסלול" : PLAN_NAMES[choice.plan]}
+                  {choice.host_name && (
+                    <div className={ui.muted}>
+                      אורח של <bdi>{choice.host_name}</bdi>
+                    </div>
+                  )}
+                  {canEditHost && choice.host_editable && (
+                    <button
+                      type="button"
+                      className={styles.hostButton}
+                      onClick={() => {
+                        setSaved(false);
+                        setRegenerate(null);
+                        setEditing(choice);
+                      }}
+                    >
+                      {choice.host_name === null
+                        ? "הוספת מארח/ת"
+                        : "עריכת מארח/ת"}
+                    </button>
+                  )}
                 </td>
                 <td>
                   {choice.unit_price_agorot === null

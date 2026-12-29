@@ -31,6 +31,7 @@ import { nextOpeningText } from "../../shared/openingHours";
 import { useSession } from "../session";
 import { fetchStatus } from "./CustomerHealthForm";
 import { describe, fetchPlan } from "./CustomerPlan";
+import { HOST_NAME_MAX_LENGTH } from "./GuestHostDialog";
 import {
   NoConnection,
   NO_CONNECTION_TRY_AGAIN,
@@ -44,9 +45,6 @@ type CheckedIn = Schemas["CheckedIn"];
 type PlanOption = Schemas["PlanOption"];
 
 const PRICE_NOT_SET = "המחיר לא נקבע. יש להזין אותו במסך המחירים.";
-
-// app/core/guest_hosts.py has the same limit.
-const HOST_NAME_MAX_LENGTH = 60;
 
 type Props = {
   customerId: number;

@@ -23,11 +23,14 @@ from app.core.models import (
     CheckInMethod,
     ChosenBy,
     Customer,
+    DeliveryKind,
     Plan,
     PlanChoice,
     Price,
     PunchCard,
     PunchCardPartner,
+    Report,
+    ReportDelivery,
     StaffUser,
 )
 from app.core.months import Month
@@ -136,6 +139,13 @@ class Staff:
         return self.client.post(
             f"/api/customers/{customer_id}/plan/corrections",
             json=json,
+            headers=self.headers,
+        )
+
+    def host(self, customer_id: int, choice_id: int, name: str | None):
+        return self.client.post(
+            f"/api/customers/{customer_id}/plan/host",
+            json={"choice_id": choice_id, "host_name": name},
             headers=self.headers,
         )
 
@@ -250,6 +260,8 @@ def test_a_choice_answers_with_the_updated_status(
         "staff_name": "מנהלת",
         "replaces_id": None,
         "replaced_by_id": None,
+        "host_name": None,
+        "host_editable": False,
     }
     # The gym's local time, with its offset.
     chosen_at = datetime.fromisoformat(covering["chosen_at"])
@@ -466,6 +478,8 @@ def test_clearing_answers_with_a_no_plan_row(
         "staff_name": "מנהלת",
         "replaces_id": period,
         "replaced_by_id": None,
+        "host_name": None,
+        "host_editable": False,
     }
     assert old["replaced_by_id"] == cleared["id"]
     # The month is free again.
@@ -967,3 +981,118 @@ def test_an_instructor_cannot_choose_on_a_members_page(
     answer = as_instructor.post(customer.id, {"plan": "monthly", "month": "2026-11"})
 
     assert answer.status_code == 403
+
+
+# A guest's host (decision 0074)
+
+
+def test_the_manager_names_changes_and_removes_a_host(
+    as_manager: Staff, customer: Customer, prices: None
+) -> None:
+    choice = as_manager.choose(customer.id, "single_entry")
+    before = as_manager.get(customer.id).json()["covering"]
+    assert (before["host_name"], before["host_editable"]) == (None, True)
+
+    for typed, stored in ((" Yossi  Cohen", "Yossi Cohen"), (None, None)):
+        answer = as_manager.host(customer.id, choice, typed)
+
+        assert answer.status_code == 200
+        body = answer.json()
+        assert body["report_to_regenerate"] is None
+        assert body["plan"]["covering"]["host_name"] == stored
+        assert body["plan"]["history"][0]["host_name"] == stored
+        assert as_manager.get(customer.id).json() == body["plan"]
+
+
+def test_an_instructor_sees_the_host_but_cant_change_it(
+    client: TestClient,
+    manager: StaffUser,
+    instructor: StaffUser,
+    customer: Customer,
+    prices: None,
+) -> None:
+    as_manager = Staff(client, manager)
+    choice = as_manager.choose(customer.id, "single_entry")
+    as_manager.host(customer.id, choice, "Yossi Cohen")
+    as_instructor = Staff(client, instructor)
+
+    covering = as_instructor.get(customer.id).json()["covering"]
+    assert covering["host_name"] == "Yossi Cohen"
+    assert as_instructor.host(customer.id, choice, "Maya Katz").status_code == 403
+
+
+def test_a_host_is_refused_on_another_plan_or_a_replaced_choice(
+    as_manager: Staff, customer: Customer, prices: None
+) -> None:
+    single = as_manager.choose(customer.id, "single_entry")
+    as_manager.host(customer.id, single, "Yossi Cohen")
+    corrected = as_manager.correct(
+        customer.id, {"replaces_id": single, "plan": "monthly"}
+    ).json()
+    # The host stays with the old choice, in the history only.
+    assert corrected["covering"]["host_name"] is None
+    assert corrected["history"][1]["host_name"] == "Yossi Cohen"
+
+    for choice, error in (
+        (corrected["covering"]["id"], "not_single_entry"),
+        (single, "choice_replaced"),
+    ):
+        answer = as_manager.host(customer.id, choice, "Maya Katz")
+        assert (answer.status_code, answer.json()) == (409, {"error": error})
+
+
+def test_last_months_host_until_its_report_is_approved(
+    as_manager: Staff, manager: StaffUser, customer: Customer, db: Session
+) -> None:
+    october = Month(2026, 10)
+    choice = PlanChoice(
+        customer_id=customer.id,
+        plan=Plan.SINGLE_ENTRY,
+        start_month=october,
+        end_month=october,
+        unit_price_agorot=4000,
+        chosen_by=ChosenBy.CUSTOMER,
+    )
+    report = Report(
+        month=october,
+        rows_json="[]",
+        generated_at=datetime(2026, 11, 1, 6, tzinfo=UTC),
+    )
+    db.add_all([choice, report])
+    db.commit()
+
+    saved = as_manager.host(customer.id, choice.id, "Yossi Cohen")
+    assert saved.json()["report_to_regenerate"] == "2026-10"
+
+    db.add(
+        ReportDelivery(
+            report_id=report.id,
+            kind=DeliveryKind.APPROVAL,
+            staff_user_id=manager.id,
+        )
+    )
+    db.commit()
+    refused = as_manager.host(customer.id, choice.id, "Maya Katz")
+    assert (refused.status_code, refused.json()) == (
+        409,
+        {"error": "report_approved"},
+    )
+    [row] = as_manager.get(customer.id).json()["history"]
+    assert (row["host_name"], row["host_editable"]) == ("Yossi Cohen", False)
+
+
+def test_a_host_of_another_customers_choice_is_404_and_a_blank_one_422(
+    as_manager: Staff, customer: Customer, prices: None, db: Session
+) -> None:
+    choice = as_manager.choose(customer.id, "single_entry")
+    other = Customer(
+        first_name="Dana",
+        last_name="Katz",
+        phone="+972501234560",
+        date_of_birth=date(1990, 5, 1),
+    )
+    db.add(other)
+    db.commit()
+
+    assert as_manager.host(other.id, choice, "Yossi Cohen").status_code == 404
+    assert as_manager.host(customer.id, choice, "  ").status_code == 422

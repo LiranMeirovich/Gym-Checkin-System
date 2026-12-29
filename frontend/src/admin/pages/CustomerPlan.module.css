@@ -7,3 +7,13 @@
 .danger:hover {
   background: var(--stop-tint);
 }
+
+/* A guest's host, changed from under the plan's name: the table has no room
+ * for a column of its own. */
+.hostButton {
+  display: block;
+  margin-block-start: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-s);
+  white-space: nowrap;
+}
