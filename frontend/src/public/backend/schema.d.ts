@@ -228,9 +228,14 @@ export interface components {
          *     chosen for this month, or ``punch_card`` to buy a card and use its
          *     first entry. Ignored if a plan or an active card already covers them.
          *     Leave it out for a plain check-in.
+         *
+         *     ``host_name``: whose guest they are, only with ``single_entry``
+         *     (decision 0074). Free text, kept with the plan; ignored with it.
          */
         CheckInRequest: {
             plan?: components["schemas"]["Plan"] | null;
+            /** Host Name */
+            host_name?: string | null;
         };
         /**
          * CheckedIn

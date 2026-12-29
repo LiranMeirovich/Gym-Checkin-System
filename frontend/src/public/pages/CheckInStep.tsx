@@ -5,13 +5,14 @@
 // signing up and signing the form. If no plan or punch
 // card covers the customer, the plan page shows the plans and the punch
 // card with their prices; tapping one asks to confirm it, and confirming
-// chooses it (or buys the card) and checks in, in the same request.
+// chooses it (or buys the card) and checks in, in the same request. "כניסת
+// אורח" is a single entry too, with the host's name typed on its own screen.
 //
 // The server decides everything: a refusal for the health form sends the
 // page back to the form, a 401 back to the link form. Outside the opening
 // hours nothing is recorded: the page says the gym is closed, when it
 // opens again and shows the week's hours picture (requested change 6).
-import { useState } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, type Schemas } from "../backend/client";
 import { formatDay } from "../../shared/dates";
@@ -32,6 +33,10 @@ import { useBranding } from "../branding";
 import { useHideTopBar } from "../Layout";
 import styles from "./Phone.module.css";
 
+const GUEST_ENTRY = "כניסת אורח";
+// app/core/guest_hosts.py has the same limit.
+const HOST_NAME_MAX_LENGTH = 60;
+
 type CheckedIn = Schemas["CheckedIn"];
 type PlanRequired = Schemas["PlanRequired"];
 type PlanOffer = Schemas["PlanOffer"];
@@ -45,9 +50,12 @@ type Answer =
   | { kind: "health_form_required"; status: HealthFormStatus }
   | { kind: "not_linked" };
 
-async function sendCheckIn(plan: Plan | null): Promise<Answer> {
+/** What the customer confirmed on the plan page; `host_name` for a guest. */
+type Choice = { plan: Plan; host_name?: string };
+
+async function sendCheckIn(choice: Choice | null): Promise<Answer> {
   const { data, error, response } = await api.POST("/api/check-in", {
-    body: plan === null ? {} : { plan },
+    body: choice ?? {},
   });
   if (data) return { kind: "checked_in", answer: data };
   if (response.status === 401) return { kind: "not_linked" };
@@ -142,9 +150,9 @@ export function CheckInStep({
         firstName={firstName}
         answer={result.answer}
         priceGone={priceGone}
-        onChoose={(plan) => {
+        onChoose={(choice) => {
           setPriceGone(false);
-          checkIn.mutate(plan);
+          checkIn.mutate(choice);
         }}
       />
     );
@@ -341,12 +349,24 @@ function PlanPage({
   firstName: string;
   answer: PlanRequired;
   priceGone: boolean;
-  onChoose: (plan: Plan) => void;
+  onChoose: (choice: Choice) => void;
 }) {
   // The option tapped, waiting for Confirm; nothing is sent until then.
   const [tapped, setTapped] = useState<PlanOffer | null>(null);
+  // The guest screen is open, with single entry's offer.
+  const [guest, setGuest] = useState<PlanOffer | null>(null);
   const month = formatMonth(answer.month);
   const anyPrice = answer.options.some((o) => o.price_agorot !== null);
+  if (guest !== null && guest.price_agorot !== null) {
+    return (
+      <GuestPage
+        firstName={firstName}
+        price={priceText(guest, guest.price_agorot, answer.month)}
+        onConfirm={(host_name) => onChoose({ plan: guest.plan, host_name })}
+        onBack={() => setGuest(null)}
+      />
+    );
+  }
   if (tapped !== null && tapped.price_agorot !== null) {
     return (
       <>
@@ -362,7 +382,7 @@ function PlanPage({
           className={styles.confirm}
           onSubmit={(event) => {
             event.preventDefault();
-            onChoose(tapped.plan);
+            onChoose({ plan: tapped.plan });
           }}
         >
           <button type="submit" className={styles.wide}>
@@ -396,23 +416,124 @@ function PlanPage({
       )}
       <ul className={styles.plans}>
         {answer.options.map((option) => (
-          <li key={option.plan}>
-            <button
-              type="button"
-              className={styles.plan}
-              disabled={option.price_agorot === null}
-              onClick={() => setTapped(option)}
-            >
-              <span className={styles.planName}>{PLAN_NAMES[option.plan]}</span>
-              <span className={styles.planPrice}>
-                {option.price_agorot === null
-                  ? "המחיר עדיין לא נקבע"
-                  : priceText(option, option.price_agorot, answer.month)}
-              </span>
-            </button>
-          </li>
+          <Fragment key={option.plan}>
+            <PlanButton
+              name={PLAN_NAMES[option.plan]}
+              option={option}
+              month={answer.month}
+              onTap={() => setTapped(option)}
+            />
+            {/* Not offered to a special group's member: they have no
+                single entry. */}
+            {option.plan === "single_entry" && (
+              <PlanButton
+                name={GUEST_ENTRY}
+                option={option}
+                month={answer.month}
+                onTap={() => setGuest(option)}
+              />
+            )}
+          </Fragment>
         ))}
       </ul>
+    </>
+  );
+}
+
+function PlanButton({
+  name,
+  option,
+  month,
+  onTap,
+}: {
+  name: string;
+  option: PlanOffer;
+  month: string;
+  onTap: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        className={styles.plan}
+        disabled={option.price_agorot === null}
+        onClick={onTap}
+      >
+        <span className={styles.planName}>{name}</span>
+        <span className={styles.planPrice}>
+          {option.price_agorot === null
+            ? "המחיר עדיין לא נקבע"
+            : priceText(option, option.price_agorot, month)}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** A guest types their host's name; confirming checks them in on single
+ * entry. Free text: nothing says whether the host is a member. */
+function GuestPage({
+  firstName,
+  price,
+  onConfirm,
+  onBack,
+}: {
+  firstName: string;
+  price: string;
+  onConfirm: (hostName: string) => void;
+  onBack: () => void;
+}) {
+  const [host, setHost] = useState("");
+  const [missing, setMissing] = useState(false);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const name = host.trim();
+    // Only spaces: the browser's "required" check lets them through.
+    if (name === "") setMissing(true);
+    else onConfirm(name);
+  }
+
+  return (
+    <>
+      <p className={styles.lead}>שלום, {firstName}</p>
+      <h1 className={styles.heading}>{GUEST_ENTRY}</h1>
+      <form onSubmit={submit} autoComplete="off">
+        <div className={styles.panel}>
+          <p className={styles.planPrice}>{price}</p>
+          <p className={styles.field}>
+            <label htmlFor="host-name">שם המארח/ת</label>
+            <input
+              id="host-name"
+              value={host}
+              maxLength={HOST_NAME_MAX_LENGTH}
+              required
+              aria-invalid={missing ? true : undefined}
+              aria-describedby={
+                missing ? "host-name-error host-name-note" : "host-name-note"
+              }
+              onChange={(event) => {
+                setHost(event.target.value);
+                setMissing(false);
+              }}
+            />
+            {missing && (
+              <span id="host-name-error" role="alert">
+                יש למלא את שם המארח/ת.
+              </span>
+            )}
+          </p>
+          <p id="host-name-note">השם יישמר לכל הכניסות שלך החודש.</p>
+        </div>
+        <div className={styles.confirm}>
+          <button type="submit" className={styles.wide}>
+            אישור
+          </button>
+          <button type="button" className={styles.wide} onClick={onBack}>
+            חזרה
+          </button>
+        </div>
+      </form>
     </>
   );
 }

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core import checkins, health_forms, months, phone_links, punch_cards
 from app.core.db import get_engine
 from app.core.groups import add_group, set_group
+from app.core.guest_hosts import host_of
 from app.core.health_forms import expires_on
 from app.core.models import (
     CheckIn,
@@ -330,6 +331,47 @@ def test_choosing_a_plan_checks_in_with_it(
     [choice] = db.scalars(select(PlanChoice)).all()
     assert choice.chosen_by is ChosenBy.CUSTOMER
     assert len(visits(db)) == 1
+
+
+def test_a_guest_checks_in_with_their_hosts_name(
+    linked: TestClient, db: Session, valid_form: None, prices: None
+) -> None:
+    answer = linked.post(
+        "/api/check-in",
+        json={"plan": "single_entry", "host_name": "  ישראל   ישראלי "},
+        headers=SAME_ORIGIN,
+    )
+
+    assert answer.status_code == 200
+    assert answer.json()["plan"]["plan"] == "single_entry"
+    choice = db.scalars(select(PlanChoice)).one()
+    assert choice.unit_price_agorot == 4000
+    assert host_of(db, choice) == "ישראל ישראלי"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"plan": "single_entry", "host_name": "  "},
+        {"plan": "single_entry", "host_name": "x" * 61},
+        # Only a single entry has a host.
+        {"plan": "monthly", "host_name": "Yossi Cohen"},
+        {"plan": "punch_card", "host_name": "Yossi Cohen"},
+        {"host_name": "Yossi Cohen"},
+    ],
+)
+def test_a_bad_host_name_is_refused_and_nothing_is_recorded(
+    linked: TestClient,
+    db: Session,
+    valid_form: None,
+    prices: None,
+    body: dict[str, str],
+) -> None:
+    answer = linked.post("/api/check-in", json=body, headers=SAME_ORIGIN)
+
+    assert answer.status_code == 422
+    assert db.scalars(select(CheckIn)).all() == []
+    assert db.scalars(select(PlanChoice)).all() == []
 
 
 def test_tri_monthly_is_no_longer_a_plan(
