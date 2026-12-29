@@ -25,4 +25,4 @@ Managers can change what a customer pays in a report, and must give a reason (de
 - A reason typed as private for an earlier month appears if that month is generated again, or emailed, after this is deployed: check those months on the Reports screen first.
 - Files already saved get the column only when their month is generated again. The amounts of a past month never change.
 - In the PDF, a note near the 200-character limit makes its row about nine lines tall, and letters Heebo lacks print blank.
-- Characters Excel can't store (some pasted from Word) become spaces in the files, so they can't stop a report from being made.
+- In the files a note is always one paragraph: line breaks, and characters Excel can't store (some pasted from Word), become spaces, so they can't stop a report from being made. The managers' screen keeps the reason as typed.

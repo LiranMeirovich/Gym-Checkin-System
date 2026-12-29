@@ -19,6 +19,7 @@ print blank.
 """
 
 import io
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -62,6 +63,10 @@ HEADINGS = ("שם פרטי", "שם משפחה", "מנוי", "תשלום (₪)", 
 
 _FAMILY = "Heebo"
 
+# What an Excel file can't hold: openpyxl refuses the first set, and lets the
+# second through into a file that doesn't open.
+_NOT_IN_EXCEL = re.compile(f"{ILLEGAL_CHARACTERS_RE.pattern}|[\ufffe\uffff]")
+
 
 def file_name(month: Month, extension: str) -> str:
     """``report-2026-11.xlsx`` for ``extension`` ``xlsx``."""
@@ -87,11 +92,12 @@ def plan_names(row: ReportRow) -> str:
 
 def note(row: ReportRow) -> str:
     """What the "הערה" column says: why a manager changed the amount, empty
-    when nobody did. Characters Excel can't hold (Word's line break, pasted)
-    become spaces: openpyxl refuses them, and the report wouldn't be made."""
+    when nobody did. Always one paragraph: a reason with many line breaks
+    would be taller than a page, and the PDF couldn't be made. Characters
+    Excel can't hold (Word's line break, pasted) become spaces too."""
     if row.edit is None:
         return ""
-    return ILLEGAL_CHARACTERS_RE.sub(" ", row.edit.reason)
+    return " ".join(_NOT_IN_EXCEL.sub(" ", row.edit.reason).split())
 
 
 # --- Excel ---------------------------------------------------------------

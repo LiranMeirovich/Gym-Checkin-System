@@ -101,10 +101,11 @@ def test_a_note_is_never_a_formula() -> None:
     assert (sheet["F4"].value, sheet["F4"].data_type) == ("=1+1", "s")
 
 
-def test_a_note_pasted_with_control_characters_still_makes_the_files() -> None:
-    report = MonthReport(NOV, (edited(ROWS[0], "Half\x0ba month\nPaid"),))
+def test_a_note_pasted_with_characters_excel_cant_hold_still_makes_the_files() -> None:
+    reason = "Half\x0ba\ufffemonth\uffff\nPaid"
+    report = MonthReport(NOV, (edited(ROWS[0], reason),))
 
-    assert sheet_of(excel(report))["F4"].value == "Half a month\nPaid"
+    assert sheet_of(excel(report))["F4"].value == "Half a month Paid"
     assert pdf(report).startswith(b"%PDF")
 
 
@@ -201,6 +202,14 @@ def test_a_long_report_runs_onto_more_pages() -> None:
     )
 
     assert pages(pdf(MonthReport(NOV, rows))) > 1
+
+
+def test_a_note_with_many_line_breaks_is_one_paragraph() -> None:
+    # As lines, it would be taller than a page, which fpdf2 refuses.
+    row = edited(ROWS[0], "a\n" * 99 + "b")
+
+    assert note(row) == "a " * 99 + "b"
+    assert pages(pdf(MonthReport(NOV, (row,)))) == 1
 
 
 def test_the_longest_notes_render() -> None:
