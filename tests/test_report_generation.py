@@ -316,6 +316,7 @@ def test_the_snapshot_reads_back_the_same() -> None:
                 date(2027, 1, 31),
                 shared_card_of=(None, "Noa Katz"),
                 group="קבוצה",
+                host="ישראל ישראלי",
                 edit=RowEdit(12000, "כניסת ניסיון", "Dana", True),
             ),
         ),
@@ -327,7 +328,7 @@ def test_the_snapshot_reads_back_the_same() -> None:
     assert "דנה" in text  # kept as Hebrew, not \u escapes
 
 
-def test_a_snapshot_from_before_shared_cards_groups_and_edits_reads_with_none() -> None:
+def test_a_snapshot_from_before_newer_fields_reads_with_none() -> None:
     text = (
         '[{"customer_id": 1, "first_name": "Noa", "last_name": "Katz",'
         ' "plans": ["punch_card"], "payment_agorot": 50000,'
@@ -338,6 +339,7 @@ def test_a_snapshot_from_before_shared_cards_groups_and_edits_reads_with_none() 
 
     assert row.shared_card_of == ()
     assert row.group is None
+    assert row.host is None
     assert row.edit is None
 
 

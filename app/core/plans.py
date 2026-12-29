@@ -44,6 +44,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core.activity_log import Action, Target, record
 from app.core.customers import CustomerInactiveError
 from app.core.groups import in_a_group
+from app.core.guest_hosts import add_host, host_of
 from app.core.models import (
     ChosenBy,
     Customer,
@@ -216,7 +217,13 @@ def choose_plan(
 
 
 def choose_plan_at_check_in(
-    db: Session, customer: Customer, plan: Plan, month: Month, *, by: StaffUser
+    db: Session,
+    customer: Customer,
+    plan: Plan,
+    month: Month,
+    *,
+    by: StaffUser,
+    host: str | None = None,
 ) -> PlanChoice:
     """Staff member ``by`` chooses ``plan`` for ``customer`` from ``month``,
     as part of a manual check-in (``app.core.checkins``). Logged like any
@@ -226,19 +233,28 @@ def choose_plan_at_check_in(
     the same "now" as the visit, so it isn't checked against the clock
     again (as with ``choose_plan_by_customer``).
 
+    ``host`` is the host's name when the customer is a guest on single entry
+    (``app.core.guest_hosts``).
+
     Raises ``CustomerInactiveError``, ``NotAChoiceError``,
     ``PunchCardActiveError``, ``MonthCoveredError`` or ``PriceNotSetError``,
-    checked in that order.
+    checked in that order, or what ``add_host()`` raises.
     """
     choice = _new_choice(db, customer, plan, month, by=by)
-    record(
-        db, by, Action.PLAN_CHOOSE, Target.PLAN_CHOICE, choice.id, after=_logged(choice)
-    )
+    after = _logged(choice)
+    if host is not None:
+        after["host_name"] = add_host(db, choice, host, by=by)
+    record(db, by, Action.PLAN_CHOOSE, Target.PLAN_CHOICE, choice.id, after=after)
     return choice
 
 
 def choose_plan_by_customer(
-    db: Session, customer: Customer, plan: Plan, month: Month
+    db: Session,
+    customer: Customer,
+    plan: Plan,
+    month: Month,
+    *,
+    host: str | None = None,
 ) -> PlanChoice:
     """``customer`` chooses ``plan`` themselves, on their phone, from
     ``month`` (design doc: "The monthly choice"). The same rules as a staff
@@ -247,16 +263,20 @@ def choose_plan_by_customer(
     ``month`` is the month of the check-in this choice comes with, worked
     out by the caller from the same "now" as the check-in itself. Reading
     the clock again here could land in the next month at midnight, and
-    give the visit's month no plan (``app.core.checkins``).
+    give the visit's month no plan (``app.core.checkins``). ``host`` is the
+    host's name when they're a guest on single entry.
 
     Not written to the activity log: the log is for staff changes, and the
     customer acting for themselves is not one (as with linking a phone).
 
     Raises ``CustomerInactiveError``, ``NotAChoiceError``,
     ``PunchCardActiveError``, ``MonthCoveredError`` or ``PriceNotSetError``,
-    checked in that order.
+    checked in that order, or what ``add_host()`` raises.
     """
-    return _new_choice(db, customer, plan, month, by=None)
+    choice = _new_choice(db, customer, plan, month, by=None)
+    if host is not None:
+        add_host(db, choice, host, by=None)
+    return choice
 
 
 def _new_choice(
@@ -299,7 +319,8 @@ def correct_plan(
 ) -> PlanChoice:
     """Replace ``customer``'s ``choice`` with ``plan`` from the same start
     month, at this month's price, or clear it with a
-    "no plan" row if ``plan`` is ``None``. Returns the new row.
+    "no plan" row if ``plan`` is ``None``. Returns the new row. A guest's
+    host stays only from single entry to single entry (a new price).
 
     Raises ``CustomerInactiveError``, ``NotAChoiceError``,
     ``PunchCardActiveError``, ``ChoiceReplacedError``,
@@ -357,6 +378,11 @@ def correct_plan(
         )
     db.add(new)
     db.flush()
+    after = {**_logged(new), "replaces_id": choice.id}
+    if new.plan is Plan.SINGLE_ENTRY:
+        host = host_of(db, choice)
+        if host is not None:
+            after["host_name"] = add_host(db, new, host, by=by)
     record(
         db,
         by,
@@ -364,7 +390,7 @@ def correct_plan(
         Target.PLAN_CHOICE,
         new.id,
         before={"id": choice.id, **_logged(choice)},
-        after={**_logged(new), "replaces_id": choice.id},
+        after=after,
     )
     return new
 

@@ -983,3 +983,29 @@ def test_an_edit_stops_the_report_edits_downgrade(alembic_config: Config) -> Non
         command.downgrade(alembic_config, GROUP_PRICES)
 
     assert current_revision() == REPORT_EDITS
+
+
+# --- Guest hosts (2783a10cd480) ---
+
+GUEST_HOSTS = "2783a10cd480"
+
+
+def test_a_host_stops_the_guest_hosts_downgrade(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, GUEST_HOSTS)
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql(SEED_CUSTOMER)
+        connection.exec_driver_sql(
+            "INSERT INTO plan_choices (customer_id, plan, start_month, end_month,"
+            " unit_price_agorot, chosen_at, chosen_by) VALUES"
+            " (1, 'single_entry', '2026-12', '2026-12', 4000,"
+            " '2026-12-20 09:00:00.000000', 'customer')"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO guest_hosts (plan_choice_id, host_name, created_at)"
+            " VALUES (1, 'Yossi Cohen', '2026-12-20 09:00:00.000000')"
+        )
+
+    with pytest.raises(RuntimeError, match="can't remove guest hosts"):
+        command.downgrade(alembic_config, REPORT_EDITS)
+
+    assert current_revision() == GUEST_HOSTS

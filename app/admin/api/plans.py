@@ -18,6 +18,11 @@ React shows:
   answering with the updated status. Manager only (``plans.correct``). A
   choice that isn't this customer's is a 404; the refusals are a 400 or a
   409, and save nothing.
+- ``POST /api/customers/{id}/plan/host``: name, change or remove (``null``)
+  the host of a guest on single entry (decision 0074), answering with the
+  updated status and the month whose report must be generated again, if any.
+  Manager only (``plans.correct``). A choice that isn't this customer's is a
+  404; the refusals are a 409.
 """
 
 from typing import Annotated
@@ -31,6 +36,9 @@ from app.admin.api.schemas import (
     CorrectionConflict,
     CorrectionRefused,
     CustomerName,
+    GuestHostRefused,
+    GuestHostRequest,
+    GuestHostSaved,
     NotLoggedIn,
     PlanChoiceRequest,
     PlanChoiceRow,
@@ -47,6 +55,8 @@ from app.core.card_partners import current_partner, has_used_card
 from app.core.clock import to_local
 from app.core.customers import CustomerInactiveError
 from app.core.db import DbSession
+from app.core.guest_host_edits import host_editable, set_host
+from app.core.guest_hosts import HostNotAllowedError, hosts_of
 from app.core.models import Customer, Plan, PlanChoice
 from app.core.months import Month
 from app.core.permissions import Permission
@@ -57,6 +67,7 @@ from app.core.punch_cards import (
     card_history,
     valid_until_for,
 )
+from app.core.report_edits import ReportApprovedError
 
 router = APIRouter(
     prefix="/customers/{customer_id}/plan",
@@ -127,17 +138,59 @@ def correct(
     return status_of(db, customer)
 
 
+@router.post(
+    "/host",
+    response_model=GuestHostSaved,
+    responses={status.HTTP_409_CONFLICT: {"model": GuestHostRefused}},
+)
+def change_host(
+    customer_id: CustomerId,
+    body: GuestHostRequest,
+    db: DbSession,
+    login: CanCorrect,
+) -> GuestHostSaved | JSONResponse:
+    customer = customer_or_404(db, customer_id)
+    choice = core.choice_of(db, customer, body.choice_id)
+    if choice is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    try:
+        month = set_host(db, choice, body.host_name, by=login.staff)
+    except HostNotAllowedError:
+        return _host_refused("not_single_entry")
+    except core.ChoiceReplacedError:
+        return _host_refused("choice_replaced")
+    except ReportApprovedError:
+        return _host_refused("report_approved")
+    return GuestHostSaved(
+        plan=status_of(db, customer),
+        report_to_regenerate=None if month is None else str(month),
+    )
+
+
+def _host_refused(error: str) -> JSONResponse:
+    answer = GuestHostRefused.model_validate({"error": error})
+    return JSONResponse(answer.model_dump(), status.HTTP_409_CONFLICT)
+
+
 def status_of(db: DbSession, customer: Customer) -> PlanStatus:
     """The customer's plan status, as every plan and card route answers."""
     overview = core.plan_overview(db, customer)
     active = active_card(db, customer)
+    hosts = hosts_of(db, [choice.id for choice in overview.history])
+    editable = host_editable(db, overview.history)
+    # The covering choice is one of the history's.
+    rows = {
+        choice.id: _row(
+            choice,
+            overview.replaced_by,
+            host_name=hosts.get(choice.id),
+            host_editable=choice.id in editable,
+        )
+        for choice in overview.history
+    }
     return PlanStatus(
         current_month=str(overview.current_month),
-        covering=(
-            None
-            if overview.covering is None
-            else _row(overview.covering, overview.replaced_by)
-        ),
+        covering=None if overview.covering is None else rows[overview.covering.id],
         # Nothing is corrected while a card counts (a partner's single
         # entry included, decision 0057).
         correctable=overview.correctable and active is None,
@@ -146,7 +199,7 @@ def status_of(db: DbSession, customer: Customer) -> PlanStatus:
             core.check_in_options(db, customer, overview.current_month),
             overview.current_month,
         ),
-        history=[_row(choice, overview.replaced_by) for choice in overview.history],
+        history=list(rows.values()),
         punch_card=None if active is None else _card_row(db, active),
         punch_cards=[_card_row(db, card) for card in card_history(db, customer)],
     )
@@ -190,7 +243,13 @@ def _card_row(db: DbSession, balance: CardBalance) -> PunchCardRow:
     )
 
 
-def _row(choice: PlanChoice, replaced_by: dict[int, int]) -> PlanChoiceRow:
+def _row(
+    choice: PlanChoice,
+    replaced_by: dict[int, int],
+    *,
+    host_name: str | None,
+    host_editable: bool,
+) -> PlanChoiceRow:
     return PlanChoiceRow(
         id=choice.id,
         plan=choice.plan,
@@ -202,6 +261,8 @@ def _row(choice: PlanChoice, replaced_by: dict[int, int]) -> PlanChoiceRow:
         staff_name=None if choice.staff is None else choice.staff.display_name,
         replaces_id=choice.replaces_id,
         replaced_by_id=replaced_by.get(choice.id),
+        host_name=host_name,
+        host_editable=host_editable,
     )
 
 

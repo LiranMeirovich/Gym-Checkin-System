@@ -8,7 +8,9 @@
 // phone. An active card pays with an entry, whoever checks in. With no plan
 // and no card, the manager picks a plan or sells a card; an instructor's
 // check-in records single entry (decisions 0017, 0042), except for a special
-// group's member: they have no single entry, so every role picks. No valid
+// group's member: they have no single entry, so every role picks. When the
+// check-in will record a new single entry, an optional field takes the
+// host's name, for a guest without a phone (decision 0074). No valid
 // health form, no check-in (decision 0004).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,10 +31,12 @@ import { nextOpeningText } from "../../shared/openingHours";
 import { useSession } from "../session";
 import { fetchStatus } from "./CustomerHealthForm";
 import { describe, fetchPlan } from "./CustomerPlan";
+import { HOST_NAME_MAX_LENGTH } from "./GuestHostDialog";
 import {
   NoConnection,
   NO_CONNECTION_TRY_AGAIN,
 } from "../../shared/NoConnection";
+import { Field } from "../layout/ui";
 import ui from "../layout/ui.module.css";
 import { StatusBadge } from "../../shared/Status";
 import styles from "./CheckInDialog.module.css";
@@ -135,6 +139,7 @@ function CheckInBody({
     queryFn: () => fetchPlan(customerId),
   });
   const [picked, setPicked] = useState<Plan | null>(null);
+  const [host, setHost] = useState("");
   const [result, setResult] = useState<CheckedIn | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -151,6 +156,28 @@ function CheckInBody({
   // picks for them too. The server checks it again.
   const picks = manager || singleEntry === undefined;
 
+  // This check-in records a new single entry, so it may name a host.
+  const newSingleEntry =
+    !plan.data.covering &&
+    !plan.data.punch_card &&
+    (picks ? picked === "single_entry" : true);
+  const hostField = newSingleEntry && (
+    <Field id="host-name" label="אורח של (לא חובה)">
+      <input
+        id="host-name"
+        autoComplete="off"
+        maxLength={HOST_NAME_MAX_LENGTH}
+        value={host}
+        onChange={(event) => setHost(event.target.value)}
+        // The dialog opens with the cursor here, in an optional field:
+        // Enter still confirms, as it does on the button.
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !sending) void checkIn();
+        }}
+      />
+    </Field>
+  );
+
   async function checkIn() {
     setMessage(null);
     setSending(true);
@@ -159,7 +186,10 @@ function CheckInBody({
         "/api/customers/{customer_id}/check-in",
         {
           params: { path: { customer_id: customerId } },
-          body: picks && picked ? { plan: picked } : {},
+          body: {
+            ...(picks && picked && { plan: picked }),
+            ...(newSingleEntry && host.trim() && { host_name: host.trim() }),
+          },
         },
       );
       if (data) {
@@ -266,7 +296,9 @@ function CheckInBody({
         onPick={setPicked}
         sending={sending}
         onSubmit={checkIn}
-      />
+      >
+        {hostField}
+      </PlanPicker>
     );
   } else if (singleEntry.amount_agorot === null) {
     action = <p role="alert">{PRICE_NOT_SET}</p>;
@@ -277,6 +309,7 @@ function CheckInBody({
           אין מסלול לחודש הזה: תירשם {PLAN_NAMES.single_entry} (
           {formatShekels(singleEntry.amount_agorot)}).
         </p>
+        {hostField}
         <CheckInSubmit sending={sending} onClick={checkIn} />
       </>
     );
@@ -339,19 +372,22 @@ function CheckInSubmit({
 }
 
 /** The staff member's pick for a month with no plan: a plan, or a punch card,
- * at its price. One without a price can't be picked. */
+ * at its price. One without a price can't be picked. `children` go between
+ * the options and the button. */
 function PlanPicker({
   options,
   picked,
   onPick,
   sending,
   onSubmit,
+  children,
 }: {
   options: PlanOption[];
   picked: Plan | null;
   onPick: (plan: Plan) => void;
   sending: boolean;
   onSubmit: () => Promise<void>;
+  children?: ReactNode;
 }) {
   return (
     <>
@@ -377,6 +413,7 @@ function PlanPicker({
           ))}
         </div>
       </fieldset>
+      {children}
       <CheckInSubmit
         sending={sending}
         disabled={picked === null}

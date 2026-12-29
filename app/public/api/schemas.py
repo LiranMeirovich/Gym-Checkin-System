@@ -2,14 +2,20 @@
 TypeScript types are generated from these (through the OpenAPI spec)."""
 
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, StrictBool, StringConstraints
+from pydantic import (
+    BaseModel,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 
 from app.core.checkins import Outcome
 from app.core.health_form_pdf import SIGNATURE_MAX_BYTES
 from app.core.health_forms import FormField, FormState, Gender
-from app.core.http import Answer, DateOfBirth
+from app.core.http import Answer, DateOfBirth, HostName
 from app.core.models import Plan
 
 # Base64 grows bytes by 4/3, plus the "data:image/png;base64," prefix.
@@ -250,9 +256,19 @@ class CheckInRequest(BaseModel):
     """``plan``: the option the customer confirmed on the plan page: a plan
     chosen for this month, or ``punch_card`` to buy a card and use its
     first entry. Ignored if a plan or an active card already covers them.
-    Leave it out for a plain check-in."""
+    Leave it out for a plain check-in.
+
+    ``host_name``: whose guest they are, only with ``single_entry``
+    (decision 0074). Free text, kept with the plan; ignored with it."""
 
     plan: Plan | None = None
+    host_name: HostName | None = None
+
+    @model_validator(mode="after")
+    def _host_only_with_single_entry(self) -> Self:
+        if self.host_name is not None and self.plan is not Plan.SINGLE_ENTRY:
+            raise ValueError("only a single entry has a host")
+        return self
 
 
 # The plans a month is chosen for: a punch card never covers a month.

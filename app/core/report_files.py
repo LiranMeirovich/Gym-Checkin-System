@@ -10,7 +10,8 @@ the group's name. Money stays whole agorot until it's written: Excel gets
 an exact ``Decimal`` in shekels, the PDF the same text as the screens
 (₪250, ₪19.90).
 
-The note is why a manager changed the amount, and the recipients see it.
+The note is whose guest the customer was (decision 0074) and why a manager
+changed the amount, and the recipients see both.
 The calculated amount and who changed it are never in the files.
 
 The PDF uses fpdf2 with uharfbuzz shaping and the bundled Heebo font, as
@@ -91,13 +92,18 @@ def plan_names(row: ReportRow) -> str:
 
 
 def note(row: ReportRow) -> str:
-    """What the "הערה" column says: why a manager changed the amount, empty
-    when nobody did. Always one paragraph: a reason with many line breaks
-    would be taller than a page, and the PDF couldn't be made. Characters
-    Excel can't hold (Word's line break, pasted) become spaces too."""
-    if row.edit is None:
-        return ""
-    return " ".join(_NOT_IN_EXCEL.sub(" ", row.edit.reason).split())
+    """What the "הערה" column says: a guest's host, then why a manager
+    changed the amount ("אורח של ישראל ישראלי; שולם מראש"); empty with
+    neither. Always one paragraph: a reason with many line breaks would be
+    taller than a page, and the PDF couldn't be made. Characters Excel can't
+    hold (Word's line break, pasted) become spaces too. The screen words the
+    host the same (``Reports.tsx``)."""
+    parts = []
+    if row.host is not None:
+        parts.append(f"אורח של {row.host}")
+    if row.edit is not None:
+        parts.append(row.edit.reason)
+    return " ".join(_NOT_IN_EXCEL.sub(" ", "; ".join(parts)).split())
 
 
 # --- Excel ---------------------------------------------------------------

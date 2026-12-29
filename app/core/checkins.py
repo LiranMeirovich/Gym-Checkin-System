@@ -73,6 +73,7 @@ from app.core.activity_log import Action, Target, record
 from app.core.clock import local_today, start_of_local_day, to_local, utc_now
 from app.core.customers import CustomerInactiveError
 from app.core.groups import in_a_group
+from app.core.guest_hosts import HostNotAllowedError
 from app.core.health_forms import HealthFormStatus, health_form_status
 from app.core.models import (
     CheckIn,
@@ -197,10 +198,16 @@ class CheckInResult:
 
 
 def check_in_by_phone(
-    db: Session, device: DeviceSession, plan: Plan | None = None
+    db: Session,
+    device: DeviceSession,
+    plan: Plan | None = None,
+    *,
+    host: str | None = None,
 ) -> CheckInResult:
     """Check in the customer whose phone is ``device``, choosing ``plan``
-    first if no plan covers this month.
+    first if no plan covers this month. ``host`` is the host's name when
+    they're a guest choosing single entry; like ``plan``, it's ignored when
+    the customer is already covered.
 
     Raises ``CustomerInactiveError``, ``GymClosedError``,
     ``HealthFormRequiredError``, ``PlanRequiredError`` or
@@ -215,7 +222,7 @@ def check_in_by_phone(
         db.flush()
         return _repeat(db, customer, visit.month, visit.recent)
 
-    covering, card = _what_pays(db, customer, visit, plan, by=None)
+    covering, card = _what_pays(db, customer, visit, plan, by=None, host=host)
     check_in = CheckIn(
         customer_id=customer.id,
         checked_in_at=visit.now,
@@ -230,14 +237,20 @@ def check_in_by_phone(
 
 
 def check_in_manually(
-    db: Session, customer: Customer, *, by: StaffUser, plan: Plan | None = None
+    db: Session,
+    customer: Customer,
+    *,
+    by: StaffUser,
+    plan: Plan | None = None,
+    host: str | None = None,
 ) -> CheckInResult:
     """Staff member ``by`` checks ``customer`` in at the desk. If no plan
     covers this month and no punch card counts today, ``by`` chooses
     ``plan`` (or sells a punch card) when they may choose plans or the
     customer is in a special group, and gets single entry otherwise
     (decision 0017). A plan sent when the
-    customer is already covered is ignored, as on the phone.
+    customer is already covered is ignored, as on the phone, and so is
+    ``host``, a guest's host for a new single entry.
 
     Raises ``PlanNotAllowedError`` (a plan sent by someone who may not
     choose one), then ``CustomerInactiveError``, ``GymClosedError``,
@@ -257,7 +270,7 @@ def check_in_manually(
 
     if not may_choose:
         plan = Plan.SINGLE_ENTRY
-    covering, card = _what_pays(db, customer, visit, plan, by=by)
+    covering, card = _what_pays(db, customer, visit, plan, by=by, host=host)
     check_in = CheckIn(
         customer_id=customer.id,
         checked_in_at=visit.now,
@@ -422,6 +435,7 @@ def _what_pays(
     plan: Plan | None,
     *,
     by: StaffUser | None,
+    host: str | None,
 ) -> tuple[PlanChoice | None, PunchCard | None]:
     """Step 3: the punch card that counts today, else the plan covering
     the visit's month, else ``plan`` chosen (or the card bought) by the
@@ -440,11 +454,15 @@ def _what_pays(
     options = check_in_options(db, customer, visit.month)
     if plan is None or plan not in {option.plan for option in options}:
         raise PlanRequiredError(visit.month, options)
+    if host is not None and plan is not Plan.SINGLE_ENTRY:
+        raise HostNotAllowedError("only a single entry has a host")
     if plan is Plan.PUNCH_CARD:
         return None, buy_card(db, customer, visit.month, visit.today, by=by)
     if by is None:
-        return choose_plan_by_customer(db, customer, plan, visit.month), None
-    return choose_plan_at_check_in(db, customer, plan, visit.month, by=by), None
+        return choose_plan_by_customer(db, customer, plan, visit.month, host=host), None
+    return choose_plan_at_check_in(
+        db, customer, plan, visit.month, by=by, host=host
+    ), None
 
 
 def _checked_in(

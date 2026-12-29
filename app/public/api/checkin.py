@@ -15,7 +15,8 @@ choice"; decisions 0004, 0017, 0025).
     form.
   - 409 ``plan_required``: show the plan page with ``options`` (the plans
     and the punch card); the confirmed option comes back in ``plan`` and
-    is chosen (or the card bought) with the check-in.
+    is chosen (or the card bought) with the check-in. A guest's single
+    entry comes with their host's name in ``host_name``.
   - 409 ``price_not_set``: the tapped option's price went away meanwhile.
 
 A 200 sets the ``gym_device`` cookie again with the same token, so its
@@ -78,7 +79,7 @@ def check_in(
     if device is None:
         return refuse_not_linked(request)
     try:
-        result = check_in_by_phone(db, device, body.plan)
+        result = check_in_by_phone(db, device, body.plan, host=body.host_name)
     except CustomerInactiveError:
         # find_device() already refuses an inactive customer's phone.
         return refuse_not_linked(request)

@@ -60,7 +60,7 @@ const DELIVERY_REFUSALS: Record<DeliveryRefused["error"], string> = {
   report_changed:
     "הדוח הופק מחדש בינתיים. בדקו את הגרסה החדשה לפני שמאשרים אותה.",
   report_outdated:
-    "בוטלה כניסה מהחודש הזה או שונה בו תשלום אחרי שהדוח הופק. יש להפיק את הדוח מחדש לפני האישור.",
+    "בוטלה כניסה מהחודש הזה, או שונו בו תשלום או מארח/ת של אורח, אחרי שהדוח הופק. יש להפיק את הדוח מחדש לפני האישור.",
   already_generating: "הדוח של החודש הזה בהפקה. חכו שתסתיים.",
   already_sending: "מייל של הדוח הזה נשלח ממש עכשיו. חכו רגע.",
   already_approved: "הדוח הזה כבר אושר.",
@@ -526,7 +526,16 @@ function Rows({
               <tr key={row.customer_id}>
                 <td>{row.first_name}</td>
                 <td>{row.last_name}</td>
-                <td>{planNames(row)}</td>
+                <td>
+                  {planNames(row)}
+                  {/* The files say it in the note (``note`` in
+                      app/core/report_files.py): change both together. */}
+                  {row.host && (
+                    <span className={styles.host}>
+                      אורח של <bdi>{row.host}</bdi>
+                    </span>
+                  )}
+                </td>
                 <td>
                   <Payment row={row} />
                 </td>

@@ -37,13 +37,14 @@
 }
 
 /* An edited payment: the calculated amount crossed out beside it, then why
-   and by whom. */
+   and by whom. A guest's host, under the plan, looks the same. */
 .calculated {
   margin-inline-start: var(--space-2);
   color: var(--muted);
 }
 
-.edit {
+.edit,
+.host {
   display: block;
   max-width: 18rem;
   font-size: var(--text-s);

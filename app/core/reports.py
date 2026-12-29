@@ -39,6 +39,10 @@ The group is the one the customer was in when the month ended, so changing
 it later leaves a past month's sections as they were. It only places the
 row: the amounts are the prices already copied onto the choice or the card.
 
+A guest's row names their host (decision 0074), for the month's single entry
+only; it never changes an amount. It can be changed until the report is
+approved, so a report that went out regenerates the same.
+
 A manager can change what a customer pays before the report is approved
 (``app.core.report_edits``). ``calculate()`` knows nothing of that: each
 generation calculates, then ``apply_edits()`` puts the edited amounts in
@@ -58,6 +62,7 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.core.clock import start_of_local_day
 from app.core.groups import group_names_at
+from app.core.guest_hosts import hosts_of
 from app.core.models import (
     CARD_ENTRIES,
     CheckIn,
@@ -103,6 +108,8 @@ class ReportRow:
     # The special group the customer was in when the month ended, by the
     # name it had when the report was generated.
     group: str | None = None
+    # Whose guest the customer was, on the month's single entry.
+    host: str | None = None
     # Set when a manager changed ``payment_agorot``. Never by
     # ``calculate()``: ``apply_edits()`` does, after it.
     edit: RowEdit | None = None
@@ -156,8 +163,14 @@ def calculate(db: Session, month: Month) -> MonthReport:
         charges[customer_id].append(charge)
     customers = db.scalars(select(Customer).where(Customer.id.in_(charges))).all()
     groups = group_names_at(db, ends)
+    hosts = _hosts_in(db, month)
     rows = [
-        _row(customer, charges[customer.id], groups.get(customer.id))
+        _row(
+            customer,
+            charges[customer.id],
+            groups.get(customer.id),
+            hosts.get(customer.id),
+        )
         for customer in customers
     ]
     rows.sort(
@@ -190,6 +203,13 @@ def has_every_edit(db: Session, report: MonthReport) -> bool:
         _amount_and_reason(row) == _wanted(edits.get(row.customer_id))
         for row in report.rows
     )
+
+
+def has_every_host(db: Session, report: MonthReport) -> bool:
+    """Whether a saved generation names the month's hosts as they stand
+    now: false once one was added, changed or removed after it."""
+    hosts = _hosts_in(db, report.month)
+    return all(row.host == hosts.get(row.customer_id) for row in report.rows)
 
 
 def current_edits(db: Session, month: Month) -> dict[int, ReportEdit]:
@@ -230,6 +250,21 @@ def _amount_and_reason(row: ReportRow) -> tuple[int, str] | None:
 
 def _wanted(edit: ReportEdit | None) -> tuple[int | None, str | None] | None:
     return None if edit is None else (edit.amount_agorot, edit.reason)
+
+
+def _hosts_in(db: Session, month: Month) -> dict[int, str]:
+    """The host of each guest in ``month``, by the guest's customer id, from
+    the single entries still in force."""
+    rows = db.execute(
+        select(PlanChoice.id, PlanChoice.customer_id).where(
+            PlanChoice.plan == Plan.SINGLE_ENTRY,
+            PlanChoice.start_month <= month,
+            PlanChoice.end_month >= month,
+            is_active(),
+        )
+    ).all()
+    guests = {choice_id: customer_id for choice_id, customer_id in rows}
+    return {guests[choice_id]: host for choice_id, host in hosts_of(db, guests).items()}
 
 
 def _plan_charges(
@@ -352,7 +387,9 @@ def _shared_card_charges(
     ]
 
 
-def _row(customer: Customer, charges: list[_Charge], group: str | None) -> ReportRow:
+def _row(
+    customer: Customer, charges: list[_Charge], group: str | None, host: str | None
+) -> ReportRow:
     ordered = sorted(charges, key=lambda c: (c.made_at, c.plan, c.made_id))
     shared = tuple(charge.shared_card_of for charge in ordered)
     return ReportRow(
@@ -364,6 +401,7 @@ def _row(customer: Customer, charges: list[_Charge], group: str | None) -> Repor
         ends_on=ordered[-1].ends_on,
         shared_card_of=shared if any(shared) else (),
         group=group,
+        host=host,
     )
 
 

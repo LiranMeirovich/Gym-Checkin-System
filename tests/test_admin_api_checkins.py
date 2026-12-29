@@ -16,6 +16,7 @@ from app.admin.main import app
 from app.core import checkins, months, pins, punch_cards
 from app.core.db import get_engine
 from app.core.groups import add_group, set_group
+from app.core.guest_hosts import host_of
 from app.core.models import (
     CheckIn,
     CheckInCancellation,
@@ -238,6 +239,66 @@ def test_an_instructor_checks_in_a_customer_with_no_plan_as_single_entry(
     assert row.staff_user_id == instructor.id
     [choice] = choices(db)
     assert choice.staff_user_id == instructor.id
+
+
+@pytest.mark.parametrize(
+    ("role", "body"),
+    [
+        (Role.INSTRUCTOR, {"host_name": " Yossi  Cohen "}),
+        (Role.OWNER, {"plan": "single_entry", "host_name": "Yossi Cohen"}),
+    ],
+)
+def test_the_desk_records_a_guests_host(
+    client: TestClient,
+    db: Session,
+    manager: StaffUser,
+    instructor: StaffUser,
+    customer: Customer,
+    valid_form: None,
+    prices: None,
+    role: Role,
+    body: dict[str, str],
+) -> None:
+    member = instructor if role is Role.INSTRUCTOR else manager
+
+    response = Staff(client, member).check_in(customer.id, body)
+
+    assert response.status_code == 200
+    assert response.json()["plan"]["plan"] == "single_entry"
+    [choice] = choices(db)
+    assert host_of(db, choice) == "Yossi Cohen"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"plan": "monthly", "host_name": "Yossi Cohen"},
+        {"plan": "punch_card", "host_name": "Yossi Cohen"},
+        {"plan": "single_entry", "host_name": " "},
+        {"plan": "single_entry", "host_name": "x" * 61},
+    ],
+)
+def test_a_bad_host_at_the_desk_is_refused_and_nothing_is_recorded(
+    as_manager: Staff,
+    db: Session,
+    customer: Customer,
+    valid_form: None,
+    prices: None,
+    body: dict[str, str],
+) -> None:
+    assert as_manager.check_in(customer.id, body).status_code == 422
+    assert recorded(db) == []
+    assert choices(db) == []
+
+
+def test_a_host_alone_doesnt_choose_a_plan_for_the_manager(
+    as_manager: Staff, db: Session, customer: Customer, valid_form: None, prices: None
+) -> None:
+    response = as_manager.check_in(customer.id, {"host_name": "Yossi Cohen"})
+
+    assert response.status_code == 409
+    assert response.json()["error"] == "plan_required"
+    assert choices(db) == []
 
 
 def test_an_instructor_sending_a_plan_is_403(

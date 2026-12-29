@@ -38,6 +38,7 @@ export const ACTION_NAMES: Record<string, string> = {
   "plan.choose": "מסלול נבחר",
   "plan.correct": "מסלול תוקן",
   "plan.clear": "מסלול בוטל",
+  "plan.set_host": "מארח/ת של אורח שונה",
   "punch_card.buy": "כרטיסייה נמכרה",
   "punch_card.link_partner": "שותף נוסף לכרטיסייה",
   "punch_card.remove_partner": "שותף הוסר מהכרטיסייה",
@@ -96,6 +97,8 @@ const FIELD_NAMES: Record<string, string> = {
   // Prices and plans
   plan: "מסלול",
   for_groups: "לאוכלוסיות מיוחדות",
+  // Whose guest a customer on single entry is (decision 0074).
+  host_name: "מארח/ת",
   amount_agorot: "מחיר",
   unit_price_agorot: "מחיר",
   valid_from_month: "בתוקף מ־",
