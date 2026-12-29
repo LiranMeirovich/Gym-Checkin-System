@@ -4,11 +4,14 @@ report", "Format and storage").
 Both are made from a ``MonthReport`` and work nothing out themselves: the
 amounts, end dates and plans come from ``app.core.reports``. Both are in
 Hebrew, right to left, with the columns first name, last name, plan,
-payment and subscription end; no total row (the developer's call). Each
-special group's customers come after everyone else, under a row with the
-group's name. Money stays whole agorot until it's written: Excel gets an
-exact ``Decimal`` in shekels, the PDF
-the same text as the screens (₪250, ₪19.90).
+payment, subscription end and note; no total row (the developer's call).
+Each special group's customers come after everyone else, under a row with
+the group's name. Money stays whole agorot until it's written: Excel gets
+an exact ``Decimal`` in shekels, the PDF the same text as the screens
+(₪250, ₪19.90).
+
+The note is why a manager changed the amount, and the recipients see it.
+The calculated amount and who changed it are never in the files.
 
 The PDF uses fpdf2 with uharfbuzz shaping and the bundled Heebo font, as
 the health form's snapshot does. Letters Heebo lacks (Cyrillic, Arabic)
@@ -24,6 +27,7 @@ from fpdf.enums import Align, TableBordersLayout
 from fpdf.fonts import FontFace
 from openpyxl import Workbook
 from openpyxl.cell import Cell, MergedCell
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font
 
 from app.core.health_form_pdf import FONT
@@ -54,7 +58,7 @@ _MONTH_NAMES = (
     "דצמבר",
 )
 
-HEADINGS = ("שם פרטי", "שם משפחה", "מנוי", "תשלום (₪)", "סיום מנוי")
+HEADINGS = ("שם פרטי", "שם משפחה", "מנוי", "תשלום (₪)", "סיום מנוי", "הערה")
 
 _FAMILY = "Heebo"
 
@@ -79,6 +83,15 @@ def plan_names(row: ReportRow) -> str:
         PLAN_NAMES[plan] if buyer is None else f"{PLAN_NAMES[plan]} (משותפת עם {buyer})"
         for plan, buyer in zip(row.plans, buyers, strict=True)
     )
+
+
+def note(row: ReportRow) -> str:
+    """What the "הערה" column says: why a manager changed the amount, empty
+    when nobody did. Characters Excel can't hold (Word's line break, pasted)
+    become spaces: openpyxl refuses them, and the report wouldn't be made."""
+    if row.edit is None:
+        return ""
+    return ILLEGAL_CHARACTERS_RE.sub(" ", row.edit.reason)
 
 
 # --- Excel ---------------------------------------------------------------
@@ -118,18 +131,25 @@ def excel(report: MonthReport) -> bytes:
                     plan_names(row),
                     _shekels(row.payment_agorot),
                     row.ends_on,
+                    note(row) or None,
                 ]
             )
-            # The names and the plans, which may name a card's buyer.
-            for column in (1, 2, 3):
+            # The names, the plans, which may name a card's buyer, and the
+            # note, if there is one.
+            for column in (1, 2, 3, 6) if note(row) else (1, 2, 3):
                 _as_text(sheet.cell(sheet.max_row, column))
 
     for (payment,) in sheet.iter_rows(min_row=4, min_col=4, max_col=4):
         payment.number_format = "#,##0.00"
-    for (ends,) in sheet.iter_rows(min_row=4, min_col=5, max_col=5):
+    # A long note makes its row taller: the other cells stay in the middle,
+    # as in the PDF.
+    for *others, ends, text in sheet.iter_rows(min_row=4, max_col=len(HEADINGS)):
+        for cell in others:
+            cell.alignment = Alignment(vertical="center")
         ends.number_format = "dd/mm/yyyy"
-        ends.alignment = Alignment(horizontal="right")
-    for column, width in zip("ABCDE", (16, 18, 26, 14, 14), strict=True):
+        ends.alignment = Alignment(horizontal="right", vertical="center")
+        text.alignment = Alignment(wrap_text=True, vertical="center")
+    for column, width in zip("ABCDEF", (16, 18, 26, 14, 14, 40), strict=True):
         sheet.column_dimensions[column].width = width
     sheet.freeze_panes = "A4"
 
@@ -174,7 +194,7 @@ def pdf(report: MonthReport) -> bytes:
     doc.set_font(_FAMILY, "", 10)
     # fpdf2 lays a table out left to right: the columns go in reverse, so
     # the first name ends up on the right.
-    widths = (28, 26, 50, 38, 38)
+    widths = (25, 25, 40, 23, 24, 43)
     with doc.table(
         col_widths=tuple(reversed(widths)),
         text_align=Align.R,
@@ -196,6 +216,7 @@ def pdf(report: MonthReport) -> bytes:
                     plan_names(row),
                     _ltr(_money(row.payment_agorot)),
                     "" if row.ends_on is None else _day(row.ends_on),
+                    note(row),
                 )
                 table.row(tuple(reversed(cells)))
     return bytes(doc.output())

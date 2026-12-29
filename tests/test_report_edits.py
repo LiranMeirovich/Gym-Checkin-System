@@ -244,10 +244,12 @@ def test_the_snapshot_and_the_files_hold_the_edited_amount(
     book = load_workbook(io.BytesIO(file_path(NOV, EXCEL).read_bytes()))
     sheet = book.active
     assert sheet["D4"].value == 125.5
-    # The recipients see only the final amount: no original, no reason.
+    # The recipients see the final amount and why, never the calculated one
+    # or who changed it.
+    assert sheet["F4"].value == "Half a month"
     cells = [cell for line in sheet.iter_rows(values_only=True) for cell in line]
     assert MONTHLY / 100 not in cells
-    assert not any("Half a month" in str(cell) for cell in cells)
+    assert not any("Dana" in str(cell) for cell in cells)
 
 
 def test_an_edit_survives_regenerating(

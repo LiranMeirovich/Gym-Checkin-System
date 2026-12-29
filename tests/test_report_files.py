@@ -17,11 +17,12 @@ from app.core.report_files import (
     HEADINGS,
     excel,
     file_name,
+    note,
     pdf,
     plan_names,
     title,
 )
-from app.core.reports import MonthReport, ReportRow
+from app.core.reports import MonthReport, ReportRow, RowEdit
 
 NOV = Month(2026, 11)
 ROWS = (
@@ -63,7 +64,48 @@ def test_a_shared_card_names_its_buyer() -> None:  # decision 0057
     assert plan_names(row) == "כניסה חד פעמית + כרטיסייה (משותפת עם Maya Katz)"
 
 
+def edited(row: ReportRow, reason: str) -> ReportRow:
+    return replace(
+        row, payment_agorot=10000, edit=RowEdit(33300, reason, "Rina", False)
+    )
+
+
+def test_a_note_is_the_reason_the_amount_was_changed() -> None:
+    assert note(edited(ROWS[0], "Half a month")) == "Half a month"
+    assert note(ROWS[0]) == ""
+
+
 # --- Excel ---------------------------------------------------------------
+
+
+def test_the_note_column_has_only_the_reason() -> None:
+    rows = (edited(ROWS[0], "Half a month"), ROWS[1], in_group(ROWS[2], "א"))
+    grouped = replace(rows[2], edit=RowEdit(33300, "Paid ahead", "Rina", False))
+
+    sheet = sheet_of(excel(MonthReport(NOV, (*rows[:2], grouped))))
+
+    assert sheet["F3"].value == "הערה"
+    notes = [sheet.cell(n, 6).value for n in range(4, sheet.max_row + 1)]
+    assert notes == ["Half a month", None, None, None, "Paid ahead"]
+    assert sheet["F4"].alignment.wrap_text
+    assert sheet["D4"].value == 100
+    # Neither the calculated amount nor who changed it.
+    cells = [cell for line in sheet.iter_rows(values_only=True) for cell in line]
+    assert 333 not in cells
+    assert not any("Rina" in str(cell) for cell in cells)
+
+
+def test_a_note_is_never_a_formula() -> None:
+    sheet = sheet_of(excel(MonthReport(NOV, (edited(ROWS[0], "=1+1"),))))
+
+    assert (sheet["F4"].value, sheet["F4"].data_type) == ("=1+1", "s")
+
+
+def test_a_note_pasted_with_control_characters_still_makes_the_files() -> None:
+    report = MonthReport(NOV, (edited(ROWS[0], "Half\x0ba month\nPaid"),))
+
+    assert sheet_of(excel(report))["F4"].value == "Half a month\nPaid"
+    assert pdf(report).startswith(b"%PDF")
 
 
 def sheet_of(data: bytes):  # openpyxl's worksheet type is loose
@@ -84,9 +126,16 @@ def test_each_row_has_exact_amounts_and_real_dates() -> None:
 
     rows = [tuple(cell.value for cell in sheet[n]) for n in (4, 5, 6)]
     assert rows == [
-        ("דנה", "לוי", "חופשי חודשי", 250, datetime(2026, 11, 30)),
-        ("יוסי", "כהן", "כניסה חד פעמית", 120, None),
-        ("מאיה", "כץ", "כרטיסייה + חופשי חודשי", 750.5, datetime(2026, 11, 30)),
+        ("דנה", "לוי", "חופשי חודשי", 250, datetime(2026, 11, 30), None),
+        ("יוסי", "כהן", "כניסה חד פעמית", 120, None, None),
+        (
+            "מאיה",
+            "כץ",
+            "כרטיסייה + חופשי חודשי",
+            750.5,
+            datetime(2026, 11, 30),
+            None,
+        ),
     ]
     assert sheet["D4"].number_format == "#,##0.00"
     assert sheet["E4"].number_format == "dd/mm/yyyy"
@@ -150,6 +199,12 @@ def test_a_long_report_runs_onto_more_pages() -> None:
         ReportRow(n, "דנה", f"לוי {n}", (Plan.MONTHLY,), 25000, date(2026, 11, 30))
         for n in range(80)
     )
+
+    assert pages(pdf(MonthReport(NOV, rows))) > 1
+
+
+def test_the_longest_notes_render() -> None:
+    rows = tuple(edited(ROWS[0], "חצי חודש " * 22) for _ in range(12))
 
     assert pages(pdf(MonthReport(NOV, rows))) > 1
 
