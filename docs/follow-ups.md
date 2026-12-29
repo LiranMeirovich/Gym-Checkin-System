@@ -161,7 +161,17 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - Special groups' members don't get the button, since they have no single entry.
    - Decide in planning: what a row shows when it has both a host and a changed amount's reason, and what happens to the host when the manager changes the guest to monthly.
 
-Later, after 10 and 11, in this order (decided 2026-12-27; no dates yet):
+After 11 (decided 2026-12-29), numbered after the later ones below but built before them:
+
+16. **From single entry to a punch card** (protected areas: plans, punch cards). The owner and managers switch a customer on כניסה חד פעמית to a punch card on the customer's page, in the current month.
+   - **They pay** the month's single entries so far, plus the card's price. The report adds the two up.
+   - From then on each visit uses the card, which starts with all its entries. An active card already pays before the month's plan (decision 0057), so when it runs out that month they're back on single entry. The single-entry choice stays as it is; probably no schema change (check in planning).
+   - The confirm step shows the total (visits so far, card, sum), since a card can't be cancelled.
+   - Not included: customers on the monthly plan (no use for it), and special groups' members (they have no single entry; revisit if it comes up).
+   - Today a card is bought only at a check-in and every plan change is refused while one is active: record a decision for what changes.
+17. **This month's visits on the phone's check-in result**, something like "זו הכניסה ה-5 שלך החודש". Cancelled check-ins don't count. On the phone only, not at the desk. Small; it can go in at any point.
+
+Later, after those, in this order (decided 2026-12-27; no dates yet):
 
 12. **Opening hours read from the week's picture** (record a decision that amends 0064; needs a new dependency). Today the picture is uploaded on Settings and the hours are typed separately on the server.
    - **On Settings:** the manager uploads the week's picture as now, the server reads the hours from it, and the screen shows what it read. The manager corrects it if needed and confirms; nothing changes before that, since a misread hour would refuse customers while the gym is open.
@@ -175,6 +185,7 @@ Later, after 10 and 11, in this order (decided 2026-12-27; no dates yet):
 15. **Statistics for the owner and managers** (waiting for the manager's list of what he wants). The month so far, worked out live from the report's own calculation and marked as not final, rather than generating the report early: a saved early report would stop the scheduled job from making the full one, and could be approved with partial figures. Report edits (decision 0070) count in the figures.
 
 Not now:
+- **Special groups' members who paid for the monthly plan in advance** (decided 2026-12-29: by hand, no feature, since they're few and the gym already has the money). The member picks the monthly plan each month as usual, and before approving that month's report a manager changes their amount to ₪0 with the reason "שולם מראש". The manager keeps a list of who paid and until which month: someone forgotten is charged twice. If it grows, build "paid in advance until <month>" on the customer's page: no plan to pick, and ₪0 with that note in the report (needs `/migration`).
 - Editing name and date of birth on the health form: left as is (staff can already correct the date of birth on the customer page). Revisit if it keeps coming up.
 - Editing plan names in settings: maybe later, not a priority.
 
