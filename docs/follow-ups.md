@@ -146,11 +146,10 @@ Asked for by the manager after the launch (decided 2026-12-14). One feature each
    - **On the server:** deploy it before 1 January 2027, and check that `.env` has `GYM_LAUNCH_MONTH=2027-01` (without it under-18s still need a parent) and that the week's regular hours are entered (without them there are no tabs). Tell the desk that children waiting for a parent now sign a new form themselves on their next visit.
    - On real phones: the "כניסה" button shows without scrolling on a small iPhone.
    - Past regular hours aren't kept, so an earlier day's tabs follow today's hours.
-10. **Notes in the sent report** (decided 2026-12-24; protected area: report). **Next.** Needed before January's report goes out in early February; build it before 11, which uses its column.
-   - The report's Excel and PDF get a "הערה" column. A changed amount's reason goes in it, so the recipients see it; today only the managers do. The original amount still shows only on the managers' screen.
-   - The edit window says the note is sent with the report, so nobody writes anything private in it (health details above all).
-   - This reverses part of decision 0070 ("the recipients get only the final amount"): record a decision that amends it.
-   - Decide in planning: reasons already typed for December 2026, when they were private (its report isn't approved, decision 0072).
+10. ~~Notes in the sent report~~: done (decision 0073). The report's Excel and PDF have a "הערה" column with the reason a manager changed the amount, and the edit window says the reason is sent.
+   - **On the server:** deploy it before anyone edits December's report (possible from 1 January 2027). Before that, look at November and earlier on the Reports screen: a reason typed there as private appears if that month is generated or emailed again.
+   - Open a real report's Excel file in Excel itself and check that a long note wraps and its row grows.
+   - For 11: a row's note is decided only in `note()` (`app/core/report_files.py`), for both files.
 11. **Guest entry** (כניסת אורח; decided 2026-12-24; protected areas: plans, check-in, report; schema, needs `/migration`). Best live by 1 January 2027: a guest who comes before it is in January's report with no host. After 10.
    - **On the phone:** a guest scans the QR and does everything as usual (sign-up, health form). On the plan screen, right under "כניסה חד פעמית", a "כניסת אורח" button opens a new screen where they type their host's name and confirm.
    - It's a normal single entry, at the same price, with the host's name kept beside it. The host's name is free text: nothing checks that they're a member, the host isn't told, and a guest can't look up members.
