@@ -36,7 +36,7 @@ from app.core.models import (
 from app.core.months import Month
 from app.core.permissions import Role
 from app.core.staff import create_owner, create_staff_user
-from tests.conftest import use_launch_month
+from tests.conftest import use_card_sales_from, use_launch_month
 
 ORIGIN = "http://127.0.0.1:8000"
 SAME_ORIGIN = {"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"}
@@ -719,3 +719,83 @@ def test_an_instructor_picks_for_a_special_groups_member(
     picked = as_instructor.check_in(customer.id, {"plan": "monthly"})
     assert picked.status_code == 200
     assert [choice.unit_price_agorot for choice in choices(db)] == [15000]
+
+
+# Punch card sales start in a set month (GYM_CARD_SALES_FROM). Staff log in
+# only after it's set, as in the pilot test above.
+
+
+def test_before_card_sales_start_the_desk_cant_sell_one(
+    client: TestClient,
+    manager: StaffUser,
+    db: Session,
+    customer: Customer,
+    valid_form: None,
+    prices: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    card_price(db)
+    use_card_sales_from(monkeypatch, "2026-12")
+    # The owner, who may do everything else.
+    as_owner = Staff(client, manager)
+
+    page = client.get(f"/api/customers/{customer.id}/plan").json()
+    assert [o["plan"] for o in page["check_in_options"]] == ["monthly", "single_entry"]
+    for body in ({}, {"plan": "punch_card"}):
+        refused = as_owner.check_in(customer.id, body)
+        assert refused.status_code == 409
+        assert refused.json()["error"] == "plan_required"
+        assert [o["plan"] for o in refused.json()["options"]] == [
+            "monthly",
+            "single_entry",
+        ]
+    assert recorded(db) == []
+    assert choices(db) == []
+    assert db.scalars(select(PunchCard)).all() == []
+
+
+def test_once_card_sales_start_the_desk_sells_one(
+    client: TestClient,
+    clock: Clock,
+    manager: StaffUser,
+    db: Session,
+    customer: Customer,
+    valid_form: None,
+    prices: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    card_price(db)
+    use_card_sales_from(monkeypatch, "2026-12")
+    # Midnight in Israel on 1 December, still November in UTC.
+    clock.now = datetime(2026, 11, 30, 22, 0, tzinfo=UTC)
+    as_owner = Staff(client, manager)
+
+    offered = as_owner.check_in(customer.id)
+    assert offered.json()["options"][-1]["plan"] == "punch_card"
+    sold = as_owner.check_in(customer.id, {"plan": "punch_card"})
+
+    assert sold.status_code == 200
+    assert sold.json()["punch_card"]["entries_left"] == 14
+
+
+def test_before_card_sales_start_an_instructor_gives_a_member_only_monthly(
+    client: TestClient,
+    instructor: StaffUser,
+    manager: StaffUser,
+    db: Session,
+    customer: Customer,
+    valid_form: None,
+    prices: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    join_group(db, customer, by=manager)
+    use_card_sales_from(monkeypatch, "2026-12")
+    as_instructor = Staff(client, instructor)
+
+    for body in ({}, {"plan": "punch_card"}):
+        asked = as_instructor.check_in(customer.id, body)
+        assert asked.status_code == 409
+        assert [o["plan"] for o in asked.json()["options"]] == ["monthly"]
+    assert recorded(db) == []
+
+    assert as_instructor.check_in(customer.id, {"plan": "monthly"}).status_code == 200

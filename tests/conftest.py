@@ -79,6 +79,13 @@ def use_launch_month(monkeypatch: pytest.MonkeyPatch, month: str) -> None:
     get_settings.cache_clear()
 
 
+def use_card_sales_from(monkeypatch: pytest.MonkeyPatch, month: str) -> None:
+    """Set GYM_CARD_SALES_FROM, the first month punch cards are sold in, as
+    a freshly started process would see it."""
+    monkeypatch.setenv("GYM_CARD_SALES_FROM", month)
+    get_settings.cache_clear()
+
+
 def use_prod(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
     """A complete, made-up prod config with its paths under ``folder``, as a
     freshly started process would load it. Nothing here is a real secret."""

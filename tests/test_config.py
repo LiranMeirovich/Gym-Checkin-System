@@ -490,3 +490,27 @@ def test_launch_month_must_be_a_month(
 
     with pytest.raises(ValidationError, match="YYYY-MM"):
         Settings()
+
+
+def test_card_sales_from_is_unset_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GYM_ENVIRONMENT", "dev")
+
+    assert Settings().card_sales_from is None
+
+
+def test_card_sales_from_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GYM_ENVIRONMENT", "dev")
+    monkeypatch.setenv("GYM_CARD_SALES_FROM", "2027-02")
+
+    assert Settings().card_sales_from == "2027-02"
+
+
+@pytest.mark.parametrize("month", ["2027-2", "2027-13", "2027-00", "02-2027", "x"])
+def test_card_sales_from_must_be_a_month(
+    month: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GYM_ENVIRONMENT", "dev")
+    monkeypatch.setenv("GYM_CARD_SALES_FROM", month)
+
+    with pytest.raises(ValidationError, match="YYYY-MM"):
+        Settings()
