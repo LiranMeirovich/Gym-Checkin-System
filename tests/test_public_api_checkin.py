@@ -36,7 +36,11 @@ from app.core.phone_links import issue_link_code
 from app.core.staff_sessions import hash_token
 from app.public.device import DEVICE_COOKIE
 from app.public.main import app as public_app
-from tests.conftest import THROUGH_THE_TUNNEL, use_launch_month
+from tests.conftest import (
+    THROUGH_THE_TUNNEL,
+    use_card_sales_from,
+    use_launch_month,
+)
 
 FAKE_PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$fake"
 ORIGIN = "https://checkin.example.com"
@@ -538,3 +542,109 @@ def test_a_members_plan_page_has_the_groups_prices_and_no_single_entry(
 
     chosen = linked.post("/api/check-in", json={"plan": "monthly"}, headers=SAME_ORIGIN)
     assert chosen.status_code == 200
+
+
+# Punch card sales start in a set month (GYM_CARD_SALES_FROM)
+
+
+def add_card_price(db: Session, *, for_groups: bool = False) -> None:
+    db.add(
+        Price(
+            plan=Plan.PUNCH_CARD,
+            for_groups=for_groups,
+            amount_agorot=50000,
+            valid_from_month=EARLY_MONTH,
+        )
+    )
+    db.commit()
+
+
+def test_before_card_sales_start_the_phone_cant_buy_one(
+    linked: TestClient,
+    db: Session,
+    valid_form: None,
+    prices: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    add_card_price(db)
+    use_card_sales_from(monkeypatch, "2026-12")
+
+    # The second is a plan page left open since before the setting.
+    for plan in (None, "punch_card"):
+        response = check_in(linked, plan)
+        assert response.status_code == 409
+        assert response.json()["detail"] == "plan_required"
+        assert [o["plan"] for o in response.json()["options"]] == [
+            "monthly",
+            "single_entry",
+        ]
+    assert db.scalars(select(PunchCard)).all() == []
+    assert db.scalars(select(PlanChoice)).all() == []
+    assert visits(db) == []
+
+    assert check_in(linked, "monthly").status_code == 200
+
+
+@pytest.mark.parametrize("sales_from", ["2026-11", "2026-10"])
+def test_once_card_sales_start_the_phone_buys_one(
+    sales_from: str,
+    linked: TestClient,
+    db: Session,
+    valid_form: None,
+    prices: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    add_card_price(db)
+    use_card_sales_from(monkeypatch, sales_from)
+
+    assert check_in(linked).json()["options"][-1]["plan"] == "punch_card"
+    response = check_in(linked, "punch_card")
+
+    assert response.status_code == 200
+    assert response.json()["punch_card"]["entries_left"] == 14
+
+
+def test_before_card_sales_start_a_member_is_offered_only_monthly(
+    linked: TestClient,
+    db: Session,
+    customer: Customer,
+    valid_form: None,
+    prices: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    join_group(db, customer)
+    add_card_price(db, for_groups=True)
+    use_card_sales_from(monkeypatch, "2026-12")
+
+    for plan in (None, "punch_card"):
+        response = check_in(linked, plan)
+        assert response.status_code == 409
+        assert [o["plan"] for o in response.json()["options"]] == ["monthly"]
+    assert db.scalars(select(PunchCard)).all() == []
+    assert visits(db) == []
+
+
+def test_before_card_sales_start_an_active_card_still_pays(
+    linked: TestClient,
+    db: Session,
+    customer: Customer,
+    valid_form: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    card = PunchCard(
+        customer_id=customer.id,
+        price_agorot=50000,
+        bought_month=THIS_MONTH,
+        expires_on=date(2027, 2, 1),
+        bought_by=ChosenBy.CUSTOMER,
+    )
+    db.add(card)
+    db.commit()
+    use_card_sales_from(monkeypatch, "2026-12")
+
+    response = check_in(linked)
+
+    assert response.status_code == 200
+    assert response.json()["punch_card"]["entries_left"] == 14
+    [visit] = visits(db)
+    assert visit.punch_card_id == card.id

@@ -42,6 +42,7 @@ from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.activity_log import Action, Target, record
+from app.core.config import get_settings
 from app.core.customers import CustomerInactiveError
 from app.core.groups import in_a_group
 from app.core.guest_hosts import add_host, host_of
@@ -137,8 +138,18 @@ def plan_options(db: Session, customer: Customer, month: Month) -> list[PlanOpti
 
 def check_in_options(db: Session, customer: Customer, month: Month) -> list[PlanOption]:
     """What a check-in with no plan offers ``customer``: the plans, then
-    the punch card, each with what it costs them in ``month``."""
-    return _options(db, customer, month, tuple(Plan))
+    the punch card, each with what it costs them in ``month``. The card is
+    left out before the month its sales start (``GYM_CARD_SALES_FROM``). A
+    check-in accepts only what's listed here, so it can't be bought either."""
+    plans = tuple(Plan) if _cards_sold_in(month) else CHOOSABLE_PLANS
+    return _options(db, customer, month, plans)
+
+
+def _cards_sold_in(month: Month) -> bool:
+    """Whether punch cards are sold in ``month``: always, unless
+    ``GYM_CARD_SALES_FROM`` names a later month."""
+    sales_from = get_settings().card_sales_from
+    return sales_from is None or month >= Month.parse(sales_from)
 
 
 def _options(

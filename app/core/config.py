@@ -142,6 +142,12 @@ class Settings(BaseSettings):
     # Unset, cards follow the normal rule. Remove after the launch.
     launch_month: str | None = None
 
+    # The first month punch cards are sold in, as YYYY-MM (e.g. "2027-02"),
+    # for a gym whose card price isn't settled yet. Before it nobody is
+    # offered a card or can buy one (app.core.plans.check_in_options); cards
+    # already bought keep working. Unset, cards are always sold.
+    card_sales_from: str | None = None
+
     @model_validator(mode="before")
     @classmethod
     def _dev_gets_a_random_key(cls, data: Any) -> Any:
@@ -218,9 +224,9 @@ class Settings(BaseSettings):
             raise ValueError("must be 64 hex characters (a 256-bit key)")
         return value
 
-    @field_validator("launch_month")
+    @field_validator("launch_month", "card_sales_from")
     @classmethod
-    def _launch_month_is_a_month(cls, value: str | None) -> str | None:
+    def _is_a_month(cls, value: str | None) -> str | None:
         # Checked here rather than with app.core.months.Month, which
         # imports the clock and so this module.
         if value is not None and not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", value):
